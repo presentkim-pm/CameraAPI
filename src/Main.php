@@ -32,16 +32,13 @@ use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\event\CameraAimAssistToggleEvent;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
 use kim\present\cameraapi\session\CameraSessionManager;
+use kim\present\register\resourcepack\ExperimentFlags;
 use pocketmine\entity\Skin;
 use pocketmine\event\Listener;
 use pocketmine\event\player\PlayerJoinEvent;
 use pocketmine\event\player\PlayerQuitEvent;
 use pocketmine\event\server\DataPacketReceiveEvent;
-use pocketmine\event\server\DataPacketSendEvent;
 use pocketmine\network\mcpe\protocol\ClientCameraAimAssistPacket;
-use pocketmine\network\mcpe\protocol\ResourcePackStackPacket;
-use pocketmine\network\mcpe\protocol\StartGamePacket;
-use pocketmine\network\mcpe\protocol\types\Experiments;
 use pocketmine\plugin\PluginBase;
 use pocketmine\utils\SingletonTrait;
 
@@ -62,6 +59,8 @@ final class Main extends PluginBase implements Listener{
 
     protected function onEnable() : void{
         $this->getServer()->getPluginManager()->registerEvents($this, $this);
+        // Camera presets and aim assist need the creator cameras experiment on the client
+        ExperimentFlags::enable($this, ExperimentFlags::CREATOR_CAMERAS);
         AimAssistPresetRegistry::init();
         CameraPresetRegistry::init();
         CameraSessionManager::init();
@@ -110,23 +109,6 @@ final class Main extends PluginBase implements Listener{
             $packet->getActionType(),
             $packet->getAllowAimAssist()
         ))->call();
-    }
-
-    /** @priority LOWEST */
-    public function onDataPacketSend(DataPacketSendEvent $event) : void{
-        foreach($event->getPackets() as $packet){
-            if($packet instanceof StartGamePacket){
-                $this->enableExperimentalCreatorCameras($packet->levelSettings->experiments);
-            }elseif($packet instanceof ResourcePackStackPacket){
-                $this->enableExperimentalCreatorCameras($packet->experiments);
-            }
-        }
-    }
-
-    private function enableExperimentalCreatorCameras(Experiments $experiments) : void{
-        (function() use ($experiments) : void{
-            $experiments->experiments["experimental_creator_cameras"] = true;
-        })->bindTo($this, Experiments::class)();
     }
 
 }

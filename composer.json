@@ -4,7 +4,8 @@
   "type": "project",
   "license": "LGPL-3.0-or-later",
   "require": {
-    "php": "^8.4"
+    "php": "^8.4",
+    "presentkim/resourcepack-register": "^2.2"
   },
   "require-dev": {
     "axolotl-pm/pocketmine-mp": "^5.51",

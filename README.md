@@ -1087,8 +1087,9 @@ Camera::of($player)->aimAssist()
     - On `PlayerJoinEvent`: creates session + calls `CameraPresetRegistry::sendTo($player)` and
       `AimAssistPresetRegistry::sendTo($player)`.
     - On `PlayerQuitEvent`: removes session.
-  - Hooks `DataPacketSendEvent` and sets the `experimental_creator_cameras` flag on `StartGamePacket` /
-    `ResourcePackStackPacket` `Experiments`.
+  - Enables the `experimental_creator_cameras` experiment with
+    [resourcepack-register](https://github.com/presentkim-pm/resourcepack-register)'s `ExperimentFlags`, which adds it
+    to `StartGamePacket` / `ResourcePackStackPacket` next to the flags other plugins added.
 
 - **Session management (`CameraSessionManager`)**
   - Uses an internal `\WeakMap<Player, CameraSession>` so sessions are automatically cleaned up with the player objects.
@@ -1206,8 +1207,9 @@ function applyTopdownCamera(Player $player) : void{
     On PocketMine-MP 5.40/5.41 (Bedrock 1.26.0) the spline instruction caused client disconnects. It now builds
     against BedrockProtocol 64 (Bedrock 1.26.60), but it has not been verified against a real client yet.
 - **Experimental flag conflicts**
-  - This plugin automatically enables `experimental_creator_cameras`, but if other plugins also modify `StartGamePacket`
-    or `ResourcePackStackPacket`, be careful about interaction and ordering.
+  - This plugin automatically enables `experimental_creator_cameras`. The flag is added to the experiments already in
+    the packets, so plugins that enable other experiments the same way (`ExperimentFlags`) keep theirs. A plugin that
+    replaces the whole `Experiments` of the packets later can still remove it.
 - **Exceptions & edge cases**
   - Most APIs are designed to safely no-op if the player is offline or the packet cannot be sent.
   - `CameraPresetRegistry::get()` / `getIdByName()` return `null` for unknown preset names.

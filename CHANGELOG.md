@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1 (2026-12-02)
+
+### 🔧 Changes
+- The `experimental_creator_cameras` experiment is enabled with
+  [resourcepack-register](https://github.com/presentkim-pm/resourcepack-register) 2.2's `ExperimentFlags` instead of
+  writing into the private array of `Experiments` through a bound closure. The flag is added next to the experiments
+  other plugins enabled, and stops being sent when the plugin is disabled.
+
 ## 2.0.0 (2026-11-27)
 
 The Poggit plugin version for the original [pmmp/PocketMine-MP](https://github.com/pmmp/PocketMine-MP) 5.x is kept on the

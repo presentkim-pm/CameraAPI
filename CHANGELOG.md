@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.1 (2026-12-03)
+
+### 🐛 Fixes
+- A timeline whose first steps play another timeline keeps running again, as in 2.0. 2.1.0 ended it, which broke
+  chaining timelines (e.g. an intro timeline first, then the main timeline after a `wait()`). Calling `stop()` in such a
+  step still ends the timeline.
+
 ## 2.1.0 (2026-12-03)
 
 Backward compatible with 2.0.x: no method was removed or changed its signature. Several calls that were silently

@@ -1,0 +1,325 @@
+<?php
+
+declare(strict_types=1);
+
+namespace kim\present\cameraapi\tests;
+
+use kim\present\cameraapi\Main;
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\event\CameraTimelinePlayEvent;
+use kim\present\cameraapi\event\CameraTimelineStopEvent;
+use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\timeline\CameraTimelineParser;
+use pocketmine\event\EventPriority;
+use pocketmine\event\HandlerListManager;
+use pocketmine\event\RegisteredListener;
+use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\player\Player;
+use pocketmine\plugin\PluginBase;
+use pocketmine\timings\TimingsHandler;
+
+final class TimelineSchedulingTest extends TimelineTestCase{
+
+    /** @var string[] */
+    private array $order = [];
+    private ?CameraTimeline $cancelled = null;
+
+    protected function setUp() : void{
+        parent::setUp();
+        $this->order = [];
+    }
+
+    protected function tearDown() : void{
+        HandlerListManager::global()->unregisterAll();
+        parent::tearDown();
+    }
+
+    private function mark(string $name) : \Closure{
+        return function(CameraSession $session) use ($name) : void{
+            $this->order[] = $name;
+        };
+    }
+
+    public function testStepsOfTheSameTickRunInOrder() : void{
+        $timeline = new CameraTimeline();
+        $expected = [];
+        for($i = 0; $i < 30; ++$i){
+            $timeline->add($this->mark("a$i"));
+            $expected[] = "a$i";
+        }
+        $timeline->wait(1.0);
+        for($i = 0; $i < 30; ++$i){
+            $timeline->add($this->mark("b$i"));
+            $expected[] = "b$i";
+        }
+        $timeline->wait(1.0);
+        $timeline->add($this->mark("end"));
+        $expected[] = "end";
+
+        $timeline->play($this->session);
+        $this->tick(19);
+        self::assertCount(30, $this->order);
+        $this->tick(1);
+        $this->tick(20);
+
+        self::assertSame($expected, $this->order);
+    }
+
+    public function testSecondsAreRoundedToTicks() : void{
+        $timeline = (new CameraTimeline())
+            ->wait(0.7)
+            ->wait(0.1)
+            ->add($this->mark("late"));
+
+        $timeline->play($this->session);
+        $this->tick(15);
+        self::assertSame([], $this->order, "0.7s + 0.1s must not be truncated to 15 ticks");
+        $this->tick(1);
+        self::assertSame(["late"], $this->order);
+    }
+
+    public function testLoopRestartsAfterTheLastStepOfTheSameTick() : void{
+        $timeline = (new CameraTimeline())
+            ->add($this->mark("start"))
+            ->wait(1.0)
+            ->add($this->mark("end1"))
+            ->add($this->mark("end2"))
+            ->setLoop();
+
+        $timeline->play($this->session);
+        $this->tick(20);
+        self::assertSame(["start", "end1", "end2", "start"], $this->order);
+
+        $this->tick(20);
+        self::assertSame(["start", "end1", "end2", "start", "end1", "end2", "start"], $this->order);
+        self::assertTrue($this->session->isTimelinePlaying());
+
+        $this->session->stop();
+        $this->tick(40);
+        self::assertCount(7, $this->order);
+    }
+
+    public function testLoopWaitsForTrailingWait() : void{
+        $timeline = (new CameraTimeline())
+            ->add($this->mark("x"))
+            ->wait(1.0)
+            ->add($this->mark("y"))
+            ->wait(0.5)
+            ->setLoop();
+
+        $timeline->play($this->session);
+        $this->tick(29);
+        self::assertSame(["x", "y"], $this->order);
+        $this->tick(1);
+        self::assertSame(["x", "y", "x"], $this->order);
+    }
+
+    public function testWaitUntilResumesRelativeToTheSignal() : void{
+        $timeline = (new CameraTimeline())
+            ->add($this->mark("a"))
+            ->wait(0.5)
+            ->add($this->mark("b"))
+            ->waitUntil("go")
+            ->wait(0.5)
+            ->add($this->mark("c"));
+
+        $timeline->play($this->session);
+        self::assertSame("go", $this->session->getWaitingSignal());
+        $this->tick(100);
+        self::assertSame(["a", "b"], $this->order);
+        self::assertTrue($this->session->isTimelinePlaying());
+
+        $this->session->emitSignal("other");
+        self::assertSame("go", $this->session->getWaitingSignal());
+
+        $this->session->emitSignal("go");
+        self::assertNull($this->session->getWaitingSignal());
+        $this->tick(9);
+        self::assertSame(["a", "b"], $this->order);
+        $this->tick(1);
+        self::assertSame(["a", "b", "c"], $this->order);
+    }
+
+    public function testFailingStepIsLoggedAndStopsOnlyThatSession() : void{
+        $otherPlayer = StubPlayer::create($this->createStub(NetworkSession::class));
+        (new \ReflectionProperty(Player::class, 'username'))->setValue($otherPlayer, "Other");
+        $other = new CameraSession($otherPlayer);
+        $otherTimeline = (new CameraTimeline())->wait(0.5)->wait(0.5)->add($this->mark("other"));
+        $otherTimeline->play($other);
+
+        $timeline = (new CameraTimeline())
+            ->wait(0.25)
+            ->add(function(CameraSession $session) : void{
+                throw new \RuntimeException("boom");
+            })
+            ->wait(0.25)
+            ->add($this->mark("after"));
+        $timeline->play($this->session);
+
+        $this->tick(40);
+
+        self::assertSame(["other"], $this->order);
+        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "boom")));
+    }
+
+    public function testFailingImmediateStepDoesNotThrowFromPlay() : void{
+        $timeline = (new CameraTimeline())
+            ->add(function(CameraSession $session) : void{
+                throw new \RuntimeException("immediate boom");
+            })
+            ->wait(0.5)
+            ->add($this->mark("after"));
+
+        $timeline->play($this->session);
+        $this->tick(40);
+
+        self::assertSame([], $this->order);
+        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "immediate boom")));
+    }
+
+    public function testStopEventReportsErrorAndReplacement() : void{
+        $reasons = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+
+        $first = (new CameraTimeline())->wait(5.0)->add($this->mark("first"));
+        $first->play($this->session);
+        $second = (new CameraTimeline())->wait(5.0)->add($this->mark("second"));
+        $second->play($this->session);
+        self::assertSame([CameraTimelineStopEvent::REASON_REPLACED], $reasons);
+
+        $third = (new CameraTimeline())->add(function(CameraSession $session) : void{
+            throw new \RuntimeException("boom");
+        });
+        $third->play($this->session);
+        // The third timeline replaces the second one, then fails on its first step
+        self::assertSame([
+            CameraTimelineStopEvent::REASON_REPLACED,
+            CameraTimelineStopEvent::REASON_REPLACED,
+            CameraTimelineStopEvent::REASON_ERROR
+        ], $reasons);
+    }
+
+    public function testPlayEventCanCancelAndShowsReplacement() : void{
+        $replacing = [];
+        $this->listen(CameraTimelinePlayEvent::class, function(CameraTimelinePlayEvent $event) use (&$replacing) : void{
+            $replacing[] = $event->isReplacingTimeline();
+            if($event->getTimeline() === $this->cancelled){
+                $event->cancel();
+            }
+        });
+
+        $running = (new CameraTimeline())->wait(1.0)->add($this->mark("running"));
+        $running->play($this->session);
+
+        $this->cancelled = (new CameraTimeline())->add($this->mark("cancelled"));
+        $this->cancelled->play($this->session);
+
+        self::assertSame([false, true], $replacing);
+        $this->tick(20);
+        self::assertSame(["running"], $this->order);
+    }
+
+    /**
+     * @param class-string<\pocketmine\event\Event> $eventClass
+     */
+    private function listen(string $eventClass, \Closure $handler) : void{
+        HandlerListManager::global()->getListFor($eventClass)->register(
+            new RegisteredListener($handler, EventPriority::NORMAL, $this->main, false, new TimingsHandler("test listener"))
+        );
+    }
+
+    public function testPlayRejectsUnregisteredPresetsButParsingDoesNot() : void{
+        $timeline = CameraTimelineParser::fromArray(['steps' => [
+            ['type' => 'set', 'preset' => 'cameraapi_test:missing'],
+            ['type' => 'aimAssist', 'preset' => 'cameraapi_test:missing_aim'],
+            ['type' => 'hud', 'preset' => 'cameraapi_test_missing_hud'],
+        ]]);
+
+        try{
+            $timeline->play($this->session);
+            self::fail("play() must reject unregistered presets");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringContainsString("cameraapi_test:missing'", $e->getMessage());
+            self::assertStringContainsString("cameraapi_test:missing_aim", $e->getMessage());
+            self::assertStringContainsString("cameraapi_test_missing_hud", $e->getMessage());
+        }
+        self::assertSame([], $this->sent);
+        self::assertFalse($this->session->isTimelinePlaying());
+    }
+
+    public function testPlayAcceptsRegisteredPresets() : void{
+        $timeline = CameraTimelineParser::fromArray(['steps' => [
+            ['type' => 'set', 'preset' => CameraPresetRegistry::PRESET_FREE],
+        ]]);
+        $timeline->play($this->session);
+        self::assertCount(1, $this->sent);
+    }
+
+    public function testPlayWithoutLoadedPluginThrowsLogicException() : void{
+        Main::reset();
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage("CameraAPI plugin is not enabled");
+        (new CameraTimeline())->add($this->mark("x"))->play($this->session);
+    }
+
+    public function testPlayWithDisabledPluginThrowsLogicException() : void{
+        (new \ReflectionProperty(PluginBase::class, 'isEnabled'))->setValue($this->main, false);
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage("CameraAPI plugin is not enabled");
+        (new CameraTimeline())->add($this->mark("x"))->play($this->session);
+    }
+
+    public function testParserErrorsNameTheStep() : void{
+        try{
+            CameraTimelineParser::fromArray(['steps' => [
+                ['type' => 'clear'],
+                ['type' => 'wait', 'seconds' => 1],
+                ['type' => 'fade', 'color' => [0, 0, 300]],
+            ]]);
+            self::fail("expected an exception");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringStartsWith("steps[2] (fade): ", $e->getMessage());
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidJsonProvider() : array{
+        return [
+            "malformed" => ['{"steps": ['],
+            "scalar" => ['5'],
+            "list" => ['[{"type": "clear"}]'],
+            "negative wait" => ['{"steps": [{"type": "wait", "seconds": -1}]}'],
+            "non numeric wait" => ['{"steps": [{"type": "wait", "seconds": "soon"}]}'],
+            "step is not an object" => ['{"steps": ["clear"]}'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidJsonProvider')]
+    public function testParserRejectsInvalidInput(string $json) : void{
+        $this->expectException(\InvalidArgumentException::class);
+        CameraTimelineParser::fromJson($json);
+    }
+
+    public function testParserRejectsNonFiniteWaits() : void{
+        foreach([NAN, INF, -INF] as $seconds){
+            try{
+                CameraTimelineParser::fromArray(['steps' => [['type' => 'wait', 'seconds' => $seconds]]]);
+                self::fail("expected an exception for " . $seconds);
+            }catch(\InvalidArgumentException){
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testWaitRejectsInvalidSeconds() : void{
+        $this->expectException(\InvalidArgumentException::class);
+        (new CameraTimeline())->wait(-0.5);
+    }
+}

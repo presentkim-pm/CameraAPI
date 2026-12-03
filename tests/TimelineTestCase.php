@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\Main;
+use pocketmine\player\Player;
 use pocketmine\plugin\PluginBase;
 use pocketmine\plugin\PluginLogger;
 use pocketmine\scheduler\TaskScheduler;
@@ -24,6 +25,7 @@ abstract class TimelineTestCase extends PacketTestCase{
     protected function setUp() : void{
         parent::setUp();
 
+        (new \ReflectionProperty(Player::class, 'username'))->setValue($this->player, "Tester");
         $this->logged = [];
         $this->currentTick = 0;
         $this->scheduler = new TaskScheduler("test");

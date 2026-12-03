@@ -14,31 +14,48 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `fade()`, `fov()`, `target()`, `fog()`, `spline()`, `shake()`, `hud()`, `aimAssist()`, ...), the classes in
   `camera\builder`, `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder` and `HudPresetBuilder`
   are removed. `CameraFadeBuilder::colorRgb()` is `CameraFade::rgb()`.
-- The factories that remove a state are all named `clear()`: `CameraTarget::clear()`, `CameraAttach::clear()`,
-  `CameraAimAssist::clear()`, `CameraFov::clear()`. `CameraHud::clear()` shows every HUD element again.
+- One verb undoes a state: **`clear()` removes what the commands of its kind did** (`CameraTarget::clear()`,
+  `CameraAttach::clear()`, `CameraFov::clear()`, `CameraAimAssist::clear()`, `CameraFog::clear()`,
+  `CameraHud::clear()`, which shows every HUD element again). Two commands keep their own verb: `CameraShake::stop()`
+  goes with `start()` and `CameraFog::remove($id)` takes one layer. `CameraClear` clears the camera preset and the
+  target only; FOV, attachment, fog and HUD stay.
 - Wrong combinations throw `\LogicException` when the command is built: `rotationTo()` needs a position first, a rotation
   (`rotation()`, `rotationTo()`) and a facing position (`facing*()`) exclude each other like `[pos | rot | facing]` of the
-  vanilla command (2.x sent both), and `CameraSpline::create(Vector3 $first, Vector3 $second)` takes the two points a
-  path needs. Values that were clamped throw `\InvalidArgumentException`: fade times above 10 seconds
-  (`CameraFade::MAX_SECONDS`) and aim assist view angles outside 10-90 degrees; cut them with `min()` / `max()`
-  yourself. Empty names in `RegistryReference` and `CameraAimAssistPriority::withActor()` throw as well.
+  vanilla command (2.x sent both), `CameraSet::asDefault()` excludes a position, rotation, facing position, view offset
+  and entity offset in either order, and `CameraSpline::create(Vector3 $first, Vector3 $second)` takes the two points a
+  path needs (2.x threw `\InvalidArgumentException` from `build()` for fewer). Two checks need the state of the session
+  and throw when the command is applied: a `CameraFog::push()` onto a stack of 16 layers (`CameraFog::MAX_LAYERS`, the
+  limit of the protocol) and a `DeferredCommand` whose factory returns something that is not a `CameraCommand`.
+  `AimAssistPresetRegistry::unregister()` throws `\LogicException` while a registered camera preset names the preset in its
+  aim assist settings.
+- Values that were clamped throw `\InvalidArgumentException`: fade times above 10 seconds (`CameraFade::MAX_SECONDS`) and
+  aim assist view angles outside 10-90 degrees; cut them with `min()` / `max()` yourself. A pitch outside -90 to 90
+  (`CameraSet::rotation()`, `CameraPresetBuilder::pitch()`, the JSON `rotation`), empty names in `RegistryReference` and
+  `CameraAimAssistPriority::withActor()` and an empty fog ID (also in `CameraFog::remove()`) throw as well. A JSON `set`
+  step that mixes fields that exclude each other fails with the step in the message.
 - The public API no longer exposes BedrockProtocol types. New enums `EaseType`, `ShakeType`, `ControlScheme`,
   `AudioListener`, `HudElement`, `AimAssistTargetMode`, `AimAssistAction` and the value object `FogLayer` live in
-  `kim\present\cameraapi\type`. The session getters return them: `getCameraPreset()`, `getFov()`, `getTargetEntityId()`,
-  `getHud()`, `getControlScheme()`, `getAimAssistPreset()`, `getFogStack()` (`list<FogLayer>`). The `getCurrent*()`
-  getters and `sendPacket()` are removed from the API. `CameraAimAssistToggleEvent::getActionType()` returns
-  `AimAssistAction`.
+  `kim\present\cameraapi\type`. `EaseType` has the 32 names of the vanilla list; `INVERSE_LERP` of the protocol type is
+  not part of it. The session getters return them: `getCameraPreset()`, `getFov()`, `getTargetEntityId()`, `getHud()`,
+  `getControlScheme()`, `getAimAssistPreset()`, `getFogStack()` (`list<FogLayer>`). The `getCurrent*()` getters and
+  `sendPacket()` are removed from the API. `CameraAimAssistToggleEvent::getActionType()` returns `AimAssistAction`.
 - The four registries share one shape (`register`, `registerAll`, `replace`, `unregister`, `get`, `has`, `getAll`).
   `register()` throws for a name that is taken (the aim assist and HUD registries used to overwrite), built-in entries
-  cannot be replaced or unregistered, names are lowercase, and numeric preset IDs are no longer public.
-  `CameraPresetRegistry::registerAll()` returns `void` and `isRegistered()` is `has()`.
+  cannot be replaced or unregistered, names are trimmed and lowercased by the registries, the definitions and
+  `RegistryReference` alike (so `getName()`, the registry key and the name sent to the client agree), and numeric preset
+  IDs are no longer public. `CameraPresetRegistry::registerAll()` returns `void`, `get()` returns
+  `?CameraPresetDefinition` and `isRegistered()` is `has()`. The ID constants of the aim assist are on the registries
+  (`AimAssistPresetRegistry::PRESET_DEFAULT`, `PRESET_ENTITY_ONLY`, `AimAssistCategoryRegistry::CATEGORY_*`);
+  `DefaultAimAssistPresetIds` is removed.
 - The aim assist registry is split in two: `AimAssistPresetRegistry` (`AimAssistPresetDefinition`, built with
   `AimAssistPresetBuilder`) and `AimAssistCategoryRegistry` (`AimAssistCategoryDefinition`, built with
-  `AimAssistCategoryBuilder`). `CameraPresetBuilder` loses the `set` prefix and builds a `CameraPresetDefinition`.
-  `HudPreset` is a named set of `HudElement` created with `create()` / `createHiding()` (`getAllElements()` is
-  `HudElement::cases()`); the built-in HUD preset names are lowercase (`default`, `clear`).
-- Timelines play as `TimelineRun` objects: `CameraTimeline::play()` returns `?TimelineRun`, and a session has one current
-  run (`CameraSession::getRun()`). `CameraSession::isTimelinePlaying()` and `getWaitingSignal()` are removed, and
+  `AimAssistCategoryBuilder`). `CameraPresetBuilder` loses the `set` prefix and builds a `CameraPresetDefinition`. The
+  constructors of the three definitions are `@internal` and check the same rules as the builders, so no path puts an
+  invalid value into a registry. `HudPreset` is a named set of `HudElement` created with `create()` / `createHiding()`
+  (`getAllElements()` is `HudElement::cases()`); the built-in HUD preset names are lowercase (`default`, `clear`).
+- Timelines play as `TimelineRun` objects: `CameraTimeline::play()` returns `?TimelineRun` (`null` for a player who is
+  offline or disconnected, before any event, or when the play event was cancelled), and a session has one current run
+  (`CameraSession::getRun()`). `CameraSession::isTimelinePlaying()` and `getWaitingSignal()` are removed, and
   `emitSignal()` goes to the current run only (without a run the signal is dropped).
 - `CameraTimeline::add()` is now `call()` and `setLoop()` is `loop()`. `step(CameraCommand ...)` replaces the
   builder-closure step methods and `require*Preset()`.
@@ -51,71 +68,75 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - `CameraMarker::applyToSession()` is replaced by `CameraMarker::toCommand()`; apply the result with
   `CameraSession::apply()`. `CameraMarker::getEntity()` is removed. The camera of `toCommand()` is about 1.37 blocks
   higher than in 2.2.0: it sits at the eye height of a player (1.62 blocks), the height `lookAt()` aims from, instead of
-  0.25 blocks.
+  0.25 blocks. `CameraMarker::remove()` takes the marker out of `CameraMarkerRegistry` at once, and a closed marker drops
+  its `setOnAttack()` / `setOnClick()` closures and viewers.
+- `CameraFade::create()` fades to pure black (0, 0, 0); 2.x used `DyeColor::BLACK` (29, 29, 33). The times still default
+  to 0.5 seconds each (the vanilla `/camera fade` uses 1, 0.5 and 1).
 - A JSON `fov` step with neither `set` nor `clear` throws `\InvalidArgumentException` instead of silently setting 70
   degrees.
 - `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only
   makes public for its own classes (among them the `getIndex()` methods of the aim assist registries, `RegistrySync`, the
-  `sendTo()` / `sendToAll()` / packet methods of the registries, `CameraMarkerEntity` and `CameraMarkerRegistry::closeAll()`).
-  `@internal` code is not covered by semantic versioning. The internal methods of `CameraSession` (`sendPacket()`,
-  `record*()`, `trackRun()`, ...) are in `CameraSessionInternals`, reached with `CameraSession::internals()`, so they
-  do not show next to the public getters.
+  `sendTo()` / `sendToAll()` / packet methods of the registries, `CameraMarkerEntity`, `CameraMarkerRegistry::getAll()`
+  and `closeAll()`). `@internal` code is not covered by semantic versioning. The internal methods of `CameraSession`
+  (`sendPacket()`, `record*()`, `trackRun()`, ...) are in `CameraSessionInternals`, reached with
+  `CameraSession::internals()`, so they do not show next to the public getters.
 
 ### ✨ Features
 - Commands can be created once and applied to any number of sessions and timelines. `CameraCommand::getRequirements()`
   lists the registry entries a command needs (`RegistryReference`), and `CameraTimeline::play()` checks them before
   anything is shown.
 - `DeferredCommand::of($factory, ...$requirements)` creates a command each time it is applied, for values that must be
-  calculated when a timeline step runs (a random offset on every lap of a loop). `CameraTimeline::call()` accepts
-  closures that return a value (`fn(CameraSession $s) => $s->apply(...)`); the return value is ignored.
+  calculated when a timeline step runs (a random offset on every lap of a loop). A factory that returns anything but a
+  `CameraCommand` is reported with a clear message. `CameraTimeline::call()` accepts closures that return a value
+  (`fn(CameraSession $s) => $s->apply(...)`); the return value is ignored.
 - `CameraTimeline::include()` writes another timeline in place (waits and signal waits included), `then()` ends the run
   normally and plays the next timeline as a new run, and `setName()` names a timeline in log messages.
 - `TimelineRun` has `stop()`, `isRunning()`, `getTimeline()`, `getSession()`, `getWaitingSignal()` and `emitSignal()`; each
-  run owns its scheduled steps and its signal latch. `CameraTimelineStopEvent::REASON_QUIT` and `REASON_DISABLED` tell a
-  player leaving and the plugin being disabled apart from a stop by code.
+  run owns its scheduled steps and its signal latch, so a session never has two running runs, even when a listener of
+  `CameraTimelineStopEvent` plays another timeline (listeners that never stop make `play()` throw `\LogicException`).
+  A looping timeline with only `waitUntil()` steps runs one lap per signal and keeps the signals that arrive during the
+  trailing `wait()` of a lap. `CameraTimelineStopEvent::REASON_QUIT` and `REASON_DISABLED` tell a player leaving (or
+  not connected at a step) and the plugin being disabled apart from a stop by code.
 - `CameraTimelineParser::registerStepType()` and `unregisterStepType()` let plugins add step types to JSON timelines; the
-  handler may return a value, which is ignored.
+  handler may return a value, which is ignored, and an `\InvalidArgumentException` of it gets the `steps[i] (type): `
+  prefix while every other exception passes through unchanged.
 - The option `reapply-on-respawn` (default `false`) of `config.yml` calls `CameraSession::reapply()` one tick after a
   respawn and after a teleport into another world, for servers whose clients lose the camera state there.
-- `CameraSession::reapply()` and `reset()` handle the last `CameraAimAssistPriority`: the session sends it again, with
-  positions calculated again when an aim assist preset or category changes, and `reset()` takes the overrides back.
+- `CameraSession::reapply()` and `reset()` handle the last `CameraAimAssistPriority`: the session looks up the positions
+  of the preset, category and actor when the command is applied and calculates them again when an aim assist preset or
+  category changes, and `reset()` takes the overrides back.
+- `CameraSession::reapply()` sends consecutive `CameraSet` commands of the same preset as one merged pose (a position set
+  first and a rotation set later come back together, like on the client), and sends a target or an attachment only if its
+  entity is in the world of the player, otherwise it forgets it.
+- `CameraSession::reset()` (also run when the plugin is disabled) stops a camera shake that is still running with
+  `CameraShake::stop()`.
 - All registries have `replace()`, `has()` and `registerAll()`. `HudPresetRegistry` checks for duplicates, and
   `CameraHud::elements()` shows a list of elements without registering a preset.
 - The messages of `EaseType`, `ShakeType`, `ControlScheme`, `HudElement` and `AimAssistTargetMode` `fromName()`, of the
   JSON parser (ease type, shake type, unknown step type) list the valid names. `AudioListener::fromName()` is new.
 
 ### 🐛 Fixes
-- `CameraTimeline::play()` ends the runs of a session until none is left before it tracks the new run. A listener of
-  `CameraTimelineStopEvent` (`REASON_REPLACED`) that played another timeline on the session used to leave an orphan run
-  that could not be stopped; now the session has one running run, and listeners that never stop playing make `play()`
-  throw `\LogicException`.
-- A looping timeline with only `waitUntil()` steps runs one lap per signal instead of finishing after the first lap, and a
-  loop keeps the signals that arrived during the trailing `wait()` of a lap for the next lap. A run whose player is
-  not connected at its next step ends with `REASON_QUIT`.
+- A looping timeline with only `waitUntil()` steps runs one lap per signal instead of finishing after the first lap.
 - `CameraClear` keeps the FOV in the session state, like the vanilla `/camera clear` keeps it on the client. The session
   used to forget it, so `reset()` after a clear never sent the FOV reset and `reapply()` did not restore it. An
   attachment is not removed by `CameraClear` either; only `CameraAttach::clear()` removes it.
 - `CameraSession::reapply()` does not send the `minecraft:free` camera after a spline any more, which put the camera at
-  the default position 0, 0, 0. Its PHPDoc lists the limits: one remembered `set`, no spline, fade or shake.
-- `CameraAimAssistPriority` looks up the positions of the preset, category and actor when it is applied, not when it is
-  built, so unregistering an entry in between can no longer leave it with stale positions.
-- The registries normalize names in the definitions themselves, so a registry key, `getName()` and the name sent to the
-  client always agree.
-- `CameraMarker::lookAt()` aims from the same eye height as `toCommand()` (1.62 blocks); a marker aimed at a target at
-  that height looks straight at it.
+  the default position 0, 0, 0. Its PHPDoc lists the limits: no spline, fade or shake is sent again.
 
 ### 📝 Documentation
 - The README is rewritten: overview, installation (with the Composer command for a development dependency), a complete
   quick start with how to run it and what to expect, core concepts and troubleshooting, including the `Class not found`
-  case and the messages for unknown preset names.
-- New `docs/` pages for [commands](docs/commands.md), [sessions](docs/sessions.md), [timelines](docs/timelines.md)
-  (JSON format and `registerStepType()` included), [presets](docs/presets.md), [markers](docs/markers.md) and
-  [events](docs/events.md), and the [2.x to 3.0 migration guide](docs/migration-3.0.md). The exception rules
-  (`\InvalidArgumentException` for a wrong value, `\LogicException` for a wrong combination or order) are on the
-  commands page and in the PHPDoc of `CameraCommand`.
+  case and the messages for unknown preset names and the new `\LogicException`s.
+- New `docs/` pages for [commands](docs/commands.md) (with a table of the factories that create and undo each state and
+  the list of `EaseType` names), [sessions](docs/sessions.md), [timelines](docs/timelines.md) (JSON format with a
+  resource file, `registerStepType()` rules), [presets](docs/presets.md) (the six built-in camera presets),
+  [markers](docs/markers.md) and [events](docs/events.md), and the [2.x to 3.0 migration guide](docs/migration-3.0.md). The
+  exception rules (`\InvalidArgumentException` for a wrong value, `\LogicException` for a wrong combination or order)
+  are on the commands page and in the PHPDoc of `CameraCommand`.
 - All examples are complete classes or marked fragments with typed closures, and were checked with PHPStan at level 9.
-- The PHPDoc of the public API is complete: descriptions, `@param`, `@return` and `@throws`, and `@internal` on everything
-  that is only public for CameraAPI's own classes.
+- The PHPDoc of the public API is complete: descriptions, `@param`, `@return` and `@throws` (also for `null` values of
+  `CameraPresetBuilder`, the getters of the definitions and the built-in constants), and `@internal` on everything that
+  is only public for CameraAPI's own classes.
 
 ## 2.2.0 (2026-12-03)
 

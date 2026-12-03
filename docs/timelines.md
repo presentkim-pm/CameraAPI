@@ -20,9 +20,11 @@ Camera::timeline() : CameraTimeline
 | `then(CameraTimeline $next)` | Last call: finish this run normally, then play `$next` as a new run. |
 | `loop(bool $loop = true)` | Restart after the last step, in the same run. |
 | `setName(string)` / `getName() : ?string` | A name for log messages; `null` when none was set. |
-| `play(Player\|CameraSession $player) : ?TimelineRun` | Start a run. `null` when the player is offline or `CameraTimelinePlayEvent` was cancelled. |
+| `play(Player\|CameraSession $player) : ?TimelineRun` | Start a run. `null` when the player is offline (checked first, so no event is called and no step runs) or `CameraTimelinePlayEvent` was cancelled. |
 
-`call()` ignores what the closure returns, so a short arrow function works even though it returns a value:
+Fragments on this page assume `$timeline` is a `CameraTimeline` you got from `Camera::timeline()` (or built earlier in
+the same method), `$session` a `CameraSession` and `$player` a `Player`. `call()` ignores what the closure returns, so a
+short arrow function works even though it returns a value:
 
 ```php
 $timeline->call(fn(CameraSession $session) => $session->apply(CameraFade::create()->in(1.0)));
@@ -214,25 +216,53 @@ final class Lobby{
 
 ## Errors while running
 
-A step that throws (your `call()` closure, a preset that was unregistered meanwhile, ...) does not crash the server tick: the error is
+A step that throws (your `call()` closure, a preset that was unregistered meanwhile, a 17th `CameraFog::push()`, ...) does not crash the server tick: the error is
 logged (`Camera timeline "name" for <player> was stopped because a step failed`) and only that run ends with
 `CameraTimelineStopEvent::REASON_ERROR`. A `\Error` is not caught.
 
 ## JSON timelines
 
-A timeline can be described in JSON and loaded at runtime, so builders can change cutscenes without PHP:
+A timeline can be described in JSON and loaded at runtime, so builders can change cutscenes without PHP.
+
+Put the file in your plugin's `resources/` folder (`resources/cutscenes/boss_intro.json`), so it ships inside the phar,
+and copy it to the data folder on the first start with `saveResource()`. Server owners can then edit the copy in
+`plugin_data/<YourPlugin>/cutscenes/`, and your update does not overwrite it (`saveResource()` does not replace an
+existing file). Load the timeline in `onEnable()` so mistakes show at startup: `Camera::loadTimeline()` throws
+`\InvalidArgumentException` for bad JSON.
 
 ```php
-$json = file_get_contents($this->getDataFolder() . "cutscenes/boss_intro.json");
-if($json === false){
-    throw new \RuntimeException("Cannot read cutscenes/boss_intro.json");
+<?php
+
+declare(strict_types=1);
+
+namespace example;
+
+use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\timeline\TimelineRun;
+use pocketmine\player\Player;
+use pocketmine\plugin\PluginBase;
+
+final class Main extends PluginBase{
+
+    private CameraTimeline $bossIntro;
+
+    protected function onEnable() : void{
+        $this->saveResource("cutscenes/boss_intro.json");
+        $json = file_get_contents($this->getDataFolder() . "cutscenes/boss_intro.json");
+        if($json === false){
+            throw new \RuntimeException("Cannot read cutscenes/boss_intro.json");
+        }
+        $this->bossIntro = Camera::loadTimeline($json); // or CameraTimelineParser::fromJson() / fromArray()
+    }
+
+    public function playBossIntro(Player $player) : ?TimelineRun{
+        return $this->bossIntro->play($player);
+    }
 }
-$timeline = Camera::loadTimeline($json);   // or CameraTimelineParser::fromJson() / fromArray()
-$timeline->play($player);
 ```
 
-Load them in `onEnable()` so mistakes show at startup (`loadTimeline()` throws `\InvalidArgumentException` for bad
-JSON). This fragment is a method body of your plugin class (`$this` is the plugin, `$player` a `Player`). The format:
+The format:
 
 ```json
 {
@@ -253,7 +283,7 @@ JSON). This fragment is a method body of your plugin class (`$this` is the plugi
 |---|---|
 | `wait` | `seconds` (default 0) |
 | `waitUntil` | `signal` (required) |
-| `set` | `preset` (required), `position` `[x, y, z]`, `facing` `[x, y, z]`, `rotation` `[pitch, yaw]`, `viewOffset` `[x, y]`, `entityOffset` `[x, y, z]`, `default` (bool), `ease` |
+| `set` | `preset` (required), `position` `[x, y, z]`, `facing` `[x, y, z]`, `rotation` `[pitch, yaw]` (pitch -90 to 90), `viewOffset` `[x, y]`, `entityOffset` `[x, y, z]`, `default` (bool), `ease`. `rotation` excludes `facing`, and `default: true` excludes every pose field. |
 | `clear` | none |
 | `fade` | `in`, `stay`, `out` (seconds, 0-10), `color` `[r, g, b]` (0-255) |
 | `fov` | `set` (degrees) or `"clear": true`, one of them is required; `ease` |
@@ -275,7 +305,10 @@ Rules:
 - A missing required field, a value of the wrong type or an out-of-range value throws `\InvalidArgumentException` whose
   message starts with the step: `steps[3] (set): ...`, counting from 0.
 - Presets are **not** looked up while parsing, because they may be registered later. `play()` checks them.
-- A fog step with several operations sends one fog update per operation; the end state is the same.
+- Fields that exclude each other in a `set` step (`rotation` and `facing`, `default: true` and a position, ...) throw
+  `\InvalidArgumentException` with the step in the message, like a wrong value.
+- A fog step with several operations sends one fog update per operation; the end state is the same. A `push` that
+  would make the stack larger than 16 layers is only found when the step runs: the run ends with `REASON_ERROR`.
 - Steps with an unknown `type` are skipped with a warning in the log.
 - There is no `include` or `then` step: timelines have no names to refer to. Join them in code, or add your own step type.
 
@@ -288,8 +321,16 @@ CameraTimelineParser::unregisterStepType(string $type) : bool
 
 The handler gets all fields of the step object (including `type`) and the timeline to add to. It adds steps with the
 timeline's methods (its return value is ignored, so `fn(array $data, CameraTimeline $timeline) => $timeline->wait(1.0)`
-works) and throws `\InvalidArgumentException` for bad data (the message gets the `steps[i] (type): `
-prefix). Built-in types and types that are registered already cannot be registered again.
+works). Built-in types and types that are registered already cannot be registered again (`\InvalidArgumentException`).
+
+Exceptions of a handler:
+
+- `\InvalidArgumentException` is the way to report bad data. The parser puts `steps[i] (type): ` in front of the message
+  and throws it again, also for the exceptions that the timeline's own methods throw (`$timeline->wait(-1.0)`).
+- Any other exception or error (a `\LogicException` from `then()` after `then()`, a `\TypeError`) is not changed: it
+  leaves `fromArray()` / `fromJson()` / `Camera::loadTimeline()` as it is, and no timeline is returned.
+- The handler runs while the data is parsed, not when the timeline plays. What it adds with `call()` runs at play time,
+  where an exception ends the run with `REASON_ERROR`.
 
 ```php
 <?php

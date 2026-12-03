@@ -328,7 +328,7 @@ The session keeps camera context per player and provides builders and utility me
   - `stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
   - `clear() : self` – remove the camera instructions (see §2.10).
   - `stop() : self` – stop the running timeline (see §2.10).
-  - `reset() : self` – stop the timeline and return camera, attachment, aim assist, fog and HUD to the defaults (see §2.10).
+  - `reset() : self` – stop the timeline and return camera, FOV, attachment, aim assist, fog, HUD and control scheme to the defaults (see §2.10).
   - `sendPacket(ClientboundPacket $pk) : self`
   - `emitSignal(string $signalName) : self` – resume a timeline waiting for this signal (see §3.1).
 
@@ -603,15 +603,18 @@ public function onRespawn(PlayerRespawnEvent $event) : void{
 |---|---|---|---|
 | Stops the running timeline (cancels its steps, forgets a pending `waitUntil()`) | yes | no | yes |
 | Calls `CameraTimelineStopEvent` (`REASON_STOPPED`) when a timeline was running | yes | no | yes (through `stop()`) |
-| Removes the camera `set` / FOV / target on the client | no | yes | yes (through `clear()`) |
+| Removes the camera `set` / FOV / target on the client | no | yes (sends the clear packet) | yes, if a `set`, FOV or target is active (a clear packet, plus a FOV clear if the FOV was changed) |
 | Detaches from an attached entity | no | no | yes, if attached |
 | Clears the aim assist | no | no | yes, if one is active |
 | Removes all fog layers | no | no | yes, if there are any |
 | Restores the default HUD | no | no | yes, if the HUD was changed |
+| Restores the default control scheme (`LOCKED_PLAYER_RELATIVE_STRAFE`) | no | no | yes, if it was changed |
 | Typical use | end a cutscene early, cleanup on quit | return the view to normal after a shot | give the player back everything the plugin changed |
 
-- `reset()` only restores what was changed through this session: no detach packet is sent when the camera was never
-  attached, and no HUD packets when the HUD was never changed. It does not touch the control scheme.
+- `reset()` only restores what was changed through this session: no clear packet is sent when no camera `set`, FOV or
+  target is active, no detach packet when the camera was never attached, no HUD packets when the HUD was never changed
+  and no control scheme packet when the scheme was never changed. A control scheme that was changed goes back to
+  `LOCKED_PLAYER_RELATIVE_STRAFE`, the default of the client.
 - CameraAPI calls `reset()` for every session when it is disabled (`CameraSessionManager::close()`), and `stop()` when
   a player quits. Both therefore call `CameraTimelineStopEvent` with `REASON_STOPPED` for a running timeline.
 - Another plugin's `stop()` / `reset()` also ends *your* timeline, since all plugins share the player's one session.

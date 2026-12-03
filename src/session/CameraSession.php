@@ -38,6 +38,7 @@ use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
+use kim\present\cameraapi\utils\ControlSchemePackets;
 use kim\present\cameraapi\timeline\CameraTimeline;
 use pocketmine\entity\Entity;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
@@ -51,6 +52,7 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
 use pocketmine\network\mcpe\protocol\types\camera\CameraFovInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraTargetInstruction;
+use pocketmine\network\mcpe\protocol\types\ControlScheme;
 use pocketmine\network\mcpe\protocol\types\hud\HudVisibility;
 use pocketmine\player\Player;
 use pocketmine\scheduler\Task;
@@ -385,10 +387,13 @@ final class CameraSession{
     }
 
     /**
-     * Stops all timeline tasks and restores the client's camera, aim assist, fog and HUD to their defaults.
+     * Stops all timeline tasks and restores the client's camera, FOV, aim assist, fog, HUD and control scheme to
+     * their defaults.
      *
-     * Only state that was changed through this session is restored: no detach packet is sent if the camera was
-     * never attached, and no HUD packets if the HUD was never changed.
+     * Only state that was changed through this session is restored: no clear packet is sent if no camera `set`,
+     * FOV or target is active, no detach packet if the camera was never attached, no HUD packets if the HUD was
+     * never changed and no control scheme packet if the control scheme was never changed. The control scheme returns
+     * to {@see ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE}, the default of the client.
      *
      * Used when the plugin is disabled, so players are not left with a frozen camera, leftover fog layers or a
      * hidden HUD once nothing is controlling them anymore.
@@ -397,11 +402,27 @@ final class CameraSession{
      */
     public function reset() : self{
         $this->stop();
-        $this->clear();
+        $hadFov = $this->currentFov !== null;
+        if($this->currentSet !== null || $this->currentTarget !== null || $hadFov){
+            $this->clear();
+        }
+        if($hadFov){
+            // The clear instruction does not reset the FOV on its own
+            $this->fov()->clear()->send();
+            $this->currentFov = null;
+        }
         if($this->attachedEntityId !== null){
             $this->detachFromEntity();
         }
         $this->clearAimAssist();
+
+        if($this->currentControlScheme !== null){
+            $default = ControlSchemePackets::LOCKED_PLAYER_RELATIVE_STRAFE();
+            if($this->currentControlScheme->getScheme() !== $default->getScheme()){
+                $this->sendPacket($default);
+            }
+            $this->currentControlScheme = null;
+        }
 
         if($this->fogStack !== []){
             $this->fogStack = [];

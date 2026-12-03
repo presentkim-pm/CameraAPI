@@ -41,6 +41,7 @@ use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
+use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
@@ -49,6 +50,7 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistCategoryPriorit
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPreset;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPresetExclusionDefinition;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPresetItemSettings;
+use pocketmine\network\mcpe\protocol\types\ControlScheme;
 
 /**
  * Session lifecycle, state tracking, reset() and the validation of aim assist values.
@@ -145,15 +147,56 @@ final class SessionStateTest extends PacketTestCase{
         self::assertNull($this->session->getCurrentSet());
     }
 
-    public function testResetSendsNoUnneededPackets() : void{
+    public function testResetSendsNothingWhenNothingWasChanged() : void{
         $this->session->reset();
 
+        self::assertSame([], $this->drain());
+    }
+
+    public function testResetClearsTheCameraOnlyWhenOneIsActive() : void{
+        $this->session->set()->preset(CameraPresetRegistry::PRESET_FREE)->send();
+        $this->drain();
+
+        $this->session->reset();
         $sent = $this->drain();
         self::assertCount(1, $sent);
         $pk = $sent[0];
         self::assertInstanceOf(CameraInstructionPacket::class, $pk);
         self::assertTrue($pk->getClear());
         self::assertNull($pk->getDetachFromEntity());
+
+        $this->session->reset();
+        self::assertSame([], $this->drain());
+    }
+
+    public function testResetClearsTheFov() : void{
+        $this->session->fov()->set(90.0)->send();
+        $this->drain();
+
+        $this->session->reset();
+        $fovClears = array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraInstructionPacket &&
+                $pk->getFieldOfView()?->getClear() === true
+        );
+        self::assertCount(1, $fovClears);
+        self::assertNull($this->session->getCurrentFov());
+    }
+
+    public function testResetRestoresTheDefaultControlScheme() : void{
+        $this->session->controlScheme()->cameraRelative();
+        self::assertNotNull($this->session->getCurrentControlScheme());
+        $this->drain();
+
+        $this->session->reset();
+        $sent = $this->drain();
+        self::assertCount(1, $sent);
+        self::assertInstanceOf(ClientboundControlSchemeSetPacket::class, $sent[0]);
+        self::assertSame(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE, $sent[0]->getScheme());
+        self::assertNull($this->session->getCurrentControlScheme());
+
+        $this->session->reset();
+        self::assertSame([], $this->drain());
     }
 
     public function testResetDetachesOnlyWhenAttached() : void{

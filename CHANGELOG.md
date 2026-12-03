@@ -7,6 +7,8 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- `CameraSession::reset()` also restores the control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`, if it was changed) and
+  clears a FOV that was changed. It no longer sends a clear packet when no camera `set`, FOV or target is active.
 - Unregistering a preset cleans up the clients that use it: `CameraPresetRegistry::unregister()` sends `clear()` to
   sessions whose camera `set` used the preset, and `AimAssistPresetRegistry::unregisterPreset()` clears the aim assist
   of sessions that used it. New `CameraSession::clearAimAssist()`.

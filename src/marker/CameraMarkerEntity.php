@@ -52,6 +52,9 @@ use pocketmine\network\mcpe\protocol\types\inventory\ItemStackWrapper;
 use pocketmine\network\mcpe\protocol\types\PlayerListEntry;
 use pocketmine\network\mcpe\protocol\types\PlayerPermissions;
 use pocketmine\player\Player;
+use pocketmine\world\ChunkLoader;
+use pocketmine\world\format\Chunk;
+use pocketmine\world\World;
 use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 
@@ -63,7 +66,7 @@ use Ramsey\Uuid\UuidInterface;
  * does not save with chunks, and is damage-immune. Use {@see CameraMarker} to
  * control it; the plugin must call {@see self::setSkin()} before spawning any marker.
  */
-final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEntity{
+final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEntity, ChunkLoader{
 
     private static ?Skin $skin = null;
 
@@ -78,6 +81,11 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
     }
 
     private UuidInterface $uuid;
+
+    /** The world in which this marker currently holds its chunk loader registration, if any. */
+    private ?World $loaderWorld = null;
+    private int $loaderChunkX = 0;
+    private int $loaderChunkZ = 0;
 
     /**
      * Players allowed to see this marker, keyed by their UUID; null when everyone can see it.
@@ -101,6 +109,66 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
         $this->setNoClientPredictions(true);
         $this->setNameTagVisible(true);
         $this->setNameTagAlwaysVisible(true);
+
+        // Markers are map-maker tools that must stay where they were placed, so their chunk must not be unloaded
+        // (which would close the entity). The chunk is released again when the marker closes.
+        $this->syncChunkLoader();
+        CameraMarkerRegistry::track($this);
+    }
+
+    protected function setPosition(Vector3 $pos) : bool{
+        $moved = parent::setPosition($pos);
+        if($moved){
+            $this->syncChunkLoader();
+        }
+        return $moved;
+    }
+
+    protected function onDispose() : void{
+        $this->releaseChunkLoader();
+        CameraMarkerRegistry::untrack($this);
+        parent::onDispose();
+    }
+
+    /**
+     * Keeps the chunk the marker is in loaded, and releases the chunk it was in before.
+     */
+    private function syncChunkLoader() : void{
+        if($this->isClosed()){
+            return;
+        }
+
+        $world = $this->getWorld();
+        $chunkX = $this->location->getFloorX() >> Chunk::COORD_BIT_SIZE;
+        $chunkZ = $this->location->getFloorZ() >> Chunk::COORD_BIT_SIZE;
+        if($this->loaderWorld === $world && $this->loaderChunkX === $chunkX && $this->loaderChunkZ === $chunkZ){
+            return;
+        }
+
+        // Register the new chunk first so the world never sees a moment without a loader
+        $oldWorld = $this->loaderWorld;
+        $oldChunkX = $this->loaderChunkX;
+        $oldChunkZ = $this->loaderChunkZ;
+        $world->registerChunkLoader($this, $chunkX, $chunkZ);
+        $this->loaderWorld = $world;
+        $this->loaderChunkX = $chunkX;
+        $this->loaderChunkZ = $chunkZ;
+
+        if($oldWorld !== null && $oldWorld->isLoaded()){
+            $oldWorld->unregisterChunkLoader($this, $oldChunkX, $oldChunkZ);
+        }
+    }
+
+    private function releaseChunkLoader() : void{
+        $world = $this->loaderWorld;
+        if($world === null){
+            return;
+        }
+
+        $this->loaderWorld = null;
+        if($world->isLoaded()){
+            $world->unregisterChunkLoader($this, $this->loaderChunkX, $this->loaderChunkZ);
+        }
     }
 
     protected function getInitialSizeInfo() : EntitySizeInfo{

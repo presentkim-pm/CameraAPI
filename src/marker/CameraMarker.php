@@ -52,6 +52,31 @@ final readonly class CameraMarker{
     ){}
 
     /**
+     * Whether the marker is still in the world.
+     *
+     * A marker stops being alive after {@see self::remove()}, {@see CameraMarkerRegistry::closeAll()}, or when its
+     * entity is closed by something else (for example its world being unloaded). The other methods of this class
+     * throw a LogicException for a marker that is not alive.
+     *
+     * @return bool
+     */
+    public function isAlive() : bool{
+        return !$this->entity->isClosed() && !$this->entity->isFlaggedForDespawn();
+    }
+
+    /**
+     * @throws \LogicException If the marker is not alive.
+     */
+    private function assertAlive() : void{
+        if(!$this->isAlive()){
+            throw new \LogicException(
+                "This camera marker has been removed or its entity was closed. " .
+                "Check CameraMarker::isAlive() before using a marker that may be gone, or spawn a new one"
+            );
+        }
+    }
+
+    /**
      * Returns the underlying marker entity for advanced use.
      *
      * @return CameraMarkerEntity
@@ -66,8 +91,11 @@ final readonly class CameraMarker{
      * @param Vector3 $pos Target coordinates (same world as the marker).
      *
      * @return self For chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function setPosition(Vector3 $pos) : self{
+        $this->assertAlive();
         $this->entity->teleport($pos);
         return $this;
     }
@@ -78,8 +106,11 @@ final readonly class CameraMarker{
      * @param string $name Display name (e.g. "Camera #1").
      *
      * @return self For chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function setNameTag(string $name) : self{
+        $this->assertAlive();
         $this->entity->setNameTag($name);
         return $this;
     }
@@ -90,8 +121,11 @@ final readonly class CameraMarker{
      * @param string $buttonText Text shown on the interact hint.
      *
      * @return self For chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function setInteractButton(string $buttonText) : self{
+        $this->assertAlive();
         $this->entity->getNetworkProperties()->setString(EntityMetadataProperties::INTERACTIVE_TAG, $buttonText);
         return $this;
     }
@@ -102,8 +136,11 @@ final readonly class CameraMarker{
      * @param Vector3 $target World position to look at.
      *
      * @return self For chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function lookAt(Vector3 $target) : self{
+        $this->assertAlive();
         $this->entity->lookAt($target);
         return $this;
     }
@@ -114,8 +151,11 @@ final readonly class CameraMarker{
      * @param null|\Closure(CameraMarker, Player): void $onAttack Callback (marker, player); null to clear.
      *
      * @return self For chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function setOnAttack(?\Closure $onAttack) : self{
+        $this->assertAlive();
         $this->entity->setOnAttack($onAttack === null ? null : fn($_, Player $player) => $onAttack($this, $player));
         return $this;
     }
@@ -126,8 +166,11 @@ final readonly class CameraMarker{
      * @param null|\Closure(CameraMarker, Player): void $onClick Callback (marker, player); null to clear.
      *
      * @return self For chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function setOnClick(?\Closure $onClick) : self{
+        $this->assertAlive();
         $this->entity->setOnClick($onClick === null ? null : fn($_, Player $player) => $onClick($this, $player));
         return $this;
     }
@@ -138,8 +181,11 @@ final readonly class CameraMarker{
      * @param Player[]|null $players The players that may see the marker; null to show it to everyone again.
      *
      * @return self For chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function setViewers(?array $players) : self{
+        $this->assertAlive();
         $this->entity->setViewers($players);
         return $this;
     }
@@ -157,12 +203,16 @@ final readonly class CameraMarker{
      * @param float|null    $easeDuration Duration of the transition in seconds; used only when $easeType is not null.
      *
      * @return CameraSession The same session for chaining.
+     *
+     * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
     public function applyToSession(
         CameraSession $session,
         ?CameraSetInstructionEaseType $easeType = null,
         ?float $easeDuration = null
     ) : CameraSession{
+        $this->assertAlive();
+
         $location = $this->entity->getLocation();
 
         $builder = $session->set()
@@ -179,8 +229,13 @@ final readonly class CameraMarker{
 
     /**
      * Despawns the marker from the world and frees references.
+     *
+     * Does nothing if the marker is already gone.
      */
     public function remove() : void{
+        if(!$this->isAlive()){
+            return;
+        }
         $this->entity->flagForDespawn();
     }
 }

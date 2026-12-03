@@ -62,11 +62,16 @@ final class CameraFovBuilder{
     /**
      * Sets the target Field of View.
      *
-     * @param float $fov FOV in degrees.
+     * @param float $fov FOV in degrees, greater than 0 and less than 180.
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN, infinite or outside of the range.
      */
     public function set(float $fov) : self{
+        if(!is_finite($fov) || $fov <= 0.0 || $fov >= 180.0){
+            throw new \InvalidArgumentException("Field of view must be greater than 0 and less than 180 degrees, got $fov");
+        }
         $this->fov = $fov;
         return $this;
     }
@@ -75,13 +80,15 @@ final class CameraFovBuilder{
      * Sets the easing animation for the FOV change.
      *
      * @param EaseType $type     The easing type.
-     * @param float $duration Duration in seconds.
+     * @param float $duration Duration in seconds (0 or more).
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function ease(EaseType $type, float $duration) : self{
+        $this->easeTime = CameraValueGuard::nonNegative($duration, "Ease duration");
         $this->easeType = $type;
-        $this->easeTime = $duration;
         return $this;
     }
 

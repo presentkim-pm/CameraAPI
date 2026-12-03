@@ -67,36 +67,42 @@ final class CameraFadeBuilder{
     /**
      * Sets the fade-in duration (time to turn fully opaque).
      *
-     * @param float $seconds Duration in seconds.
+     * @param float $seconds Duration in seconds (0 or more).
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function in(float $seconds) : self{
-        $this->fadeIn = $seconds;
+        $this->fadeIn = CameraValueGuard::nonNegative($seconds, "Fade-in time");
         return $this;
     }
 
     /**
      * Sets the duration to stay fully opaque.
      *
-     * @param float $seconds Duration in seconds.
+     * @param float $seconds Duration in seconds (0 or more).
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function stay(float $seconds) : self{
-        $this->stay = $seconds;
+        $this->stay = CameraValueGuard::nonNegative($seconds, "Fade stay time");
         return $this;
     }
 
     /**
      * Sets the fade-out duration (time to clear the screen).
      *
-     * @param float $seconds Duration in seconds.
+     * @param float $seconds Duration in seconds (0 or more).
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function out(float $seconds) : self{
-        $this->fadeOut = $seconds;
+        $this->fadeOut = CameraValueGuard::nonNegative($seconds, "Fade-out time");
         return $this;
     }
 
@@ -109,6 +115,28 @@ final class CameraFadeBuilder{
      */
     public function color(Color|DyeColor $color) : self{
         $this->color = $color;
+        return $this;
+    }
+
+    /**
+     * Sets the color of the fade curtain from 0-255 channel values.
+     *
+     * Unlike `new Color()`, which silently wraps values outside of 0-255 around, this rejects them.
+     *
+     * @param int $r Red channel (0-255).
+     * @param int $g Green channel (0-255).
+     * @param int $b Blue channel (0-255).
+     *
+     * @return self
+     *
+     * @throws \InvalidArgumentException If a channel is outside of 0-255.
+     */
+    public function colorRgb(int $r, int $g, int $b) : self{
+        $this->color = new Color(
+            CameraValueGuard::colorChannel($r, "Red"),
+            CameraValueGuard::colorChannel($g, "Green"),
+            CameraValueGuard::colorChannel($b, "Blue")
+        );
         return $this;
     }
 

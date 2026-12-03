@@ -65,8 +65,14 @@ final class CameraSplineBuilder{
 
     private float $totalTime = 20.0;
     private CameraSetInstructionEaseType $easeType = CameraSetInstructionEaseType::LINEAR;
+
+    /** @var list<Vector3> */
     private array $curve = [];
+
+    /** @var list<CameraProgressOption> */
     private array $progressKeyFrames = [];
+
+    /** @var list<CameraRotationOption> */
     private array $rotationOptions = [];
 
     public function __construct(
@@ -76,12 +82,14 @@ final class CameraSplineBuilder{
     /**
      * Sets the total duration of the spline movement.
      *
-     * @param float $seconds Total time in seconds.
+     * @param float $seconds Total time in seconds (greater than 0).
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the duration is zero, negative, NaN or infinite.
      */
     public function time(float $seconds) : self{
-        $this->totalTime = $seconds;
+        $this->totalTime = CameraValueGuard::positive($seconds, "Camera spline duration");
         return $this;
     }
 
@@ -114,12 +122,22 @@ final class CameraSplineBuilder{
      * Adds a specific rotation at a specific time in the movement.
      *
      * @param Vector3 $rotation Pitch/Yaw/Roll vector.
-     * @param float   $time     Time in seconds from start.
+     * @param float   $time     Time in seconds from start (0 or more).
      * @param CameraSetInstructionEaseType $easeType Easing used to interpolate towards this key frame.
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the time is negative, NaN or infinite, or the rotation is not finite.
      */
-    public function addRotation(Vector3 $rotation, float $time, CameraSetInstructionEaseType $easeType = CameraSetInstructionEaseType::LINEAR) : self{
+    public function addRotation(
+        Vector3 $rotation,
+        float $time,
+        CameraSetInstructionEaseType $easeType = CameraSetInstructionEaseType::LINEAR
+    ) : self{
+        CameraValueGuard::nonNegative($time, "Rotation key frame time");
+        if(!is_finite($rotation->x) || !is_finite($rotation->y) || !is_finite($rotation->z)){
+            throw new \InvalidArgumentException("Rotation key frame values must be finite numbers");
+        }
         $this->rotationOptions[] = new CameraRotationOption($rotation, $time, $easeType);
         return $this;
     }
@@ -129,12 +147,16 @@ final class CameraSplineBuilder{
      * Used to trigger events or callbacks on client side (if supported).
      *
      * @param float $value    Progress value (0.0 - 1.0).
-     * @param float $time     Time in seconds.
+     * @param float $time     Time in seconds (0 or more).
      * @param CameraSetInstructionEaseType $easeType Easing for this segment.
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is outside of 0-1, or the time is negative, NaN or infinite.
      */
     public function addProgress(float $value, float $time, CameraSetInstructionEaseType $easeType) : self{
+        CameraValueGuard::range($value, 0.0, 1.0, "Progress key frame value");
+        CameraValueGuard::nonNegative($time, "Progress key frame time");
         $this->progressKeyFrames[] = new CameraProgressOption($value, $time, $easeType);
         return $this;
     }

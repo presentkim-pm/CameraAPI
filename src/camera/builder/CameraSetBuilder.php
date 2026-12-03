@@ -92,12 +92,14 @@ final class CameraSetBuilder{
      * Sets the easing animation for the camera movement.
      *
      * @param CameraSetInstructionEaseType $type     The easing type.
-     * @param float $duration The duration of the transition in seconds.
+     * @param float $duration The duration of the transition in seconds (0 or more).
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function ease(CameraSetInstructionEaseType $type, float $duration) : self{
-        $this->ease = new CameraSetInstructionEase($type, $duration);
+        $this->ease = new CameraSetInstructionEase($type, CameraValueGuard::nonNegative($duration, "Ease duration"));
         return $this;
     }
 

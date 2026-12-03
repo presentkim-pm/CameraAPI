@@ -61,6 +61,10 @@ class CameraPresetBuilder{
     private bool $applyInheritedStartingRotation = false;
     private ?Vector2 $startingRotation = null;
 
+    /**
+     * @param string $name The unique name of the preset (e.g., "myplugin:topdown"). {@see self::create()} is a
+     *                     shorthand for this constructor.
+     */
     public function __construct(private readonly string $name){}
 
     /**
@@ -369,7 +373,10 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Builds the final CameraPreset object.
+     * Builds the final CameraPreset object without registering it.
+     *
+     * Pass the result to {@see CameraPresetRegistry::register()} to make the preset usable by the cameras. The
+     * registry checks that the parent is registered and normalizes the name.
      *
      * @return CameraPreset
      */
@@ -391,6 +398,12 @@ class CameraPresetBuilder{
      *
      * Since the PMMP CameraPreset constructor lacks default values for its nullable parameters,
      * this method provides them as null by default, allowing you to skip unnecessary arguments.
+     * The parameters have the same meaning as the setters of this builder.
+     *
+     * @param string $name   The unique name of the preset.
+     * @param string $parent The name of the parent preset to inherit from, or an empty string for none.
+     *
+     * @return CameraPreset The preset, ready for {@see CameraPresetRegistry::register()}.
      */
     public static function createDirect(
         string $name,

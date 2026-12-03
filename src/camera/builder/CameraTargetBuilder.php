@@ -53,6 +53,10 @@ final class CameraTargetBuilder{
     private ?Vector3 $offset = null;
     private ?int $entityId = null;
 
+    /**
+     * @param CameraSession $session The session whose player receives the instruction. Use
+     *                               {@see CameraSession::target()} to create a builder.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){}
@@ -99,16 +103,20 @@ final class CameraTargetBuilder{
     }
 
     /**
-     * Builds the CameraTargetInstruction object.
+     * Builds the CameraTargetInstruction object without sending it.
      *
-     * @return CameraTargetInstruction|null
+     * This is the instruction that {@see self::send()} puts into the packet. It can be used on its own to build
+     * your own {@see CameraInstructionPacket}.
+     *
+     * @return CameraTargetInstruction|null Null when no target entity is set, which {@see self::send()} sends as a
+     *                                      "remove target" instruction.
      */
     public function build() : ?CameraTargetInstruction{
         return $this->entityId === null ? null : new CameraTargetInstruction($this->offset, $this->entityId);
     }
 
     /**
-     * Sends the constructed packet to the player.
+     * Builds the instruction and sends it to the player of the session.
      *
      * @return CameraSession Returns the session for method chaining.
      */

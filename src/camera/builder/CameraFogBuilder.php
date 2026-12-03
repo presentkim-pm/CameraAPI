@@ -63,6 +63,10 @@ final class CameraFogBuilder{
     /** @var list<array{fogId: string, userProvidedId: string}> */
     private array $stack;
 
+    /**
+     * @param CameraSession $session The session whose fog stack is edited. Use {@see CameraSession::fog()} to create
+     *                               a builder.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){

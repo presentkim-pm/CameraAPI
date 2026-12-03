@@ -74,6 +74,10 @@ final class CameraSplineBuilder{
     /** @var list<CameraRotationOption> */
     private array $rotationOptions = [];
 
+    /**
+     * @param CameraSession $session The session whose player receives the instruction. Use
+     *                               {@see CameraSession::spline()} to create a builder.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){}
@@ -161,7 +165,10 @@ final class CameraSplineBuilder{
     }
 
     /**
-     * Builds the CameraSplineInstruction object.
+     * Builds the CameraSplineInstruction object without sending it.
+     *
+     * This is the instruction that {@see self::send()} puts into the packet. It can be used on its own to build
+     * your own {@see CameraInstructionPacket}.
      *
      * @return CameraSplineInstruction
      * @throws \InvalidArgumentException If the spline has fewer than 2 points or duration is <= 0.
@@ -186,9 +193,11 @@ final class CameraSplineBuilder{
     }
 
     /**
-     * Sends the constructed packet to the player.
+     * Builds the instruction and sends it to the player of the session.
      *
      * @return CameraSession Returns the session for method chaining.
+     *
+     * @throws \InvalidArgumentException If the spline has fewer than 2 points or duration is <= 0.
      */
     public function send() : CameraSession{
         $instruction = $this->build();

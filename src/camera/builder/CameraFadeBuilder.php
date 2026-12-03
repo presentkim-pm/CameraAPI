@@ -60,6 +60,10 @@ final class CameraFadeBuilder{
     private float $fadeOut = 0.5;
     private Color|DyeColor|null $color = null;
 
+    /**
+     * @param CameraSession $session The session whose player receives the instruction. Use
+     *                               {@see CameraSession::fade()} to create a builder.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){}
@@ -141,7 +145,10 @@ final class CameraFadeBuilder{
     }
 
     /**
-     * Builds the CameraFadeInstruction object.
+     * Builds the CameraFadeInstruction object without sending it.
+     *
+     * This is the instruction that {@see self::send()} puts into the packet. It can be used on its own to build
+     * your own {@see CameraInstructionPacket}. Without a configured color the fade is black.
      *
      * @return CameraFadeInstruction
      */
@@ -154,7 +161,7 @@ final class CameraFadeBuilder{
     }
 
     /**
-     * Sends the constructed packet to the player.
+     * Builds the instruction and sends it to the player of the session.
      *
      * @return CameraSession Returns the session for method chaining.
      */

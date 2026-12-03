@@ -55,6 +55,10 @@ final class CameraFovBuilder{
     private EaseType $easeType = EaseType::LINEAR;
     private bool $clear = false;
 
+    /**
+     * @param CameraSession $session The session whose player receives the instruction. Use
+     *                               {@see CameraSession::fov()} to create a builder.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){}
@@ -119,7 +123,10 @@ final class CameraFovBuilder{
     }
 
     /**
-     * Builds the CameraFovInstruction object.
+     * Builds the CameraFovInstruction object without sending it.
+     *
+     * This is the instruction that {@see self::send()} puts into the packet. It can be used on its own to build
+     * your own {@see CameraInstructionPacket}.
      *
      * @return CameraFovInstruction
      */
@@ -128,7 +135,7 @@ final class CameraFovBuilder{
     }
 
     /**
-     * Sends the constructed packet to the player.
+     * Builds the instruction and sends it to the player of the session.
      *
      * @return CameraSession Returns the session for method chaining.
      */

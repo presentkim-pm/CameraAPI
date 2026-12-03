@@ -72,6 +72,10 @@ final class CameraSetBuilder{
     private ?bool $default = null;
     private bool $removeIgnoreStartingValues = false;
 
+    /**
+     * @param CameraSession $session The session whose player receives the instruction. Use
+     *                               {@see CameraSession::set()} to create a builder.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){}
@@ -391,9 +395,13 @@ final class CameraSetBuilder{
     }
 
     /**
-     * Sends the constructed packet to the player.
+     * Builds the instruction, calculating relative positions from the player's current pose, and sends it to the
+     * player of the session.
      *
      * @return CameraSession Returns the session for method chaining.
+     *
+     * @throws \LogicException            See {@see self::build()}.
+     * @throws \InvalidArgumentException  If the preset is not registered in {@see CameraPresetRegistry}.
      */
     public function send() : CameraSession{
         $instruction = $this->build();

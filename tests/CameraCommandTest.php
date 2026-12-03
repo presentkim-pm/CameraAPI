@@ -31,6 +31,7 @@ use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\AimAssist;
 use kim\present\cameraapi\command\AimAssistPriority;
 use kim\present\cameraapi\command\CameraAttach;
+use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraCommand;
 use kim\present\cameraapi\command\CameraFade;
 use kim\present\cameraapi\command\CameraFog;
@@ -39,6 +40,8 @@ use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\command\CameraShake;
 use kim\present\cameraapi\command\CameraSpline;
 use kim\present\cameraapi\command\CameraTarget;
+use kim\present\cameraapi\command\DeferredCommand;
+use kim\present\cameraapi\command\RegistryReference;
 use kim\present\cameraapi\command\RegistryKind;
 use kim\present\cameraapi\command\SetHud;
 use kim\present\cameraapi\session\CameraSession;
@@ -217,6 +220,58 @@ final class CameraCommandTest extends PacketTestCase{
         self::assertSame(RegistryKind::AIM_ASSIST_PRESET, AimAssist::preset("x:y")->getRequirements()[0]->getKind());
         self::assertSame([], AimAssist::clear()->getRequirements());
         self::assertCount(2, AimAssistPriority::create()->withActor("a:b", "c:d", "e", 1)->getRequirements());
+    }
+
+    public function testDeferredCommandAppliesTheCommandOfTheFactoryToTheSession() : void{
+        $received = [];
+        $command = DeferredCommand::of(function(CameraSession $session) use (&$received) : CameraCommand{
+            $received[] = $session;
+            return CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(4, 5, 6));
+        });
+        self::assertSame([], $received, "the factory is not called when the command is created");
+
+        $this->session->apply($command);
+        self::assertSame([$this->session], $received);
+        self::assertEquals(new Vector3(4, 5, 6), $this->sentSet()->getCameraPosition());
+        self::assertSame("minecraft:free", $this->session->getCameraPreset());
+
+        $other = new CameraSession($this->player);
+        $other->apply($command);
+        self::assertSame([$this->session, $other], $received);
+    }
+
+    public function testDeferredCommandReturnsTheGivenRequirements() : void{
+        $none = DeferredCommand::of(static fn(CameraSession $session) : CameraCommand => CameraFade::create());
+        self::assertSame([], $none->getRequirements());
+
+        $first = RegistryReference::cameraPreset("cameraapi_test:a");
+        $second = RegistryReference::hudPreset("clear");
+        $command = DeferredCommand::of(
+            static fn(CameraSession $session) : CameraCommand => CameraFade::create(),
+            $first,
+            $second
+        );
+        self::assertSame([$first, $second], $command->getRequirements());
+    }
+
+    public function testDeferredCommandChecksTheRegistryOfTheCreatedCommandWhenApplied() : void{
+        $command = DeferredCommand::of(
+            static fn(CameraSession $session) : CameraCommand => CameraSet::preset("cameraapi_test:deferred_gone")
+        );
+        $this->expectException(\InvalidArgumentException::class);
+        $this->session->apply($command);
+    }
+
+    public function testDeferredCommandOfAnOfflinePlayerDoesNotCallTheFactory() : void{
+        $session = new CameraSession(StubPlayer::create($this->createStub(NetworkSession::class)));
+        $calls = 0;
+        $session->apply(DeferredCommand::of(function(CameraSession $session) use (&$calls) : CameraCommand{
+            ++$calls;
+            return CameraClear::create();
+        }));
+
+        self::assertSame(0, $calls);
+        self::assertSame([], $this->sent);
     }
 
     public function testRemoveIgnoreStartingValuesAndDefault() : void{

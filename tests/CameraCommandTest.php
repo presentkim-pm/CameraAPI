@@ -117,43 +117,81 @@ final class CameraCommandTest extends PacketTestCase{
         self::assertEqualsWithDelta(0.0, $position->z, 0.0001);
     }
 
-    public function testRotationToDoesNotDependOnCallOrder() : void{
-        $rotationFirst = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
-            ->rotationTo(new Vector3(0, 64, 10))
-            ->position(new Vector3(0, 64, 0));
-        $positionFirst = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
+    public function testRotationToLooksAtTheTargetFromThePosition() : void{
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
             ->position(new Vector3(0, 64, 0))
-            ->rotationTo(new Vector3(0, 64, 10));
+            ->rotationTo(new Vector3(0, 64, 10)));
 
-        $this->session->apply($rotationFirst);
-        $first = $this->sentSet()->getRotation();
-        $this->sent = [];
-        $this->session->apply($positionFirst);
-        $second = $this->sentSet()->getRotation();
-
-        self::assertEquals($first, $second);
-        self::assertEqualsWithDelta(0.0, $first?->getYaw() ?? -1.0, 0.0001);
-        self::assertEqualsWithDelta(0.0, $first->getPitch(), 0.0001);
+        $rotation = $this->sentSet()->getRotation();
+        self::assertNotNull($rotation);
+        self::assertEqualsWithDelta(0.0, $rotation->getYaw(), 0.0001);
+        self::assertEqualsWithDelta(0.0, $rotation->getPitch(), 0.0001);
     }
 
     public function testRotationToUsesRelativePosition() : void{
         $this->placePlayer($this->player, 0.0, 64.0, 0.0);
 
         $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
-            ->rotationTo(new Vector3(0, 64, 10))
-            ->positionOffset(new Vector3(0, 0, 4)));
+            ->positionOffset(new Vector3(0, 0, 4))
+            ->rotationTo(new Vector3(0, 64, 10)));
 
         $set = $this->sentSet();
         self::assertEquals(new Vector3(0, 64, 4), $set->getCameraPosition());
         self::assertEqualsWithDelta(0.0, $set->getRotation()?->getYaw() ?? -1.0, 0.0001);
     }
 
-    public function testRotationToWithoutPositionExplainsHowToFix() : void{
-        $command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->rotationTo(new Vector3(0, 0, 0));
+    public function testRotationToWithoutPositionIsRejectedWhenCalled() : void{
+        $command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE);
 
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage("positionOffset()");
-        $this->session->apply($command);
+        $command->rotationTo(new Vector3(0, 0, 0));
+    }
+
+    /**
+     * @return array<string, array{\Closure() : CameraSet}>
+     */
+    public static function rotationAndFacingTogether() : array{
+        $base = static fn() : CameraSet => CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
+            ->position(new Vector3(0, 64, 0));
+        return [
+            "rotation after facing" => [static fn() => $base()->facing(new Vector3(1, 2, 3))->rotation(0.0, 90.0)],
+            "rotationTo after facingOffset" => [
+                static fn() => $base()->facingOffset(new Vector3(0, 1, 0))->rotationTo(new Vector3(1, 2, 3))
+            ],
+            "facing after rotation" => [static fn() => $base()->rotation(0.0, 90.0)->facing(new Vector3(1, 2, 3))],
+            "facingOffset after rotationTo" => [
+                static fn() => $base()->rotationTo(new Vector3(1, 2, 3))->facingOffset(new Vector3(0, 1, 0))
+            ],
+            "facingLocal after rotation" => [
+                static fn() => $base()->rotation(0.0, 90.0)->facingLocal(new Vector3(0, 0, 1))
+            ]
+        ];
+    }
+
+    /**
+     * @param \Closure() : CameraSet $create
+     */
+    #[DataProvider("rotationAndFacingTogether")]
+    public function testRotationAndFacingExcludeEachOther(\Closure $create) : void{
+        $this->expectException(\LogicException::class);
+        $create();
+    }
+
+    public function testRotationVariantsReplaceEachOtherAndSoDoFacingVariants() : void{
+        $this->placePlayer($this->player, 0.0, 64.0, 0.0);
+        $base = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(0, 64, 0));
+
+        $this->session->apply($base->rotation(10.0, 20.0)->rotationTo(new Vector3(0, 64, 10)));
+        $set = $this->sentSet();
+        self::assertEqualsWithDelta(0.0, $set->getRotation()?->getYaw() ?? -1.0, 0.0001);
+        self::assertNull($set->getFacingPosition());
+
+        $this->sent = [];
+        $this->session->apply($base->facing(new Vector3(1, 2, 3))->facingOffset(new Vector3(0, 1, 0)));
+        $set = $this->sentSet();
+        self::assertNull($set->getRotation());
+        self::assertNotNull($set->getFacingPosition());
     }
 
     public function testCommandsOfAnOfflinePlayerSendNothing() : void{
@@ -217,7 +255,10 @@ final class CameraCommandTest extends PacketTestCase{
         self::assertSame([], CameraFade::create()->getRequirements());
         self::assertSame(RegistryKind::HUD_PRESET, CameraHud::preset("clear")->getRequirements()[0]->getKind());
         self::assertTrue(CameraHud::preset("CLEAR")->getRequirements()[0]->isRegistered());
-        self::assertSame(RegistryKind::AIM_ASSIST_PRESET, CameraAimAssist::preset("x:y")->getRequirements()[0]->getKind());
+        self::assertSame(
+            RegistryKind::AIM_ASSIST_PRESET,
+            CameraAimAssist::preset("x:y")->getRequirements()[0]->getKind()
+        );
         self::assertSame([], CameraAimAssist::clear()->getRequirements());
         self::assertCount(2, CameraAimAssistPriority::create()->withActor("a:b", "c:d", "e", 1)->getRequirements());
     }
@@ -289,6 +330,17 @@ final class CameraCommandTest extends PacketTestCase{
         CameraTarget::clear()->offset(new Vector3(0, 1, 0));
     }
 
+    private static function spline() : CameraSpline{
+        return CameraSpline::create(new Vector3(0, 0, 0), new Vector3(1, 1, 1));
+    }
+
+    /**
+     * A command that only has the reference as a requirement, to test the reference factories.
+     */
+    private static function referenceCommand(RegistryReference $reference) : CameraCommand{
+        return DeferredCommand::of(static fn() : CameraCommand => CameraClear::create(), $reference);
+    }
+
     /**
      * @return array<string, array{\Closure() : CameraCommand}>
      */
@@ -311,20 +363,47 @@ final class CameraCommandTest extends PacketTestCase{
             "infinite set rotation" => [static fn() => CameraSet::preset("a:b")->rotation(INF, 0.0)],
             "empty set preset" => [static fn() => CameraSet::preset(" ")],
             "NaN target offset" => [static fn() => CameraTarget::entity(1)->offset(new Vector3(0, NAN, 0))],
-            "zero spline time" => [static fn() => CameraSpline::create()->time(0.0)],
-            "negative rotation key frame time" => [
-                static fn() => CameraSpline::create()->rotation(new Vector3(0, 0, 0), -1.0)
+            "zero spline time" => [static fn() => self::spline()->time(0.0)],
+            "NaN spline point" => [
+                static fn() => CameraSpline::create(new Vector3(0, 0, 0), new Vector3(NAN, 0, 0))
             ],
-            "progress value above 1" => [static fn() => CameraSpline::create()->progress(1.5, 1.0, EaseType::LINEAR)],
-            "NaN progress time" => [static fn() => CameraSpline::create()->progress(0.5, NAN, EaseType::LINEAR)],
+            "infinite spline point" => [static fn() => self::spline()->point(new Vector3(0, INF, 0))],
+            "negative rotation key frame time" => [
+                static fn() => self::spline()->rotation(new Vector3(0, 0, 0), -1.0)
+            ],
+            "progress value above 1" => [static fn() => self::spline()->progress(1.5, 1.0, EaseType::LINEAR)],
+            "NaN progress time" => [static fn() => self::spline()->progress(0.5, NAN, EaseType::LINEAR)],
+            "empty camera preset requirement" => [
+                static fn() => self::referenceCommand(RegistryReference::cameraPreset(" "))
+            ],
+            "empty aim assist preset requirement" => [
+                static fn() => self::referenceCommand(RegistryReference::aimAssistPreset(""))
+            ],
+            "empty aim assist category requirement" => [
+                static fn() => self::referenceCommand(RegistryReference::aimAssistCategory(""))
+            ],
+            "empty HUD preset requirement" => [static fn() => self::referenceCommand(RegistryReference::hudPreset(""))],
+            "empty aim assist priority preset" => [
+                static fn() => CameraAimAssistPriority::create()->withActor("", "x:y", "minecraft:zombie", 1)
+            ],
+            "empty aim assist priority category" => [
+                static fn() => CameraAimAssistPriority::create()->withActor("x:y", " ", "minecraft:zombie", 1)
+            ],
+            "empty aim assist priority actor" => [
+                static fn() => CameraAimAssistPriority::create()->withActor("x:y", "x:z", "", 1)
+            ],
             "negative shake intensity" => [static fn() => CameraShake::start(-0.5)],
             "NaN shake intensity" => [static fn() => CameraShake::start(NAN)],
             "infinite shake duration" => [static fn() => CameraShake::start(0.5, INF)],
             "negative shake duration" => [static fn() => CameraShake::start(0.5, -1.0)],
             "empty fog id" => [static fn() => CameraFog::push("")],
             "empty hud preset" => [static fn() => CameraHud::preset("")],
-            "aim assist view angle below the minimum" => [static fn() => CameraAimAssist::clear()->viewAngle(5.0, 50.0)],
-            "aim assist view angle above the maximum" => [static fn() => CameraAimAssist::clear()->viewAngle(50.0, 120.0)],
+            "aim assist view angle below the minimum" => [
+                static fn() => CameraAimAssist::clear()->viewAngle(5.0, 50.0)
+            ],
+            "aim assist view angle above the maximum" => [
+                static fn() => CameraAimAssist::clear()->viewAngle(50.0, 120.0)
+            ],
             "NaN aim assist view angle" => [static fn() => CameraAimAssist::clear()->viewAngle(NAN, 50.0)],
             "aim assist distance below the minimum" => [static fn() => CameraAimAssist::clear()->distance(0.5)],
             "aim assist distance above the maximum" => [static fn() => CameraAimAssist::clear()->distance(17.0)]
@@ -340,11 +419,13 @@ final class CameraCommandTest extends PacketTestCase{
         $create();
     }
 
-    public function testSplineWithoutEnoughPointsIsRejectedWhenApplied() : void{
-        $command = CameraSpline::create()->point(new Vector3(0, 0, 0));
+    public function testSplineNeedsTwoPointsWhenItIsCreated() : void{
+        $rm = new \ReflectionMethod(CameraSpline::class, "create");
+        self::assertSame(2, $rm->getNumberOfRequiredParameters());
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->session->apply($command);
+        $this->session->apply(CameraSpline::create(new Vector3(0, 0, 0), new Vector3(1, 1, 1)));
+        self::assertNotNull($this->sentOne(CameraInstructionPacket::class)->getSpline());
+        self::assertCount(2, $this->sentOne(CameraInstructionPacket::class)->getSpline()->getCurve());
     }
 
     public function testFadeTimesAboveTheOfficialMaximumAreRejectedNotClamped() : void{
@@ -362,10 +443,8 @@ final class CameraCommandTest extends PacketTestCase{
         $this->session->apply(
             CameraFade::create()->in(0.0)->stay(0.0)->out(0.0)->rgb(0, 255, 128),
             CameraFov::set(179.0)->ease(EaseType::LINEAR, 0.0),
-            CameraSpline::create()
+            CameraSpline::create(new Vector3(0, 0, 0), new Vector3(1, 1, 1))
                 ->time(2.0)
-                ->point(new Vector3(0, 0, 0))
-                ->point(new Vector3(1, 1, 1))
                 ->progress(1.0, 0.0, EaseType::LINEAR),
             CameraShake::start(0.0, 0.0, ShakeType::ROTATIONAL),
             CameraShake::stop(ShakeType::ROTATIONAL),

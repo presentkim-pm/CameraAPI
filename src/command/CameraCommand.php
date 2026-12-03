@@ -28,13 +28,28 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\command;
 
 use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\timeline\CameraTimeline;
 
 /**
  * An instruction for the camera, HUD or controls of a player.
  *
  * A command is an immutable value object that is independent of any session: create it once and apply it to as many
- * sessions and timelines as you like with {@see CameraSession::apply()}. Invalid values are rejected when the command
- * is created; names of registry entries (presets, categories) are only looked up when the command is applied.
+ * sessions and timelines as you like with {@see CameraSession::apply()}.
+ *
+ * Errors are reported when they can be found, with two exception types:
+ * - {@see \InvalidArgumentException} for a value that is wrong on its own (NaN, out of range, an empty name), thrown
+ *   when the command is created. The only error left for the moment a command is applied is a registry entry that is
+ *   not registered (a preset or category name), because the registries can change in between.
+ * - {@see \LogicException} for a combination or an order that is not allowed (for example `rotationTo()` before a
+ *   position, or a rotation together with a facing position in {@see CameraSet}), thrown by the method that makes the
+ *   command invalid.
+ *
+ * Implementing this interface in a plugin is not supported: the interface may gain methods in any release. To
+ * calculate a value when a timeline step runs, use {@see DeferredCommand}; to run several commands as one step, pass
+ * them to {@see CameraTimeline::step()}.
+ *
+ * @see DeferredCommand
+ * @see CameraTimeline::step()
  */
 interface CameraCommand{
 

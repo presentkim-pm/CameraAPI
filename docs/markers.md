@@ -31,9 +31,8 @@ Camera::spawnMarker(Location $location, ?string $label = null, ?array $viewers =
 | `setOnClick(?\Closure(CameraMarker, Player) : void)` | Called when a player right-clicks (interacts with) the marker. |
 | `toCommand(?EaseType $easeType = null, ?float $easeDuration = null) : CameraSet` | A command that puts the camera at the marker. |
 | `remove() : void` | Despawn the marker. Does nothing if it is already gone. |
-| `getEntity() : CameraMarkerEntity` | The backing entity, for advanced use. |
 
-Every method except `isAlive()`, `getEntity()` and `remove()` throws `\LogicException` for a marker that is not alive.
+Every method except `isAlive()` and `remove()` throws `\LogicException` for a marker that is not alive.
 Check `isAlive()` before you use a marker you kept for a long time.
 
 ## toCommand()

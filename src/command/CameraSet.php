@@ -174,15 +174,20 @@ final readonly class CameraSet implements CameraCommand{
     /**
      * Sets the rotation of the camera. Replaces {@see rotationTo()}.
      *
+     * A rotation and a facing position exclude each other, like `[pos | rot | facing]` of the vanilla command.
+     *
      * @param float $pitch Pitch angle (vertical).
      * @param float $yaw   Yaw angle (horizontal).
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a value is NaN or infinite.
+     * @throws \LogicException           If a facing position is set already ({@see facing()},
+     *                                   {@see facingOffset()}, {@see facingLocal()}).
      */
     public function rotation(float $pitch, float $yaw) : self{
         CameraValueGuard::finite($pitch, "Camera pitch");
         CameraValueGuard::finite($yaw, "Camera yaw");
+        $this->assertNoFacing("rotation()");
         return new self(
             $this->preset,
             $this->position,
@@ -200,17 +205,26 @@ final readonly class CameraSet implements CameraCommand{
     /**
      * Makes the camera rotate to look at a point. Replaces {@see rotation()}.
      *
-     * The pitch and yaw are calculated when the command is applied, from the camera position set by
-     * {@see position()}, {@see positionOffset()} or {@see positionLocal()}; applying fails with a
-     * {@see \LogicException} if none of them is set.
+     * The pitch and yaw are calculated when the command is applied, from the camera position, so the position has to
+     * be set first with {@see position()}, {@see positionOffset()} or {@see positionLocal()}. A rotation and a
+     * facing position exclude each other, like `[pos | rot | facing]` of the vanilla command.
      *
      * @param Vector3 $target World position for the camera to look at.
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If no camera position is set yet, or a facing position is set already
+     *                                   ({@see facing()}, {@see facingOffset()}, {@see facingLocal()}).
      */
     public function rotationTo(Vector3 $target) : self{
         CameraValueGuard::finiteVector($target, "Camera look-at target");
+        if($this->position === null){
+            throw new \LogicException(
+                "rotationTo() needs a camera position that is set before it. Call position(), positionOffset() or " .
+                "positionLocal() first to set where the camera is."
+            );
+        }
+        $this->assertNoFacing("rotationTo()");
         return new self(
             $this->preset,
             $this->position,
@@ -228,12 +242,16 @@ final readonly class CameraSet implements CameraCommand{
     /**
      * Makes the camera face a specific position.
      *
+     * A facing position and a rotation exclude each other, like `[pos | rot | facing]` of the vanilla command.
+     *
      * @param Vector3 $position The position to look at.
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}).
      */
     public function facing(Vector3 $position) : self{
+        $this->assertNoRotation("facing()");
         return new self(
             $this->preset,
             $this->position,
@@ -255,9 +273,11 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}).
      */
     public function facingOffset(Vector3 $offset) : self{
         CameraValueGuard::finiteVector($offset, "Camera facing offset");
+        $this->assertNoRotation("facingOffset()");
         return new self(
             $this->preset,
             $this->position,
@@ -281,9 +301,11 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}).
      */
     public function facingLocal(Vector3 $offset, bool $followPitch = false) : self{
         CameraValueGuard::finiteVector($offset, "Camera facing offset");
+        $this->assertNoRotation("facingLocal()");
         return new self(
             $this->preset,
             $this->position,
@@ -414,6 +436,30 @@ final readonly class CameraSet implements CameraCommand{
     }
 
     /**
+     * @throws \LogicException If a facing position is set.
+     */
+    private function assertNoFacing(string $method) : void{
+        if($this->facing !== null){
+            throw new \LogicException(
+                "$method cannot be combined with a facing position: the camera has either a rotation or a facing " .
+                "position, like [pos | rot | facing] of the vanilla /camera command"
+            );
+        }
+    }
+
+    /**
+     * @throws \LogicException If a rotation is set.
+     */
+    private function assertNoRotation(string $method) : void{
+        if($this->rotation !== null){
+            throw new \LogicException(
+                "$method cannot be combined with a rotation: the camera has either a rotation or a facing " .
+                "position, like [pos | rot | facing] of the vanilla /camera command"
+            );
+        }
+    }
+
+    /**
      * @return list<RegistryReference>
      */
     public function getRequirements() : array{
@@ -421,7 +467,6 @@ final readonly class CameraSet implements CameraCommand{
     }
 
     /**
-     * @throws \LogicException           If rotationTo() is used without a camera position.
      * @throws \InvalidArgumentException If the preset is not registered.
      *
      * @internal Use {@see CameraSession::apply()}.
@@ -442,13 +487,8 @@ final readonly class CameraSet implements CameraCommand{
 
         $rotation = null;
         if($this->rotation instanceof Vector3){
-            $rotation = self::calculateRotation(
-                $cameraPosition ?? throw new \LogicException(
-                    "rotationTo() needs a camera position. Call position(), positionOffset() or positionLocal() " .
-                    "on the same command (in any order) to set where the camera is."
-                ),
-                $this->rotation
-            );
+            // rotationTo() only exists on a command with a position, so the position is resolved here
+            $rotation = $cameraPosition === null ? null : self::calculateRotation($cameraPosition, $this->rotation);
         }elseif($this->rotation instanceof Vector2){
             $rotation = new CameraSetInstructionRotation($this->rotation->x, $this->rotation->y);
         }

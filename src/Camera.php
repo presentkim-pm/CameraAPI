@@ -56,7 +56,9 @@ final class Camera{
      *
      * For a player who is no longer connected and has no session (for example, after they quit), nothing is
      * created or stored: a detached session is returned instead. It is safe to call on, but it sends no packets
-     * and is not kept, so it does not leak. Use {@see Camera::get()} to find out whether a session exists.
+     * and is not kept, so it does not leak, and its getters report an empty state. A player who is still connected
+     * gets a session even before the join handler of the plugin ran. Use {@see Camera::get()} to find out whether a
+     * session exists.
      *
      * Example usage:
      * Camera::of($player)->apply(CameraFade::create()->in(1.0));
@@ -88,7 +90,8 @@ final class Camera{
     }
 
     /**
-     * Creates a new empty timeline for sequencing camera commands.
+     * Creates a new empty timeline for sequencing camera commands. This is the official entry point of the
+     * documentation; `new CameraTimeline()` creates the same empty timeline.
      *
      * @return CameraTimeline A new timeline instance (add steps with ->step() and ->wait(), then ->play($player)).
      */

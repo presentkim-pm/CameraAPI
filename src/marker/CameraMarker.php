@@ -79,9 +79,11 @@ final readonly class CameraMarker{
     }
 
     /**
-     * Returns the underlying marker entity for advanced use.
+     * Returns the underlying marker entity.
      *
      * @return CameraMarkerEntity
+     *
+     * @internal The entity class is not part of the API. Everything a plugin needs is on {@see CameraMarker}.
      */
     public function getEntity() : CameraMarkerEntity{
         return $this->entity;

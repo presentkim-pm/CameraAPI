@@ -57,7 +57,7 @@ Camera::of($player)->apply(
 | `$s->aimAssist()->preset()->viewAngle()->distance()->targetMode()->debug()->send()` | `CameraAimAssist::preset()->viewAngle()->distance()->targetMode()->debug()` |
 | `$s->aimAssist()->clear()->send()`, `$s->clearAimAssist()` | `CameraAimAssist::clear()` |
 | `$s->aimAssistActorPriority()->add(p, c, a, n)->send()` | `CameraAimAssistPriority::create()->withActor(p, c, a, n)` |
-| `$s->spline()->time()->ease()->addPoint()->addRotation()->addProgress()->send()` | `CameraSpline::create()->time()->ease()->point()->rotation()->progress()` (still deprecated; needs 2 points) |
+| `$s->spline()->time()->ease()->addPoint()->addRotation()->addProgress()->send()` | `CameraSpline::create($first, $second)->time()->ease()->point()->rotation()->progress()` (still deprecated; `create()` takes the 2 points it needs) |
 | `$s->getCurrentSet()`, `getCurrentFov()`, `getCurrentTarget()` | `getCameraPreset()`, `getFov()`, `getTargetEntityId()` |
 | `$s->getCurrentHud()`, `getCurrentControlScheme()`, `getCurrentAimAssist()` | `getHud()` (and `getVisibleHudElements()`), `getControlScheme()`, `getAimAssistPreset()` |
 | `$s->sendPacket($pk)` | removed from the API (`@internal`): use `apply()` |

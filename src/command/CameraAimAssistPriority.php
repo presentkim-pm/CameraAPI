@@ -62,8 +62,14 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
      * @param int    $priority New priority of the actor.
      *
      * @return self A new command; this one is not changed.
+     * @throws \InvalidArgumentException If the preset, the category or the actor is empty.
      */
     public function withActor(string $preset, string $category, string $actor, int $priority) : self{
+        foreach(["preset" => $preset, "category" => $category, "actor" => $actor] as $label => $value){
+            if(trim($value) === ""){
+                throw new \InvalidArgumentException("The aim assist priority $label name must not be empty");
+            }
+        }
         return new self([...$this->entries, [$preset, $category, $actor, $priority]]);
     }
 

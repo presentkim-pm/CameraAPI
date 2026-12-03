@@ -17,6 +17,11 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `CameraAimAssistPriority`), so none of them is confused with an enum of `type`. The factories that remove a state are all
   named `clear()`: `CameraTarget::clear()`, `CameraAttach::clear()`, `CameraAimAssist::clear()`, `CameraFov::clear()`.
   `CameraHud::reset()` shows every HUD element again.
+- Wrong combinations are rejected when the command is built. `CameraSpline::create(Vector3 $first, Vector3 $second)`
+  takes the two points a path needs. In `CameraSet`, `rotationTo()` must come after `position*()`, and a rotation
+  (`rotation()`, `rotationTo()`) cannot be combined with a facing position (`facing*()`), like `[pos | rot | facing]` of
+  the vanilla command; both throw `\LogicException`. Empty names in `RegistryReference` and
+  `CameraAimAssistPriority::withActor()` throw `\InvalidArgumentException`. `CameraMarker::getEntity()` is `@internal`.
 - The public API no longer exposes BedrockProtocol types. New enums `EaseType`, `ShakeType`, `ControlScheme`,
   `AudioListener`, `HudElement`, `AimAssistTargetMode`, `AimAssistAction` and the value object `FogLayer` live in
   `kim\present\cameraapi\type`. The session getters return them: `getCameraPreset()`, `getFov()`, `getTargetEntityId()`,

@@ -97,9 +97,9 @@ CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
 | `position(Vector3)` | Absolute camera position. |
 | `positionOffset(Vector3)` | Offset in world axes from the player's position, calculated when the command is applied. |
 | `positionLocal(Vector3, bool $followPitch = false)` | Offset in the player's view: X right, Y up, Z forward, from the feet. `$followPitch` also tilts Y and Z by the pitch. |
-| `rotation(float $pitch, float $yaw)` | Absolute rotation. |
-| `rotationTo(Vector3 $target)` | Rotate so that the camera looks at `$target`. Needs a camera position, or applying throws `\LogicException`. Replaces `rotation()`. |
-| `facing(Vector3)`, `facingOffset(Vector3)`, `facingLocal(Vector3, bool = false)` | The point the camera faces (absolute, world offset or local offset from the player). |
+| `rotation(float $pitch, float $yaw)` | Absolute rotation. Throws `\LogicException` after a `facing*()` call. |
+| `rotationTo(Vector3 $target)` | Rotate so that the camera looks at `$target`. Call it after `position*()`, or it throws `\LogicException`. Replaces `rotation()`; cannot be combined with `facing*()`. |
+| `facing(Vector3)`, `facingOffset(Vector3)`, `facingLocal(Vector3, bool = false)` | The point the camera faces (absolute, world offset or local offset from the player). Throws `\LogicException` after `rotation()` or `rotationTo()`, like `[pos | rot | facing]` of the vanilla command. |
 | `viewOffset(Vector2)`, `entityOffset(Vector3)` | Offsets for presets that follow an entity. |
 | `ease(EaseType, float $duration)` | Move smoothly. Duration 0 or more. |
 | `asDefault(bool = true)` | Mark the instruction as the default camera state. |
@@ -255,6 +255,6 @@ $shake = Camera::timeline()
 
 ## CameraSpline
 
-`CameraSpline::create()->time(float)->ease(EaseType)->point(Vector3)->rotation(Vector3, float $time, EaseType)->progress(float, float, EaseType)`.
-It needs at least two points (checked when applied) and sends the `minecraft:free` preset along. **Deprecated**: client
+`CameraSpline::create(Vector3 $first, Vector3 $second)->time(float)->ease(EaseType)->point(Vector3)->rotation(Vector3, float $time, EaseType)->progress(float, float, EaseType)`.
+The two points of `create()` are the minimum (the client crashes with fewer) and sends the `minecraft:free` preset along. **Deprecated**: client
 disconnects were reported on Bedrock 1.26.0 and it is not verified on 1.26.60. Do not use it.

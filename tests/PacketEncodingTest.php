@@ -163,11 +163,9 @@ final class PacketEncodingTest extends PacketTestCase{
 
     public function testCameraSpline() : void{
         $this->session->apply(
-            CameraSpline::create()
+            CameraSpline::create(new Vector3(0, 0, 0), new Vector3(5, 5, 5))
                 ->time(5.0)
                 ->ease(EaseType::IN_OUT_SINE)
-                ->point(new Vector3(0, 0, 0))
-                ->point(new Vector3(5, 5, 5))
                 ->point(new Vector3(10, 0, 10))
                 ->rotation(new Vector3(10, 20, 0), 2.5, EaseType::OUT_QUAD)
                 ->progress(0.5, 2.5, EaseType::LINEAR)
@@ -194,7 +192,7 @@ final class PacketEncodingTest extends PacketTestCase{
         $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(1, 2, 3)));
         $this->sent = [];
 
-        $this->session->apply(CameraSpline::create()->point(new Vector3(0, 0, 0))->point(new Vector3(5, 5, 5)));
+        $this->session->apply(CameraSpline::create(new Vector3(0, 0, 0), new Vector3(5, 5, 5)));
 
         $packet = $this->sentInstruction();
         self::assertNull($packet->getSet());
@@ -206,7 +204,7 @@ final class PacketEncodingTest extends PacketTestCase{
         $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FOLLOW_ORBIT));
         $this->sent = [];
 
-        $this->session->apply(CameraSpline::create()->point(new Vector3(0, 0, 0))->point(new Vector3(5, 5, 5)));
+        $this->session->apply(CameraSpline::create(new Vector3(0, 0, 0), new Vector3(5, 5, 5)));
 
         self::assertNotNull($this->sentInstruction()->getSet());
         self::assertSame(CameraPresetRegistry::PRESET_FREE, $this->session->getCameraPreset());

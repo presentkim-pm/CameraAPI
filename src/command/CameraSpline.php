@@ -62,10 +62,22 @@ final readonly class CameraSpline implements CameraCommand{
     ){}
 
     /**
-     * Creates a spline command that takes 20 seconds, with a linear ease and no points yet.
+     * Creates a spline command that takes 20 seconds, with a linear ease, that starts at the first point and ends at
+     * the second. Add more points in between with {@see point()}.
+     *
+     * A path needs at least 2 points, otherwise the client crashes, so they are required here.
+     *
+     * @param Vector3 $first  The first point of the path.
+     * @param Vector3 $second The second point of the path.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public static function create() : self{
-        return new self(20.0, EaseType::LINEAR, [], [], []);
+    public static function create(Vector3 $first, Vector3 $second) : self{
+        return new self(20.0, EaseType::LINEAR, [
+            CameraValueGuard::finiteVector($first, "Camera spline point"),
+            CameraValueGuard::finiteVector($second, "Camera spline point")
+        ], [], []);
     }
 
     /**
@@ -98,7 +110,7 @@ final readonly class CameraSpline implements CameraCommand{
     }
 
     /**
-     * Adds a point to the path. The path needs at least 2 points, which is checked when the command is applied.
+     * Adds a point to the end of the path.
      *
      * @param Vector3 $point
      *
@@ -161,17 +173,11 @@ final readonly class CameraSpline implements CameraCommand{
     }
 
     /**
-     * @throws \InvalidArgumentException If the path has less than 2 points.
+     * @throws \InvalidArgumentException If the `minecraft:free` camera preset is not registered.
      *
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        if(count($this->curve) < 2){
-            throw new \InvalidArgumentException(
-                "Camera spline must have at least 2 points to prevent client crashes."
-            );
-        }
-
         $set = null;
         if($session->getCameraPreset() !== CameraPresetRegistry::PRESET_FREE){
             $set = new CameraSetInstruction(

@@ -41,20 +41,51 @@ final readonly class RegistryReference{
         private string $name
     ){}
 
+    /**
+     * @param string $name Name of the entry; it is not looked up here.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If the name is empty.
+     */
     public static function cameraPreset(string $name) : self{
-        return new self(RegistryKind::CAMERA_PRESET, $name);
+        return new self(RegistryKind::CAMERA_PRESET, self::requireName($name, "camera preset"));
     }
 
+    /**
+     * @param string $name Name of the entry; it is not looked up here.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If the name is empty.
+     */
     public static function aimAssistPreset(string $name) : self{
-        return new self(RegistryKind::AIM_ASSIST_PRESET, $name);
+        return new self(RegistryKind::AIM_ASSIST_PRESET, self::requireName($name, "aim assist preset"));
     }
 
+    /**
+     * @param string $name Name of the entry; it is not looked up here.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If the name is empty.
+     */
     public static function aimAssistCategory(string $name) : self{
-        return new self(RegistryKind::AIM_ASSIST_CATEGORY, $name);
+        return new self(RegistryKind::AIM_ASSIST_CATEGORY, self::requireName($name, "aim assist category"));
     }
 
+    /**
+     * @param string $name Name of the entry; it is not looked up here.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If the name is empty.
+     */
     public static function hudPreset(string $name) : self{
-        return new self(RegistryKind::HUD_PRESET, $name);
+        return new self(RegistryKind::HUD_PRESET, self::requireName($name, "HUD preset"));
+    }
+
+    private static function requireName(string $name, string $label) : string{
+        if(trim($name) === ""){
+            throw new \InvalidArgumentException("The $label name must not be empty");
+        }
+        return $name;
     }
 
     public function getKind() : RegistryKind{

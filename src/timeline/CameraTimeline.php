@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\timeline;
 
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\command\CameraCommand;
+use kim\present\cameraapi\command\DeferredCommand;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\session\CameraSession;
@@ -36,6 +37,9 @@ use pocketmine\player\Player;
 
 /**
  * A reusable definition of a camera scene (cutscene): commands, waits and signal waits in order.
+ *
+ * Create one with {@see Camera::timeline()}, the entry point used by the documentation; `new CameraTimeline()` is the
+ * same and stays available.
  *
  * A timeline does not play by itself. {@see play()} starts a {@see TimelineRun} for a player, so one timeline can run
  * for any number of players at the same time, and be played again after it ended.
@@ -151,6 +155,11 @@ final class CameraTimeline{
      *                                                value is ignored, so an arrow function such as
      *                                                `fn(CameraSession $s) => $s->apply(...)` works.
      *
+     * For a command whose values must be calculated when the step runs (a random offset on every lap of a loop), use
+     * {@see step()} with a {@see DeferredCommand} instead of building the command in this closure.
+     *
+     * @see DeferredCommand
+     *
      * @return self For chaining.
      * @throws \LogicException If {@see then()} was already called.
      */
@@ -168,6 +177,11 @@ final class CameraTimeline{
      * The commands are applied in the given order, within the same tick. The registry entries they need (see
      * {@see CameraCommand::getRequirements()}) are checked by {@see play()}, so they may still be registered after
      * the timeline has been built.
+     *
+     * A command is built once, when the timeline is built. For values that must be calculated each time the step runs,
+     * pass a {@see DeferredCommand}.
+     *
+     * @see DeferredCommand
      *
      * @param CameraCommand ...$commands The commands to apply.
      *

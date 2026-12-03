@@ -38,7 +38,26 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPresetsPacketOp
 use pocketmine\player\Player;
 use pocketmine\Server;
 
+/**
+ * Registry for managing and synchronizing the aim assist categories and presets.
+ *
+ * Identifiers and category names are case-insensitive: the registry stores and sends a lowercase copy of what is
+ * registered, including the category names a preset refers to.
+ */
 final class AimAssistPresetRegistry{
+
+    /** Built-in presets, which cannot be unregistered */
+    private const BUILT_IN_PRESETS = [
+        DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+        DefaultAimAssistPresetIds::ENTITY_ONLY
+    ];
+    /** Built-in categories, which cannot be unregistered */
+    private const BUILT_IN_CATEGORIES = [
+        DefaultAimAssistPresetIds::CATEGORY_BUCKET,
+        DefaultAimAssistPresetIds::CATEGORY_EMPTY_HAND,
+        DefaultAimAssistPresetIds::CATEGORY_DEFAULT,
+        DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY
+    ];
 
     /** @var array<string, CameraAimAssistCategory> */
     private static array $categories;
@@ -178,14 +197,19 @@ final class AimAssistPresetRegistry{
     /**
      * Registers an aim assist category and sends the updated lists to all online players.
      *
-     * Names are case-insensitive. Registering again under the same name overwrites the previous category
-     * (including built-in ones) and keeps its position in the list.
+     * Names are case-insensitive: a copy with the lowercase name is stored and sent to the clients. Registering
+     * again under the same name overwrites the previous category (including built-in ones) and keeps its position
+     * in the list.
      *
      * @param CameraAimAssistCategory $category
      */
     public static function registerCategory(CameraAimAssistCategory $category) : void{
         self::checkInit();
-        self::$categories[strtolower($category->getName())] = $category;
+        $key = strtolower($category->getName());
+        if($key !== $category->getName()){
+            $category = new CameraAimAssistCategory($key, $category->getPriorities());
+        }
+        self::$categories[$key] = $category;
         self::sendIfReady();
     }
 
@@ -199,11 +223,15 @@ final class AimAssistPresetRegistry{
      *
      * @return bool Whether a category was removed.
      *
-     * @throws \LogicException If a registered preset still refers to the category.
+     * @throws \InvalidArgumentException If the category is a built-in one (see {@see DefaultAimAssistPresetIds}).
+     * @throws \LogicException           If a registered preset still refers to the category.
      */
     public static function unregisterCategory(string $name) : bool{
         self::checkInit();
         $key = strtolower($name);
+        if(in_array($key, self::BUILT_IN_CATEGORIES, true)){
+            throw new \InvalidArgumentException("The built-in aim assist category \"$key\" cannot be unregistered");
+        }
         if(!isset(self::$categories[$key])){
             return false;
         }
@@ -279,13 +307,15 @@ final class AimAssistPresetRegistry{
     /**
      * Registers an aim assist preset and sends the updated lists to all online players.
      *
-     * Identifiers are case-insensitive. Registering again under the same identifier overwrites the previous
-     * preset (including built-in ones) and keeps its position in the list.
-     *
-     * @param CameraAimAssistPreset $preset
+     * Identifiers and the category names the preset refers to are case-insensitive: a copy with lowercase names is
+     * stored and sent to the clients, so use the lowercase identifier when activating the preset. Registering again
+     * under the same identifier overwrites the previous preset (including built-in ones) and keeps its position in
+     * the list.
      *
      * A preset that refers to a category that is not registered yet is still registered, and a warning is logged.
      * Register the categories first.
+     *
+     * @param CameraAimAssistPreset $preset
      */
     public static function registerPreset(CameraAimAssistPreset $preset) : void{
         self::checkInit();
@@ -298,8 +328,34 @@ final class AimAssistPresetRegistry{
                 );
             }
         }
-        self::$presets[strtolower($preset->getIdentifier())] = $preset;
+        $preset = self::normalizePreset($preset);
+        self::$presets[$preset->getIdentifier()] = $preset;
         self::sendIfReady();
+    }
+
+    /**
+     * Returns the preset with a lowercase identifier and lowercase category names, or the preset itself if it
+     * already has them.
+     */
+    private static function normalizePreset(CameraAimAssistPreset $preset) : CameraAimAssistPreset{
+        $identifier = strtolower($preset->getIdentifier());
+        $itemSettings = array_map(
+            static fn(CameraAimAssistPresetItemSettings $settings) => new CameraAimAssistPresetItemSettings(
+                $settings->getItemIdentifier(),
+                strtolower($settings->getCategoryName())
+            ),
+            $preset->getItemSettings()
+        );
+        $defaultItem = $preset->getDefaultItemSettings();
+        $defaultHand = $preset->getDefaultHandSettings();
+        return new CameraAimAssistPreset(
+            $identifier,
+            $preset->getExclusionSettings(),
+            $preset->getLiquidTargetingList(),
+            $itemSettings,
+            $defaultItem === null ? null : strtolower($defaultItem),
+            $defaultHand === null ? null : strtolower($defaultHand)
+        );
     }
 
     /**
@@ -312,10 +368,15 @@ final class AimAssistPresetRegistry{
      * @param string $identifier Case-insensitive preset identifier.
      *
      * @return bool Whether a preset was removed.
+     *
+     * @throws \InvalidArgumentException If the preset is a built-in one (see {@see DefaultAimAssistPresetIds}).
      */
     public static function unregisterPreset(string $identifier) : bool{
         self::checkInit();
         $key = strtolower($identifier);
+        if(in_array($key, self::BUILT_IN_PRESETS, true)){
+            throw new \InvalidArgumentException("The built-in aim assist preset \"$key\" cannot be unregistered");
+        }
         if(!isset(self::$presets[$key])){
             return false;
         }

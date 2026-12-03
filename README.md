@@ -1235,7 +1235,7 @@ $minimal->send($player);
   - `register(string $name, HudPreset $preset) : void` – register a preset by name (case-insensitive). Registering a
     name that already exists **overwrites** the previous preset (built-in ones included) without an error.
   - `get(string $name) : ?HudPreset` – get a preset by name.
-  - `unregister(string $name) : bool` – remove a preset (built-in names included); `false` if it was not registered.
+  - `unregister(string $name) : bool` – remove a custom preset; `false` if it was not registered, `\InvalidArgumentException` for the built-in `DEFAULT` and `CLEAR`.
     Sessions that already applied it keep it as their current HUD.
   - `isRegistered(string $name) : bool` – whether a preset with that name exists.
   - `getAll() : array<string, HudPreset>` – all registered presets (built-in + custom), keyed by lowercased name.
@@ -1404,11 +1404,14 @@ function registerBowAimAssistPreset() : void{
 - **Register categories first.** `registerPreset()` still registers a preset that refers to a category that is not
   registered yet, but logs a warning; the client cannot resolve the category until it is registered.
 - **Duplicates overwrite.** Registering a category or preset under a name that already exists replaces the previous one
-  (built-in entries included) and keeps its position in the list. Names are case-insensitive. (Camera presets behave
+  (built-in entries included) and keeps its position in the list. Names are case-insensitive: the registry stores and
+  sends a lowercase copy (identifier, category name and the category names inside the preset), and `aimAssist()->preset()`
+  sends the lowercase identifier. (Camera presets behave
   differently: `CameraPresetRegistry::register()` throws for a duplicate name.)
 - **Unregistering.** `unregisterPreset(string $identifier) : bool` and `unregisterCategory(string $name) : bool` remove
   an entry (`false` if it was not registered) and re-send the list. `unregisterCategory()` throws `\LogicException`
-  while a registered preset still refers to the category. `isPresetRegistered()` and `isCategoryRegistered()` check for
+  while a registered preset still refers to the category, and both throw `\InvalidArgumentException` for the built-in
+  entries (`DefaultAimAssistPresetIds`). `isPresetRegistered()` and `isCategoryRegistered()` check for
   an entry.
 
 #### 7.3 Current limitations & planned improvements

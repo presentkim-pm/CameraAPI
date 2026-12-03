@@ -44,6 +44,8 @@ use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
+use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistCategory;
+use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistCategoryPriorities;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPreset;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPresetExclusionDefinition;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPresetItemSettings;
@@ -327,6 +329,85 @@ final class SessionStateTest extends PacketTestCase{
         self::assertFalse(AimAssistPresetRegistry::unregisterPreset("cameraapi_test:preset"));
         self::assertTrue(AimAssistPresetRegistry::unregisterCategory("cameraapi_test:category"));
         self::assertFalse(AimAssistPresetRegistry::isCategoryRegistered("cameraapi_test:category"));
+    }
+
+    public function testAimAssistNamesAreNormalizedToLowercase() : void{
+        AimAssistPresetRegistry::registerCategory(new CameraAimAssistCategory(
+            "CameraAPI_Test:Cat",
+            new CameraAimAssistCategoryPriorities([], [], [], [], null, 1)
+        ));
+        AimAssistPresetRegistry::registerPreset(new CameraAimAssistPreset(
+            "CameraAPI_Test:Mixed",
+            new CameraAimAssistPresetExclusionDefinition([], [], [], []),
+            [],
+            [new CameraAimAssistPresetItemSettings("minecraft:Stick", "CameraAPI_Test:CAT")],
+            "CameraAPI_Test:Cat",
+            "CAMERAAPI_TEST:cat"
+        ));
+
+        try{
+            $category = AimAssistPresetRegistry::getCategory("cameraapi_test:CAT");
+            self::assertSame("cameraapi_test:cat", $category?->getName());
+            $preset = AimAssistPresetRegistry::getPreset("CAMERAAPI_TEST:MIXED");
+            self::assertNotNull($preset);
+            self::assertSame("cameraapi_test:mixed", $preset->getIdentifier());
+            self::assertSame("cameraapi_test:cat", $preset->getItemSettings()[0]->getCategoryName());
+            self::assertSame("minecraft:Stick", $preset->getItemSettings()[0]->getItemIdentifier());
+            self::assertSame("cameraapi_test:cat", $preset->getDefaultItemSettings());
+            self::assertSame("cameraapi_test:cat", $preset->getDefaultHandSettings());
+
+            $packet = AimAssistPresetRegistry::createCameraAimAssistPresetsPacket();
+            self::assertContains("cameraapi_test:mixed", array_map(
+                static fn(CameraAimAssistPreset $p) => $p->getIdentifier(),
+                $packet->getPresets()
+            ));
+            self::assertContains("cameraapi_test:cat", array_map(
+                static fn(CameraAimAssistCategory $c) => $c->getName(),
+                $packet->getCategories()
+            ));
+
+            $this->session->aimAssist()->preset("CameraAPI_Test:MIXED")->send();
+            self::assertSame("cameraapi_test:mixed", $this->session->getCurrentAimAssist()?->getPresetId());
+            self::assertSame("cameraapi_test:mixed", $this->sentOne(CameraAimAssistPacket::class)->getPresetId());
+        }finally{
+            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:mixed");
+            AimAssistPresetRegistry::unregisterCategory("cameraapi_test:cat");
+        }
+    }
+
+    public function testBuiltInAimAssistEntriesCannotBeUnregistered() : void{
+        foreach([DefaultAimAssistPresetIds::MINECRAFT_DEFAULT, DefaultAimAssistPresetIds::ENTITY_ONLY] as $id){
+            try{
+                AimAssistPresetRegistry::unregisterPreset(strtoupper($id));
+                self::fail("Expected an InvalidArgumentException for $id");
+            }catch(\InvalidArgumentException){
+                self::assertTrue(AimAssistPresetRegistry::isPresetRegistered($id));
+            }
+        }
+        foreach([
+            DefaultAimAssistPresetIds::CATEGORY_BUCKET,
+            DefaultAimAssistPresetIds::CATEGORY_EMPTY_HAND,
+            DefaultAimAssistPresetIds::CATEGORY_DEFAULT,
+            DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY
+        ] as $id){
+            try{
+                AimAssistPresetRegistry::unregisterCategory($id);
+                self::fail("Expected an InvalidArgumentException for $id");
+            }catch(\InvalidArgumentException){
+                self::assertTrue(AimAssistPresetRegistry::isCategoryRegistered($id));
+            }
+        }
+    }
+
+    public function testBuiltInHudPresetsCannotBeUnregistered() : void{
+        foreach([HudPresetRegistry::PRESET_DEFAULT, HudPresetRegistry::PRESET_CLEAR, "clear"] as $name){
+            try{
+                HudPresetRegistry::unregister($name);
+                self::fail("Expected an InvalidArgumentException for $name");
+            }catch(\InvalidArgumentException){
+                self::assertTrue(HudPresetRegistry::isRegistered($name));
+            }
+        }
     }
 
     public function testHudRegistryUnregister() : void{

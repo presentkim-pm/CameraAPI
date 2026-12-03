@@ -85,17 +85,23 @@ final class HudPresetRegistry{
     }
 
     /**
-     * Removes a preset from the registry (built-in names included).
+     * Removes a custom preset from the registry.
      *
      * Sessions that already applied the preset keep it as their current HUD.
      *
      * @param string $name Case-insensitive preset name.
      *
      * @return bool Whether a preset was removed.
+     *
+     * @throws \InvalidArgumentException If the name is a built-in preset ({@see self::PRESET_DEFAULT},
+     *                                   {@see self::PRESET_CLEAR}).
      */
     public static function unregister(string $name) : bool{
         self::checkInit();
         $key = strtolower($name);
+        if($key === strtolower(self::PRESET_DEFAULT) || $key === strtolower(self::PRESET_CLEAR)){
+            throw new \InvalidArgumentException("The built-in HUD preset \"$name\" cannot be unregistered");
+        }
         if(!isset(self::$members[$key])){
             return false;
         }

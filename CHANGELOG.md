@@ -7,6 +7,11 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- `AimAssistPresetRegistry` normalizes identifiers and category names to lowercase, including the category names
+  inside a preset, and stores and sends that copy (like `CameraPresetRegistry`). Before, a mixed-case name was sent as
+  is while lookups were case-insensitive. `aimAssist()->preset()` sends the registered identifier.
+- The built-in aim assist presets and categories and the built-in HUD presets `DEFAULT` / `CLEAR` can no longer be
+  unregistered (`\InvalidArgumentException`). These `unregister` methods are new in 2.1.0.
 - A timeline that ends on its own is forgotten: the session no longer keeps its finished tasks and the timeline.
 - A timeline that plays the next timeline from its very last step is no longer reported as replaced:
   `CameraTimelinePlayEvent::isReplacingTimeline()` is `false` and no `CameraTimelineStopEvent` is called for it.

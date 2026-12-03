@@ -66,7 +66,8 @@ final class AimAssistBuilder{
     /**
      * Sets the aim assist preset to activate.
      *
-     * The preset has to be registered in {@see AimAssistPresetRegistry} (checked in {@see self::send()}).
+     * The preset has to be registered in {@see AimAssistPresetRegistry} (checked in {@see self::send()}), where its
+     * identifier is case-insensitive: the identifier as registered (lowercase) is what gets sent.
      * Passing null or an empty string makes {@see self::send()} clear the active aim assist instead, like
      * {@see self::clear()}.
      *
@@ -176,12 +177,14 @@ final class AimAssistBuilder{
             return $this->session;
         }
 
-        if($this->presetId !== null && $this->presetId !== "" &&
-            AimAssistPresetRegistry::getPreset($this->presetId) === null){
-            throw new \InvalidArgumentException("Unknown aim assist preset: " . $this->presetId);
+        $presetId = null;
+        if($this->presetId !== null && $this->presetId !== ""){
+            // Send the identifier as registered: the registry stores it in lowercase
+            $presetId = AimAssistPresetRegistry::getPreset($this->presetId)?->getIdentifier()
+                ?? throw new \InvalidArgumentException("Unknown aim assist preset: " . $this->presetId);
         }
 
-        if($this->presetId === null || $this->presetId === ""){
+        if($presetId === null){
             $packet = CameraAimAssistPacket::create(
                 "",
                 $this->viewAngle,
@@ -192,7 +195,7 @@ final class AimAssistBuilder{
             );
         }else{
             $packet = CameraAimAssistPacket::create(
-                $this->presetId,
+                $presetId,
                 $this->viewAngle,
                 $this->distance,
                 $this->targetMode,

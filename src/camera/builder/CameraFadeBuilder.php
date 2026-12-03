@@ -55,6 +55,13 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraFadeInstructionTime;
  */
 final class CameraFadeBuilder{
 
+    /**
+     * Longest fade-in, stay and fade-out time in seconds that the client supports. Longer values are clamped to it.
+     *
+     * @link https://learn.microsoft.com/en-us/minecraft/creator/documents/cameracommandintroduction
+     */
+    public const MAX_SECONDS = 10.0;
+
     private float $fadeIn = 0.5;
     private float $stay = 0.5;
     private float $fadeOut = 0.5;
@@ -71,42 +78,42 @@ final class CameraFadeBuilder{
     /**
      * Sets the fade-in duration (time to turn fully opaque).
      *
-     * @param float $seconds Duration in seconds (0 or more).
+     * @param float $seconds Duration in seconds (0 or more), clamped to {@see self::MAX_SECONDS}.
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function in(float $seconds) : self{
-        $this->fadeIn = CameraValueGuard::nonNegative($seconds, "Fade-in time");
+        $this->fadeIn = min(self::MAX_SECONDS, CameraValueGuard::nonNegative($seconds, "Fade-in time"));
         return $this;
     }
 
     /**
      * Sets the duration to stay fully opaque.
      *
-     * @param float $seconds Duration in seconds (0 or more).
+     * @param float $seconds Duration in seconds (0 or more), clamped to {@see self::MAX_SECONDS}.
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function stay(float $seconds) : self{
-        $this->stay = CameraValueGuard::nonNegative($seconds, "Fade stay time");
+        $this->stay = min(self::MAX_SECONDS, CameraValueGuard::nonNegative($seconds, "Fade stay time"));
         return $this;
     }
 
     /**
      * Sets the fade-out duration (time to clear the screen).
      *
-     * @param float $seconds Duration in seconds (0 or more).
+     * @param float $seconds Duration in seconds (0 or more), clamped to {@see self::MAX_SECONDS}.
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the duration is negative, NaN or infinite.
      */
     public function out(float $seconds) : self{
-        $this->fadeOut = CameraValueGuard::nonNegative($seconds, "Fade-out time");
+        $this->fadeOut = min(self::MAX_SECONDS, CameraValueGuard::nonNegative($seconds, "Fade-out time"));
         return $this;
     }
 

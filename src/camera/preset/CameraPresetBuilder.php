@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\camera\preset;
 
+use kim\present\cameraapi\camera\builder\CameraValueGuard;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\types\camera\CameraPreset;
@@ -97,11 +98,13 @@ class CameraPresetBuilder{
      * @param Vector3 $pos
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
     public function setPos(Vector3 $pos) : self{
-        $this->x = $pos->x;
-        $this->y = $pos->y;
-        $this->z = $pos->z;
+        $this->x = CameraValueGuard::finite($pos->x, "Camera preset x");
+        $this->y = CameraValueGuard::finite($pos->y, "Camera preset y");
+        $this->z = CameraValueGuard::finite($pos->z, "Camera preset z");
 
         return $this;
     }
@@ -112,9 +115,11 @@ class CameraPresetBuilder{
      * @param float|null $x
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
     public function setX(?float $x) : self{
-        $this->x = $x;
+        $this->x = $x === null ? null : CameraValueGuard::finite($x, "Camera preset x");
         return $this;
     }
 
@@ -124,9 +129,11 @@ class CameraPresetBuilder{
      * @param float|null $y
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
     public function setY(?float $y) : self{
-        $this->y = $y;
+        $this->y = $y === null ? null : CameraValueGuard::finite($y, "Camera preset y");
         return $this;
     }
 
@@ -136,9 +143,11 @@ class CameraPresetBuilder{
      * @param float|null $z
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
     public function setZ(?float $z) : self{
-        $this->z = $z;
+        $this->z = $z === null ? null : CameraValueGuard::finite($z, "Camera preset z");
         return $this;
     }
 
@@ -148,9 +157,11 @@ class CameraPresetBuilder{
      * @param float|null $pitch
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
     public function setPitch(?float $pitch) : self{
-        $this->pitch = $pitch;
+        $this->pitch = $pitch === null ? null : CameraValueGuard::finite($pitch, "Camera preset pitch");
         return $this;
     }
 
@@ -160,9 +171,11 @@ class CameraPresetBuilder{
      * @param float|null $yaw
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
     public function setYaw(?float $yaw) : self{
-        $this->yaw = $yaw;
+        $this->yaw = $yaw === null ? null : CameraValueGuard::finite($yaw, "Camera preset yaw");
         return $this;
     }
 
@@ -172,9 +185,13 @@ class CameraPresetBuilder{
      * @param float|null $rotationSpeed
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
     public function setRotationSpeed(?float $rotationSpeed) : self{
-        $this->rotationSpeed = $rotationSpeed;
+        $this->rotationSpeed = $rotationSpeed === null
+            ? null
+            : CameraValueGuard::nonNegative($rotationSpeed, "Camera preset rotation speed");
         return $this;
     }
 
@@ -196,8 +213,13 @@ class CameraPresetBuilder{
      * @param Vector2|null $horizontalRotationLimit (min, max)
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
     public function setHorizontalRotationLimit(?Vector2 $horizontalRotationLimit) : self{
+        if($horizontalRotationLimit !== null){
+            self::guardVector($horizontalRotationLimit, "Camera preset horizontal rotation limit");
+        }
         $this->horizontalRotationLimit = $horizontalRotationLimit;
         return $this;
     }
@@ -208,8 +230,13 @@ class CameraPresetBuilder{
      * @param Vector2|null $verticalRotationLimit (min, max)
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
     public function setVerticalRotationLimit(?Vector2 $verticalRotationLimit) : self{
+        if($verticalRotationLimit !== null){
+            self::guardVector($verticalRotationLimit, "Camera preset vertical rotation limit");
+        }
         $this->verticalRotationLimit = $verticalRotationLimit;
         return $this;
     }
@@ -232,9 +259,13 @@ class CameraPresetBuilder{
      * @param float|null $blockListeningRadius
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
     public function setBlockListeningRadius(?float $blockListeningRadius) : self{
-        $this->blockListeningRadius = $blockListeningRadius;
+        $this->blockListeningRadius = $blockListeningRadius === null
+            ? null
+            : CameraValueGuard::nonNegative($blockListeningRadius, "Camera preset block listening radius");
         return $this;
     }
 
@@ -244,8 +275,13 @@ class CameraPresetBuilder{
      * @param Vector2|null $viewOffset
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
     public function setViewOffset(?Vector2 $viewOffset) : self{
+        if($viewOffset !== null){
+            self::guardVector($viewOffset, "Camera preset view offset");
+        }
         $this->viewOffset = $viewOffset;
         return $this;
     }
@@ -256,8 +292,13 @@ class CameraPresetBuilder{
      * @param Vector3|null $entityOffset
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
     public function setEntityOffset(?Vector3 $entityOffset) : self{
+        if($entityOffset !== null){
+            self::guardVector($entityOffset, "Camera preset entity offset");
+        }
         $this->entityOffset = $entityOffset;
         return $this;
     }
@@ -268,9 +309,11 @@ class CameraPresetBuilder{
      * @param float|null $radius
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
     public function setRadius(?float $radius) : self{
-        $this->radius = $radius;
+        $this->radius = $radius === null ? null : CameraValueGuard::nonNegative($radius, "Camera preset radius");
         return $this;
     }
 
@@ -280,9 +323,13 @@ class CameraPresetBuilder{
      * @param float|null $yawLimitMin
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
     public function setYawLimitMin(?float $yawLimitMin) : self{
-        $this->yawLimitMin = $yawLimitMin;
+        $this->yawLimitMin = $yawLimitMin === null
+            ? null
+            : CameraValueGuard::finite($yawLimitMin, "Camera preset yaw limit minimum");
         return $this;
     }
 
@@ -292,9 +339,13 @@ class CameraPresetBuilder{
      * @param float|null $yawLimitMax
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
     public function setYawLimitMax(?float $yawLimitMax) : self{
-        $this->yawLimitMax = $yawLimitMax;
+        $this->yawLimitMax = $yawLimitMax === null
+            ? null
+            : CameraValueGuard::finite($yawLimitMax, "Camera preset yaw limit maximum");
         return $this;
     }
 
@@ -303,11 +354,24 @@ class CameraPresetBuilder{
      *
      * Not set by default (null), so the preset inherits the value of its parent preset.
      *
-     * @param int|null $audioListenerType See CameraPreset constants; null to inherit from the parent.
+     * @param int|null $audioListenerType {@see CameraPreset::AUDIO_LISTENER_TYPE_CAMERA} or
+     *                                    {@see CameraPreset::AUDIO_LISTENER_TYPE_PLAYER}; null to inherit from the
+     *                                    parent.
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the value is not one of the CameraPreset audio listener constants.
      */
     public function setAudioListenerType(?int $audioListenerType) : self{
+        if($audioListenerType !== null &&
+            $audioListenerType !== CameraPreset::AUDIO_LISTENER_TYPE_CAMERA &&
+            $audioListenerType !== CameraPreset::AUDIO_LISTENER_TYPE_PLAYER){
+            throw new \InvalidArgumentException(
+                "Camera preset audio listener type must be CameraPreset::AUDIO_LISTENER_TYPE_CAMERA (" .
+                CameraPreset::AUDIO_LISTENER_TYPE_CAMERA . ") or AUDIO_LISTENER_TYPE_PLAYER (" .
+                CameraPreset::AUDIO_LISTENER_TYPE_PLAYER . "), got $audioListenerType"
+            );
+        }
         $this->audioListenerType = $audioListenerType;
         return $this;
     }
@@ -366,10 +430,28 @@ class CameraPresetBuilder{
      * @param Vector2|null $startingRotation null to not set it.
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
     public function setStartingRotation(?Vector2 $startingRotation) : self{
+        if($startingRotation !== null){
+            self::guardVector($startingRotation, "Camera preset starting rotation");
+        }
         $this->startingRotation = $startingRotation;
         return $this;
+    }
+
+    /**
+     * Requires the components of a vector to be finite numbers.
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
+     */
+    private static function guardVector(Vector2|Vector3 $vector, string $label) : void{
+        CameraValueGuard::finite($vector->x, $label);
+        CameraValueGuard::finite($vector->y, $label);
+        if($vector instanceof Vector3){
+            CameraValueGuard::finite($vector->z, $label);
+        }
     }
 
     /**

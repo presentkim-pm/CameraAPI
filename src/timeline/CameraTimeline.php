@@ -35,6 +35,7 @@ use kim\present\cameraapi\camera\builder\CameraFovBuilder;
 use kim\present\cameraapi\camera\builder\CameraSetBuilder;
 use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
 use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
+use kim\present\cameraapi\camera\builder\CameraValueGuard;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\event\CameraTimelineFinishEvent;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
@@ -266,14 +267,20 @@ final class CameraTimeline{
     /**
      * Adds a camera shake effect to the timeline.
      *
-     * @param float $intensity Shake intensity.
-     * @param float $duration  Duration in seconds.
-     * @param int   $type      Shake type.
+     * @param float $intensity Shake intensity, finite and 0 or more.
+     * @param float $duration  Duration in seconds, finite and 0 or more.
+     * @param int   $type      {@see CameraShakePacket::TYPE_POSITIONAL} or {@see CameraShakePacket::TYPE_ROTATIONAL}.
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the intensity or duration is negative, NaN or infinite, or the type is
+     *                                   unknown.
      */
     public function shake(float $intensity = 0.5, float $duration = 1.0, int $type = CameraShakePacket::TYPE_POSITIONAL
     ) : self{
+        CameraValueGuard::nonNegative($intensity, "Camera shake intensity");
+        CameraValueGuard::nonNegative($duration, "Camera shake duration");
+        CameraValueGuard::shakeType($type);
         return $this->add(function(CameraSession $session) use ($intensity, $duration, $type){
             $session->shake($intensity, $duration, $type);
         });
@@ -282,11 +289,14 @@ final class CameraTimeline{
     /**
      * Adds a command to stop camera shake.
      *
-     * @param int $type Shake type to stop.
+     * @param int $type {@see CameraShakePacket::TYPE_POSITIONAL} or {@see CameraShakePacket::TYPE_ROTATIONAL}.
      *
      * @return self
+     *
+     * @throws \InvalidArgumentException If the type is unknown.
      */
     public function stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self{
+        CameraValueGuard::shakeType($type);
         return $this->add(function(CameraSession $session) use ($type){
             $session->stopShake($type);
         });

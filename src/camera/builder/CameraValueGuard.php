@@ -27,6 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\camera\builder;
 
+use pocketmine\network\mcpe\protocol\CameraShakePacket;
+
 /**
  * Value range checks shared by the camera builders.
  *
@@ -36,6 +38,43 @@ namespace kim\present\cameraapi\camera\builder;
 final class CameraValueGuard{
 
     private function __construct(){}
+
+    /**
+     * Requires a finite number (not NaN and not infinite).
+     *
+     * @param float  $value The value to check.
+     * @param string $label A short description of the value for the error message (e.g. "Camera radius").
+     *
+     * @return float The same value.
+     *
+     * @throws \InvalidArgumentException If the value is NaN or infinite.
+     */
+    public static function finite(float $value, string $label) : float{
+        if(!is_finite($value)){
+            throw new \InvalidArgumentException("$label must be a finite number, got " . self::format($value));
+        }
+        return $value;
+    }
+
+    /**
+     * Requires a camera shake type of the protocol.
+     *
+     * @param int    $type  The value to check.
+     * @param string $label A short description of the value for the error message.
+     *
+     * @return int The same value.
+     *
+     * @throws \InvalidArgumentException If the type is neither CameraShakePacket::TYPE_POSITIONAL nor TYPE_ROTATIONAL.
+     */
+    public static function shakeType(int $type, string $label = "Camera shake type") : int{
+        if($type !== CameraShakePacket::TYPE_POSITIONAL && $type !== CameraShakePacket::TYPE_ROTATIONAL){
+            throw new \InvalidArgumentException(
+                "$label must be CameraShakePacket::TYPE_POSITIONAL (" . CameraShakePacket::TYPE_POSITIONAL .
+                ") or TYPE_ROTATIONAL (" . CameraShakePacket::TYPE_ROTATIONAL . "), got $type"
+            );
+        }
+        return $type;
+    }
 
     /**
      * Requires a finite number that is zero or greater (a duration, for example).

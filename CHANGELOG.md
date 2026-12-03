@@ -7,6 +7,13 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- More value validation, which throws `InvalidArgumentException`: `CameraSession::shake()` / `stopShake()` and the
+  same `CameraTimeline` methods accept only `CameraShakePacket::TYPE_POSITIONAL` / `TYPE_ROTATIONAL`, and the shake
+  intensity and duration must be finite and 0 or more. The `CameraPresetBuilder` setters reject NaN and infinite
+  numbers, negative `radius`, `rotationSpeed` and `blockListeningRadius`, and an `audioListenerType` that is not a
+  `CameraPreset::AUDIO_LISTENER_TYPE_*` constant.
+- `CameraFadeBuilder` clamps the fade-in, stay and fade-out times to 10 seconds (`CameraFadeBuilder::MAX_SECONDS`),
+  the maximum the official camera command documents, instead of sending larger values.
 - `CameraSplineBuilder::send()` also sets the `minecraft:free` camera preset in the same packet, because splines only
   play on that preset. It is skipped when the session's current camera already uses `minecraft:free`.
 - `CameraSession::reset()` also restores the control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`, if it was changed) and

@@ -325,7 +325,8 @@ The session keeps camera context per player and provides builders and utility me
   - `isTimelinePlaying() : bool` / `getWaitingSignal() : ?string` – query the running timeline (see §3).
   - `spline() : CameraSplineBuilder` (**deprecated**: disconnects reported on Bedrock 1.26.0, not verified on 1.26.60; do not use in production)
   - `shake(float $intensity = 0.5, float $duration = 1.0, int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
-  - `stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
+  - `stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self` – the type is `TYPE_POSITIONAL` or
+    `TYPE_ROTATIONAL`, intensity and duration are finite and 0 or more (`\InvalidArgumentException` otherwise).
   - `clear() : self` – remove the camera instructions (see §2.10).
   - `stop() : self` – stop the running timeline (see §2.10).
   - `reset() : self` – stop the timeline and return camera, FOV, attachment, aim assist, fog, HUD and control scheme to the defaults (see §2.10).
@@ -428,7 +429,8 @@ $session->fade()->color(DyeColor::WHITE())->send();
 - **Methods**
   - `in(float $seconds) : self`
   - `stay(float $seconds) : self`
-  - `out(float $seconds) : self`
+  - `out(float $seconds) : self` – the three times are finite and 0 or more, and are clamped to
+    `CameraFadeBuilder::MAX_SECONDS` (10 seconds, the official maximum).
   - `color(Color|DyeColor $color) : self` – the default is black.
   - `colorRgb(int $r, int $g, int $b) : self` – like `color()` with 0-255 channels. Unlike `new Color()`, which wraps
     values outside of 0-255 around silently, it throws `\InvalidArgumentException`.
@@ -1063,6 +1065,10 @@ $id = CameraPresetRegistry::getIdByName("myplugin:topdown"); // int|null
 `CameraPresetBuilder::setAudioListenerType()` is unset (`null`) by default, so a preset inherits the audio listener type
 of its parent preset. Set `CameraPreset::AUDIO_LISTENER_TYPE_PLAYER` / `AUDIO_LISTENER_TYPE_CAMERA` explicitly if you
 want a fixed value.
+
+The `CameraPresetBuilder` setters reject NaN and infinite numbers, a negative `radius`, `rotationSpeed` or
+`blockListeningRadius`, and an `audioListenerType` that is not one of the two `CameraPreset` constants
+(`\InvalidArgumentException`).
 
 Bedrock 1.26.60 added two preset fields, available as `CameraPresetBuilder::setApplyInheritedStartingRotation(bool)`
 and `setStartingRotation(?Vector2)` (and the matching `createDirect()` arguments).

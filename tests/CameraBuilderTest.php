@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
+use kim\present\cameraapi\camera\builder\CameraFadeBuilder;
+use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\timeline\CameraTimeline;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
+use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\network\mcpe\protocol\CameraShakePacket;
+use pocketmine\network\mcpe\protocol\types\camera\CameraPreset;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
 use pocketmine\player\Player;
 use pocketmine\world\World;
@@ -155,7 +161,27 @@ final class CameraBuilderTest extends PacketTestCase{
             "zero spline time" => [static fn(CameraSession $s) => $s->spline()->time(0.0)],
             "negative rotation key frame time" => [static fn(CameraSession $s) => $s->spline()->addRotation(new Vector3(0, 0, 0), -1.0)],
             "progress value above 1" => [static fn(CameraSession $s) => $s->spline()->addProgress(1.5, 1.0, CameraSetInstructionEaseType::LINEAR)],
-            "NaN progress time" => [static fn(CameraSession $s) => $s->spline()->addProgress(0.5, NAN, CameraSetInstructionEaseType::LINEAR)]
+            "NaN progress time" => [static fn(CameraSession $s) => $s->spline()->addProgress(0.5, NAN, CameraSetInstructionEaseType::LINEAR)],
+            "negative shake intensity" => [static fn(CameraSession $s) => $s->shake(-0.5)],
+            "NaN shake intensity" => [static fn(CameraSession $s) => $s->shake(NAN)],
+            "infinite shake duration" => [static fn(CameraSession $s) => $s->shake(0.5, INF)],
+            "negative shake duration" => [static fn(CameraSession $s) => $s->shake(0.5, -1.0)],
+            "unknown shake type" => [static fn(CameraSession $s) => $s->shake(0.5, 1.0, 2)],
+            "unknown stop shake type" => [static fn(CameraSession $s) => $s->stopShake(-1)],
+            "timeline shake with unknown type" => [static fn() => (new CameraTimeline())->shake(0.5, 1.0, 5)],
+            "timeline shake with negative intensity" => [static fn() => (new CameraTimeline())->shake(-1.0)],
+            "timeline stop shake with unknown type" => [static fn() => (new CameraTimeline())->stopShake(9)],
+            "NaN preset x" => [static fn() => CameraPresetBuilder::create("a:b")->setX(NAN)],
+            "infinite preset yaw" => [static fn() => CameraPresetBuilder::create("a:b")->setYaw(INF)],
+            "infinite preset position" => [static fn() => CameraPresetBuilder::create("a:b")->setPos(new Vector3(0, INF, 0))],
+            "negative preset radius" => [static fn() => CameraPresetBuilder::create("a:b")->setRadius(-1.0)],
+            "NaN preset rotation speed" => [static fn() => CameraPresetBuilder::create("a:b")->setRotationSpeed(NAN)],
+            "negative block listening radius" => [static fn() => CameraPresetBuilder::create("a:b")->setBlockListeningRadius(-0.1)],
+            "NaN yaw limit" => [static fn() => CameraPresetBuilder::create("a:b")->setYawLimitMax(NAN)],
+            "infinite view offset" => [static fn() => CameraPresetBuilder::create("a:b")->setViewOffset(new Vector2(INF, 0))],
+            "NaN entity offset" => [static fn() => CameraPresetBuilder::create("a:b")->setEntityOffset(new Vector3(0, 0, NAN))],
+            "NaN rotation limit" => [static fn() => CameraPresetBuilder::create("a:b")->setHorizontalRotationLimit(new Vector2(NAN, 1))],
+            "unknown audio listener type" => [static fn() => CameraPresetBuilder::create("a:b")->setAudioListenerType(2)]
         ];
     }
 
@@ -166,6 +192,29 @@ final class CameraBuilderTest extends PacketTestCase{
     public function testInvalidValuesAreRejected(\Closure $call) : void{
         $this->expectException(\InvalidArgumentException::class);
         $call($this->session);
+    }
+
+    public function testFadeTimesAreClampedToTheOfficialMaximum() : void{
+        $time = $this->session->fade()->in(25.0)->stay(10.0)->out(9.5)->build()->getTime();
+        self::assertSame(CameraFadeBuilder::MAX_SECONDS, $time?->getFadeInTime());
+        self::assertSame(10.0, $time->getStayTime());
+        self::assertSame(9.5, $time->getFadeOutTime());
+    }
+
+    public function testNegativePresetValuesThatAreMeaningfulAreAccepted() : void{
+        $preset = CameraPresetBuilder::create("a:b")
+            ->setX(-5.0)->setPitch(-45.0)->setYawLimitMin(-90.0)->setYawLimitMax(90.0)
+            ->setViewOffset(new Vector2(-1.0, 0.0))->setAudioListenerType(CameraPreset::AUDIO_LISTENER_TYPE_PLAYER)
+            ->setRadius(0.0)->setRotationSpeed(1.5)->setBlockListeningRadius(3.0)
+            ->build();
+        self::assertSame(-5.0, $preset->getXPosition());
+        self::assertSame(-90.0, $preset->getYawLimitMin());
+        self::assertSame(CameraPreset::AUDIO_LISTENER_TYPE_PLAYER, $preset->getAudioListenerType());
+    }
+
+    public function testShakeAcceptsBothTypes() : void{
+        $this->session->shake(0.0, 0.0, CameraShakePacket::TYPE_ROTATIONAL)->stopShake(CameraShakePacket::TYPE_ROTATIONAL);
+        self::assertCount(2, $this->sent);
     }
 
     public function testValidBoundaryValuesAreAccepted() : void{

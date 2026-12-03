@@ -403,6 +403,25 @@ final class TimelineRunTest extends TimelineTestCase{
         self::assertSame([], $this->order);
     }
 
+    public function testPlayReturnsNullForADisconnectedPlayerBeforeAnyEvent() : void{
+        $events = 0;
+        $this->listen(CameraTimelinePlayEvent::class, function() use (&$events) : void{
+            ++$events;
+        });
+        $player = SwitchableStubPlayer::create($this->createStub(NetworkSession::class), false);
+        $session = new CameraSession($player);
+
+        self::assertNull((new CameraTimeline())->call($this->mark("x"))->play($session));
+        self::assertSame(0, $events);
+        self::assertSame([], $this->order);
+        self::assertNull($session->getRun());
+
+        $player->setConnected(true);
+        self::assertNotNull((new CameraTimeline())->call($this->mark("y"))->play($session));
+        self::assertSame(1, $events);
+        self::assertSame(["y"], $this->order);
+    }
+
     public function testQuitAndDisableEndTheRunWithTheirOwnReason() : void{
         $reasons = [];
         $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{

@@ -311,7 +311,7 @@ final class CameraTimeline{
      * @param Player|CameraSession $player The player, or the session of the player.
      *
      * @return TimelineRun|null The run, or null when {@see CameraTimelinePlayEvent} was cancelled or the player is
-     *                          offline.
+     *                          offline or disconnected. No event is called for a player who is gone.
      * @throws \LogicException            If the CameraAPI plugin is not enabled, or listeners of
      *                                    {@see CameraTimelineStopEvent} keep playing timelines on the session.
      * @throws \InvalidArgumentException  If a camera, aim assist or HUD preset used by the timeline, by a timeline
@@ -323,7 +323,8 @@ final class CameraTimeline{
         $plan = $this->plan();
         $session = $player instanceof CameraSession ? $player : Camera::of($player);
         $target = $session->getPlayer();
-        if($target === null){
+        if($target === null || !$target->isConnected()){
+            // Nothing can be sent to this player, so no event is called and no run is created
             return null;
         }
 

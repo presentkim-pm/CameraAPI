@@ -1,12 +1,35 @@
 <?php
 
+/**
+ *  ____                           _   _  ___
+ * |  _ \ _ __ ___  ___  ___ _ __ | |_| |/ (_)_ __ ___
+ * | |_) | '__/ _ \/ __|/ _ \ '_ \| __| ' /| | '_ ` _ \
+ * |  __/| | |  __/\__ \  __/ | | | |_| . \| | | | | | |
+ * |_|   |_|  \___||___/\___|_| |_|\__|_|\_\_|_| |_| |_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author       PresentKim (debe3721@gmail.com)
+ * @link         https://github.com/PresentKim
+ * @license      https://www.gnu.org/licenses/lgpl-3.0 LGPL-3.0 License
+ *
+ *   (\ /)
+ *  ( . .) ♥
+ *  c(")(")
+ *
+ * @noinspection PhpUnused
+ */
+
 declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
-use kim\present\cameraapi\camera\preset\VanillaCameraPresetIds;
+use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\session\CameraSessionManager;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
@@ -29,15 +52,15 @@ final class CameraPresetRegistryTest extends PacketTestCase{
     }
 
     private function register(string $name, string $parent = "") : void{
-        CameraPresetRegistry::register(CameraPresetBuilder::create($name)->setParent($parent)->build());
+        CameraPresetRegistry::register(CameraPresetBuilder::create($name)->parent($parent)->build());
         $this->registered[] = $name;
     }
 
     public function testUnregisteredParentIsStillRegistered() : void{
-        $data = CameraPresetRegistry::register(
-            CameraPresetBuilder::create("cameraapi_test:orphan")->setParent("cameraapi_test:nothing")->build()
+        CameraPresetRegistry::register(
+            CameraPresetBuilder::create("cameraapi_test:orphan")->parent("cameraapi_test:nothing")->build()
         );
-        self::assertSame("cameraapi_test:nothing", $data->getPreset()->getParent());
+        self::assertSame("cameraapi_test:nothing", CameraPresetRegistry::get("cameraapi_test:orphan")?->getParent());
         CameraPresetRegistry::unregister("cameraapi_test:orphan");
     }
 
@@ -45,8 +68,8 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         $this->register("cameraapi_test:a", CameraPresetRegistry::PRESET_FREE);
         $this->register("cameraapi_test:b", "CameraAPI_Test:A"); // case-insensitive
 
-        self::assertTrue(CameraPresetRegistry::isRegistered("cameraapi_test:b"));
-        self::assertSame("cameraapi_test:a", CameraPresetRegistry::get("cameraapi_test:b")?->getPreset()->getParent());
+        self::assertTrue(CameraPresetRegistry::has("cameraapi_test:b"));
+        self::assertSame("cameraapi_test:a", CameraPresetRegistry::get("cameraapi_test:b")?->getParent());
     }
 
     public function testNameIsNormalizedForRegistryAndPacket() : void{
@@ -55,7 +78,6 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         $data = CameraPresetRegistry::get("cameraapi_test:MIXED");
         self::assertNotNull($data);
         self::assertSame("cameraapi_test:mixed", $data->getName());
-        self::assertSame("cameraapi_test:mixed", $data->getPreset()->getName());
 
         $names = array_map(
             static fn($preset) => $preset->getName(),
@@ -76,15 +98,15 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         $this->register("cameraapi_test:first");
         $this->register("cameraapi_test:second");
         $this->register("cameraapi_test:third");
-        $firstId = CameraPresetRegistry::getIdByName("cameraapi_test:first");
+        $firstId = CameraPresetRegistry::getNetworkId("cameraapi_test:first");
         self::assertNotNull($firstId);
-        self::assertSame($firstId + 2, CameraPresetRegistry::getIdByName("cameraapi_test:third"));
+        self::assertSame($firstId + 2, CameraPresetRegistry::getNetworkId("cameraapi_test:third"));
 
         self::assertTrue(CameraPresetRegistry::unregister("cameraapi_test:second"));
 
         self::assertNull(CameraPresetRegistry::get("cameraapi_test:second"));
-        self::assertSame($firstId, CameraPresetRegistry::getIdByName("cameraapi_test:first"));
-        self::assertSame($firstId + 1, CameraPresetRegistry::getIdByName("cameraapi_test:third"));
+        self::assertSame($firstId, CameraPresetRegistry::getNetworkId("cameraapi_test:first"));
+        self::assertSame($firstId + 1, CameraPresetRegistry::getNetworkId("cameraapi_test:third"));
         self::assertFalse(CameraPresetRegistry::unregister("cameraapi_test:second"));
 
         // the packet order has to match the IDs
@@ -98,7 +120,7 @@ final class CameraPresetRegistryTest extends PacketTestCase{
             CameraPresetRegistry::unregister(CameraPresetRegistry::PRESET_FREE);
             self::fail("Expected an InvalidArgumentException");
         }catch(\InvalidArgumentException){
-            self::assertSame(VanillaCameraPresetIds::FREE, CameraPresetRegistry::getIdByName(CameraPresetRegistry::PRESET_FREE));
+            self::assertTrue(CameraPresetRegistry::has(CameraPresetRegistry::PRESET_FREE));
         }
 
         $this->register("cameraapi_test:parent");
@@ -108,15 +130,15 @@ final class CameraPresetRegistryTest extends PacketTestCase{
     }
 
     public function testRegisterAllAssignsSequentialIds() : void{
-        $data = CameraPresetRegistry::registerAll(
+        CameraPresetRegistry::registerAll(
             CameraPresetBuilder::create("cameraapi_test:batch1")->build(),
-            CameraPresetBuilder::create("cameraapi_test:batch2")->setParent("cameraapi_test:batch1")->build()
+            CameraPresetBuilder::create("cameraapi_test:batch2")->parent("cameraapi_test:batch1")->build()
         );
         $this->registered = ["cameraapi_test:batch1", "cameraapi_test:batch2"];
 
-        self::assertCount(2, $data);
-        self::assertSame($data[0]->getId() + 1, $data[1]->getId());
-        self::assertSame($data[1]->getId(), CameraPresetRegistry::getIdByName("cameraapi_test:batch2"));
+        $first = CameraPresetRegistry::getNetworkId("cameraapi_test:batch1");
+        self::assertNotNull($first);
+        self::assertSame($first + 1, CameraPresetRegistry::getNetworkId("cameraapi_test:batch2"));
     }
 
     public function testRegisterAllIsAllOrNothing() : void{
@@ -130,12 +152,12 @@ final class CameraPresetRegistryTest extends PacketTestCase{
             self::fail("Expected an InvalidArgumentException");
         }catch(\InvalidArgumentException){
             self::assertCount($count, CameraPresetRegistry::getAll());
-            self::assertFalse(CameraPresetRegistry::isRegistered("cameraapi_test:ok"));
+            self::assertFalse(CameraPresetRegistry::has("cameraapi_test:ok"));
         }
 
         // the next registration still gets the next free ID
         $this->register("cameraapi_test:after");
-        self::assertSame($count, CameraPresetRegistry::getIdByName("cameraapi_test:after"));
+        self::assertSame($count, CameraPresetRegistry::getNetworkId("cameraapi_test:after"));
     }
 
     public function testUnregisterClearsTheCameraOfSessionsUsingThePreset() : void{
@@ -143,7 +165,7 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         $this->register("cameraapi_test:other");
         $session = CameraSessionManager::createSession($this->player);
         $this->setOnlinePlayers([$this->player]);
-        $session->set()->preset("cameraapi_test:shot")->send();
+        $session->apply(CameraSet::preset("cameraapi_test:shot"));
 
         $this->sent = [];
         CameraPresetRegistry::unregister("cameraapi_test:other");
@@ -153,16 +175,54 @@ final class CameraPresetRegistryTest extends PacketTestCase{
             static fn($pk) => $pk instanceof CameraInstructionPacket && $pk->getClear() === true
         );
         self::assertSame([], $clears, "a session that does not use the preset keeps its camera");
-        self::assertNotNull($session->getCurrentSet());
+        self::assertSame("cameraapi_test:shot", $session->getCameraPreset());
 
         $this->sent = [];
         CameraPresetRegistry::unregister("cameraapi_test:shot");
         $this->registered = [];
-        self::assertNull($session->getCurrentSet());
+        self::assertNull($session->getCameraPreset());
         self::assertInstanceOf(CameraPresetsPacket::class, $this->sent[0]);
         $clear = $this->sentOne(CameraInstructionPacket::class);
         self::assertInstanceOf(CameraInstructionPacket::class, $clear);
         self::assertTrue($clear->getClear());
+    }
+
+    public function testReplaceKeepsThePositionAndSendsTheList() : void{
+        $this->register("cameraapi_test:one");
+        $this->register("cameraapi_test:two");
+        $id = CameraPresetRegistry::getNetworkId("cameraapi_test:one");
+        CameraSessionManager::createSession($this->player);
+        $this->setOnlinePlayers([$this->player]);
+
+        CameraPresetRegistry::replace(CameraPresetBuilder::create("CameraAPI_Test:ONE")->radius(3.0)->build());
+
+        self::assertSame($id, CameraPresetRegistry::getNetworkId("cameraapi_test:one"));
+        self::assertSame(3.0, CameraPresetRegistry::get("cameraapi_test:one")?->getRadius());
+        self::assertInstanceOf(CameraPresetsPacket::class, $this->sent[0]);
+    }
+
+    public function testReplaceNeedsARegisteredNameAndRejectsVanilla() : void{
+        try{
+            CameraPresetRegistry::replace(CameraPresetBuilder::create("cameraapi_test:never")->build());
+            self::fail("Expected an InvalidArgumentException");
+        }catch(\InvalidArgumentException){
+            self::assertFalse(CameraPresetRegistry::has("cameraapi_test:never"));
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        CameraPresetRegistry::replace(CameraPresetBuilder::create(CameraPresetRegistry::PRESET_FREE)->build());
+    }
+
+    public function testGetAllIsKeyedByNormalizedName() : void{
+        $this->register("CameraAPI_Test:Keyed");
+
+        $all = CameraPresetRegistry::getAll();
+        self::assertArrayHasKey("cameraapi_test:keyed", $all);
+        self::assertSame("cameraapi_test:keyed", $all["cameraapi_test:keyed"]->getName());
+        self::assertSame(
+            ["minecraft:first_person", "minecraft:fixed_boom"],
+            array_slice(array_keys($all), 0, 2)
+        );
     }
 
     public function testSendToAllSkipsPlayersWithoutASession() : void{

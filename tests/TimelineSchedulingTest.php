@@ -1,5 +1,28 @@
 <?php
 
+/**
+ *  ____                           _   _  ___
+ * |  _ \ _ __ ___  ___  ___ _ __ | |_| |/ (_)_ __ ___
+ * | |_) | '__/ _ \/ __|/ _ \ '_ \| __| ' /| | '_ ` _ \
+ * |  __/| | |  __/\__ \  __/ | | | |_| . \| | | | | | |
+ * |_|   |_|  \___||___/\___|_| |_|\__|_|\_\_|_| |_| |_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author       PresentKim (debe3721@gmail.com)
+ * @link         https://github.com/PresentKim
+ * @license      https://www.gnu.org/licenses/lgpl-3.0 LGPL-3.0 License
+ *
+ *   (\ /)
+ *  ( . .) ♥
+ *  c(")(")
+ *
+ * @noinspection PhpUnused
+ */
+
 declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
@@ -522,7 +545,13 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     private function listen(string $eventClass, \Closure $handler) : void{
         HandlerListManager::global()->getListFor($eventClass)->register(
-            new RegisteredListener($handler, EventPriority::NORMAL, $this->main, false, new TimingsHandler("test listener"))
+            new RegisteredListener(
+                $handler,
+                EventPriority::NORMAL,
+                $this->main,
+                false,
+                new TimingsHandler("test listener")
+            )
         );
     }
 
@@ -592,7 +621,9 @@ final class TimelineSchedulingTest extends TimelineTestCase{
             "non numeric wait" => ['{"steps": [{"type": "wait", "seconds": "soon"}]}'],
             "step is not an object" => ['{"steps": ["clear"]}'],
             "negative fade time" => ['{"steps": [{"type": "fade", "in": -0.5}]}'],
-            "negative ease duration" => ['{"steps": [{"type": "fov", "set": 60, "ease": {"type": "linear", "duration": -1}}]}'],
+            "negative ease duration" => [
+                '{"steps": [{"type": "fov", "set": 60, "ease": {"type": "linear", "duration": -1}}]}'
+            ],
             "negative shake duration" => ['{"steps": [{"type": "shake", "duration": -2}]}'],
         ];
     }

@@ -1,11 +1,35 @@
 <?php
 
+/**
+ *  ____                           _   _  ___
+ * |  _ \ _ __ ___  ___  ___ _ __ | |_| |/ (_)_ __ ___
+ * | |_) | '__/ _ \/ __|/ _ \ '_ \| __| ' /| | '_ ` _ \
+ * |  __/| | |  __/\__ \  __/ | | | |_| . \| | | | | | |
+ * |_|   |_|  \___||___/\___|_| |_|\__|_|\_\_|_| |_| |_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author       PresentKim (debe3721@gmail.com)
+ * @link         https://github.com/PresentKim
+ * @license      https://www.gnu.org/licenses/lgpl-3.0 LGPL-3.0 License
+ *
+ *   (\ /)
+ *  ( . .) ♥
+ *  c(")(")
+ *
+ * @noinspection PhpUnused
+ */
+
 declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\timeline\CameraTimelineParser;
+use kim\present\cameraapi\type\EaseType;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\CameraShakePacket;
@@ -19,8 +43,8 @@ final class TimelineTest extends TimelineTestCase{
     public function testJsonTimelinePlaysEncodablePackets() : void{
         $timeline = CameraTimelineParser::fromJson(json_encode([
             'steps' => [
-                ['type' => 'set', 'preset' => CameraPresetRegistry::PRESET_FREE, 'position' => [1, 2, 3], 'rotation' => [0, 90],
-                    'ease' => ['type' => 'in_out_sine', 'duration' => 1.0]],
+                ['type' => 'set', 'preset' => CameraPresetRegistry::PRESET_FREE, 'position' => [1, 2, 3],
+                    'rotation' => [0, 90], 'ease' => ['type' => 'in_out_sine', 'duration' => 1.0]],
                 ['type' => 'fade', 'in' => 0.5, 'stay' => 0.5, 'out' => 0.5, 'color' => [255, 0, 0]],
                 ['type' => 'fov', 'set' => 80.0, 'ease' => ['type' => 3, 'duration' => 2.0]],
                 ['type' => 'fov', 'clear' => true],
@@ -56,7 +80,7 @@ final class TimelineTest extends TimelineTestCase{
     }
 
     public function testEaseTypeAcceptsNamesAndOrdinals() : void{
-        foreach(['linear', 'LINEAR', 'in_out_bounce', 0, '2', CameraSetInstructionEaseType::SPRING] as $type){
+        foreach(['linear', 'LINEAR', 'in_out_bounce', 0, '2', EaseType::SPRING] as $type){
             $timeline = CameraTimelineParser::fromArray(['steps' => [
                 ['type' => 'fov', 'set' => 70.0, 'ease' => ['type' => $type, 'duration' => 1.0]],
             ]]);

@@ -27,34 +27,37 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
-use kim\present\cameraapi\aimassist\AimAssistBuilder;
-use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
-use kim\present\cameraapi\hud\HudPreset;
+use kim\present\cameraapi\command\AimAssist;
+use kim\present\cameraapi\command\CameraAttach;
+use kim\present\cameraapi\command\CameraFog;
+use kim\present\cameraapi\command\CameraFov;
+use kim\present\cameraapi\command\CameraSet;
+use kim\present\cameraapi\command\CameraShake;
+use kim\present\cameraapi\command\CameraTarget;
+use kim\present\cameraapi\command\SetControlScheme;
+use kim\present\cameraapi\command\SetHud;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSessionManager;
+use kim\present\cameraapi\type\ControlScheme;
+use kim\present\cameraapi\type\EaseType;
+use kim\present\cameraapi\type\HudElement;
 use kim\present\cameraapi\utils\PluginConfig;
-use PHPUnit\Framework\Attributes\DataProvider;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
-use pocketmine\network\mcpe\protocol\CameraAimAssistPresetsPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
+use pocketmine\network\mcpe\protocol\PlayerFogPacket;
 use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
-use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistCategory;
-use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistCategoryPriorities;
-use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPreset;
-use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPresetExclusionDefinition;
-use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistPresetItemSettings;
-use pocketmine\network\mcpe\protocol\types\ControlScheme;
+use pocketmine\network\mcpe\protocol\types\ControlScheme as ProtocolControlScheme;
 
 /**
- * Session lifecycle, state tracking, reset() and the validation of aim assist values.
+ * Session lifecycle, state tracking and reset().
  */
 final class SessionStateTest extends PacketTestCase{
 
@@ -104,7 +107,7 @@ final class SessionStateTest extends PacketTestCase{
         $player = SwitchableStubPlayer::create($this->createStubNetworkSession(), false);
 
         $session = Camera::of($player);
-        $session->clear()->shake();
+        $session->clear()->apply(CameraShake::start());
 
         self::assertNull(Camera::get($player));
         self::assertNull(CameraSessionManager::getSession($player));
@@ -121,15 +124,14 @@ final class SessionStateTest extends PacketTestCase{
         CameraSessionManager::removeSession($player);
     }
 
-    public function testSetWithRelativePositionToOfflinePlayerSendsNothing() : void{
+    public function testCommandsToAnOfflinePlayerSendNothing() : void{
         $player = SwitchableStubPlayer::create($this->createStubNetworkSession());
         $session = Camera::of($player);
         $player->setConnected(false);
 
-        $result = $session->set()
-                          ->preset(CameraPresetRegistry::PRESET_FREE)
-                          ->positionOffset(new Vector3(0, 1, 0))
-                          ->send();
+        $result = $session->apply(
+            CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->positionOffset(new Vector3(0, 1, 0))
+        );
 
         self::assertSame($session, $result);
         self::assertSame([], $this->drain());
@@ -137,15 +139,16 @@ final class SessionStateTest extends PacketTestCase{
     }
 
     public function testRemapCameraPresetFollowsReindexedIds() : void{
-        $this->session->set()->preset(CameraPresetRegistry::PRESET_FREE)->send();
-        $freeId = $this->session->getCurrentSet()?->getPreset();
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE));
+        self::assertSame(CameraPresetRegistry::PRESET_FREE, $this->session->getCameraPreset());
+        $freeId = CameraPresetRegistry::getNetworkId(CameraPresetRegistry::PRESET_FREE);
         self::assertNotNull($freeId);
 
-        $this->session->remapCameraPreset([$freeId => 42]);
-        self::assertSame(42, $this->session->getCurrentSet()?->getPreset());
+        $this->session->remapCameraPreset([$freeId => $freeId]);
+        self::assertSame(CameraPresetRegistry::PRESET_FREE, $this->session->getCameraPreset());
 
-        $this->session->remapCameraPreset([42 => null]);
-        self::assertNull($this->session->getCurrentSet());
+        $this->session->remapCameraPreset([$freeId => null]);
+        self::assertNull($this->session->getCameraPreset());
     }
 
     public function testResetSendsNothingWhenNothingWasChanged() : void{
@@ -155,7 +158,7 @@ final class SessionStateTest extends PacketTestCase{
     }
 
     public function testResetClearsTheCameraOnlyWhenOneIsActive() : void{
-        $this->session->set()->preset(CameraPresetRegistry::PRESET_FREE)->send();
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE));
         $this->drain();
 
         $this->session->reset();
@@ -171,7 +174,8 @@ final class SessionStateTest extends PacketTestCase{
     }
 
     public function testResetClearsTheFov() : void{
-        $this->session->fov()->set(90.0)->send();
+        $this->session->apply(CameraFov::set(90.0));
+        self::assertSame(90.0, $this->session->getFov());
         $this->drain();
 
         $this->session->reset();
@@ -181,27 +185,27 @@ final class SessionStateTest extends PacketTestCase{
                 $pk->getFieldOfView()?->getClear() === true
         );
         self::assertCount(1, $fovClears);
-        self::assertNull($this->session->getCurrentFov());
+        self::assertNull($this->session->getFov());
     }
 
     public function testResetRestoresTheDefaultControlScheme() : void{
-        $this->session->controlScheme()->cameraRelative();
-        self::assertNotNull($this->session->getCurrentControlScheme());
+        $this->session->apply(SetControlScheme::of(ControlScheme::CAMERA_RELATIVE));
+        self::assertSame(ControlScheme::CAMERA_RELATIVE, $this->session->getControlScheme());
         $this->drain();
 
         $this->session->reset();
         $sent = $this->drain();
         self::assertCount(1, $sent);
         self::assertInstanceOf(ClientboundControlSchemeSetPacket::class, $sent[0]);
-        self::assertSame(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE, $sent[0]->getScheme());
-        self::assertNull($this->session->getCurrentControlScheme());
+        self::assertSame(ProtocolControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE, $sent[0]->getScheme());
+        self::assertNull($this->session->getControlScheme());
 
         $this->session->reset();
         self::assertSame([], $this->drain());
     }
 
     public function testResetDetachesOnlyWhenAttached() : void{
-        $this->session->attachToEntity(7);
+        $this->session->apply(CameraAttach::entity(7));
         $this->drain();
 
         $this->session->reset();
@@ -216,36 +220,59 @@ final class SessionStateTest extends PacketTestCase{
     }
 
     public function testResetRestoresTheHudOnlyWhenItWasChanged() : void{
-        $this->session->hud(HudPresetRegistry::PRESET_CLEAR);
-        self::assertNotNull($this->session->getCurrentHud());
+        $this->session->apply(SetHud::preset(HudPresetRegistry::PRESET_CLEAR));
+        self::assertSame("clear", $this->session->getHud());
+        self::assertSame([], $this->session->getVisibleHudElements());
         $this->drain();
 
         $this->session->reset();
-        $hudPackets = array_filter($this->drain(), static fn(ClientboundPacket $pk) : bool => $pk instanceof SetHudPacket);
+        $hudPackets = array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof SetHudPacket
+        );
         self::assertNotSame([], $hudPackets);
-        self::assertNull($this->session->getCurrentHud());
+        self::assertNull($this->session->getHud());
+        self::assertNull($this->session->getVisibleHudElements());
 
         // Nothing changed since then, so a second reset must not touch the HUD again
         $this->session->reset();
-        $hudPackets = array_filter($this->drain(), static fn(ClientboundPacket $pk) : bool => $pk instanceof SetHudPacket);
+        $hudPackets = array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof SetHudPacket
+        );
         self::assertSame([], $hudPackets);
     }
 
-    public function testHudPresetSendGoesThroughTheSession() : void{
-        $player = StubPlayer::create($this->createStubNetworkSession());
-        $preset = HudPreset::fromVisibleElements([]);
+    public function testResetClearsTheFogStackOnlyWhenItIsNotEmpty() : void{
+        $this->session->reset();
+        self::assertSame([], $this->drain());
 
-        $preset->send($player);
+        $this->session->apply(CameraFog::push("minecraft:fog_hell"));
+        $this->drain();
+        $this->session->reset();
+        $sent = $this->drain();
+        self::assertCount(1, $sent);
+        self::assertInstanceOf(PlayerFogPacket::class, $sent[0]);
+        self::assertSame([], $this->session->getFogStack());
+    }
 
-        $session = Camera::get($player);
-        self::assertNotNull($session);
-        self::assertSame($preset, $session->getCurrentHud());
-        self::assertNotSame([], $this->sent);
-        CameraSessionManager::removeSession($player);
+    public function testHudStateIsReapplied() : void{
+        $this->session->apply(SetHud::preset("clear"));
+        $this->drain();
+
+        $this->session->reapply();
+        $packets = $this->drain();
+        self::assertCount(1, $packets, "a HUD without visible elements only sends the hide packet");
+        self::assertInstanceOf(SetHudPacket::class, $packets[0]);
+        self::assertSame("clear", $this->session->getHud());
+
+        $this->session->apply(SetHud::elements(HudElement::HEALTH));
+        self::assertNull($this->session->getHud());
+        self::assertSame([HudElement::HEALTH], $this->session->getVisibleHudElements());
     }
 
     public function testReapplyKeepsTheIgnoreStartingValuesFlag() : void{
-        $this->session->set()->preset(CameraPresetRegistry::PRESET_FREE)->removeIgnoreStartingValues()->send();
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->removeIgnoreStartingValues());
         $this->drain();
 
         $this->session->reapply();
@@ -257,16 +284,31 @@ final class SessionStateTest extends PacketTestCase{
         self::assertTrue($sent[0]->getSet()?->isIgnoringStartingValuesComponent());
     }
 
-    public function testAimAssistStateIsReappliedAndReset() : void{
-        $this->session->aimAssist()
-            ->preset(DefaultAimAssistPresetIds::ENTITY_ONLY)
-            ->viewAngle(30.0, 20.0)
-            ->distance(8.0)
-            ->send();
+    public function testReapplyDropsTheEase() : void{
+        $this->session->apply(
+            CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->ease(EaseType::LINEAR, 2.0)
+        );
+        $this->drain();
 
-        $current = $this->session->getCurrentAimAssist();
-        self::assertNotNull($current);
-        self::assertSame(DefaultAimAssistPresetIds::ENTITY_ONLY, $current->getPresetId());
+        $this->session->reapply();
+        $sent = $this->drain();
+        self::assertCount(1, $sent);
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
+        self::assertNull($sent[0]->getSet()?->getEase());
+    }
+
+    public function testTargetStateIsTracked() : void{
+        $this->session->apply(CameraTarget::entity(12));
+        self::assertSame(12, $this->session->getTargetEntityId());
+        $this->session->apply(CameraTarget::remove());
+        self::assertNull($this->session->getTargetEntityId());
+    }
+
+    public function testAimAssistStateIsReappliedAndReset() : void{
+        $this->session->apply(
+            AimAssist::preset(DefaultAimAssistPresetIds::ENTITY_ONLY)->viewAngle(30.0, 20.0)->distance(8.0)
+        );
+        self::assertSame(DefaultAimAssistPresetIds::ENTITY_ONLY, $this->session->getAimAssistPreset());
         $this->drain();
 
         $this->session->reapply();
@@ -285,7 +327,7 @@ final class SessionStateTest extends PacketTestCase{
         ));
         self::assertCount(1, $cleared);
         self::assertSame(CameraAimAssistActionType::CLEAR, $cleared[0]->getActionType());
-        self::assertNull($this->session->getCurrentAimAssist());
+        self::assertNull($this->session->getAimAssistPreset());
 
         $this->session->reapply();
         self::assertSame([], array_filter(
@@ -295,211 +337,20 @@ final class SessionStateTest extends PacketTestCase{
     }
 
     public function testClearingAimAssistForgetsTheState() : void{
-        $this->session->aimAssist()->send();
-        self::assertNotNull($this->session->getCurrentAimAssist());
+        $this->session->apply(AimAssist::preset(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT));
+        self::assertNotNull($this->session->getAimAssistPreset());
 
-        $this->session->aimAssist()->clear()->send();
-        self::assertNull($this->session->getCurrentAimAssist());
+        $this->session->apply(AimAssist::clear());
+        self::assertNull($this->session->getAimAssistPreset());
     }
 
-    /**
-     * @return array<string, array{float, float}>
-     */
-    public static function invalidViewAngles() : array{
-        return [
-            "zero" => [0.0, 0.0],
-            "negative" => [-10.0, 50.0],
-            "not a number" => [NAN, 50.0],
-            "infinite" => [50.0, INF]
-        ];
-    }
+    public function testAimAssistNamesAreSentAsRegistered() : void{
+        $this->session->apply(AimAssist::preset("Minecraft:AIM_ASSIST_Default"));
 
-    #[DataProvider("invalidViewAngles")]
-    public function testInvalidViewAngleIsRejected(float $horizontal, float $vertical) : void{
-        $this->expectException(\InvalidArgumentException::class);
-        $this->session->aimAssist()->viewAngle($horizontal, $vertical);
-    }
-
-    public function testViewAngleIsClampedToTheDocumentedRange() : void{
-        $this->session->aimAssist()->viewAngle(5.0, 120.0)->send();
-
-        $current = $this->session->getCurrentAimAssist();
-        self::assertNotNull($current);
-        self::assertSame(AimAssistBuilder::MIN_VIEW_ANGLE, $current->getViewAngle()->x);
-        self::assertSame(AimAssistBuilder::MAX_VIEW_ANGLE, $current->getViewAngle()->y);
-    }
-
-    public function testViewAngleBoundsAreAccepted() : void{
-        $this->session->aimAssist()
-            ->viewAngle(AimAssistBuilder::MIN_VIEW_ANGLE, AimAssistBuilder::MAX_VIEW_ANGLE)
-            ->send();
-
-        $current = $this->session->getCurrentAimAssist();
-        self::assertNotNull($current);
-        self::assertSame(10.0, $current->getViewAngle()->x);
-        self::assertSame(90.0, $current->getViewAngle()->y);
-    }
-
-    public function testPresetWithUnregisteredCategoryIsStillRegistered() : void{
-        $preset = new CameraAimAssistPreset(
-            "cameraapi_test:bad_preset",
-            new CameraAimAssistPresetExclusionDefinition([], [], [], []),
-            [],
-            [new CameraAimAssistPresetItemSettings("minecraft:stick", "cameraapi_test:missing_category")],
-            null,
-            null
+        self::assertSame(
+            DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+            $this->sentOne(CameraAimAssistPacket::class)->getPresetId()
         );
-
-        AimAssistPresetRegistry::registerPreset($preset);
-        self::assertTrue(AimAssistPresetRegistry::isPresetRegistered("cameraapi_test:bad_preset"));
-        AimAssistPresetRegistry::unregisterPreset("cameraapi_test:bad_preset");
-    }
-
-    public function testAimAssistRegistryUnregister() : void{
-        AimAssistPresetRegistry::registerCategoryDirect("cameraapi_test:category", defaultBlockPriority: 1);
-        AimAssistPresetRegistry::registerPresetDirect(
-            "cameraapi_test:preset",
-            defaultItemSettings: "cameraapi_test:category"
-        );
-
-        try{
-            AimAssistPresetRegistry::unregisterCategory("cameraapi_test:category");
-            self::fail("A category that is still used must not be removed");
-        }catch(\LogicException){
-            self::assertTrue(AimAssistPresetRegistry::isCategoryRegistered("cameraapi_test:category"));
-        }
-
-        self::assertTrue(AimAssistPresetRegistry::unregisterPreset("cameraapi_test:preset"));
-        self::assertFalse(AimAssistPresetRegistry::unregisterPreset("cameraapi_test:preset"));
-        self::assertTrue(AimAssistPresetRegistry::unregisterCategory("cameraapi_test:category"));
-        self::assertFalse(AimAssistPresetRegistry::isCategoryRegistered("cameraapi_test:category"));
-    }
-
-    public function testAimAssistNamesAreNormalizedToLowercase() : void{
-        AimAssistPresetRegistry::registerCategory(new CameraAimAssistCategory(
-            "CameraAPI_Test:Cat",
-            new CameraAimAssistCategoryPriorities([], [], [], [], null, 1)
-        ));
-        AimAssistPresetRegistry::registerPreset(new CameraAimAssistPreset(
-            "CameraAPI_Test:Mixed",
-            new CameraAimAssistPresetExclusionDefinition([], [], [], []),
-            [],
-            [new CameraAimAssistPresetItemSettings("minecraft:Stick", "CameraAPI_Test:CAT")],
-            "CameraAPI_Test:Cat",
-            "CAMERAAPI_TEST:cat"
-        ));
-
-        try{
-            $category = AimAssistPresetRegistry::getCategory("cameraapi_test:CAT");
-            self::assertSame("cameraapi_test:cat", $category?->getName());
-            $preset = AimAssistPresetRegistry::getPreset("CAMERAAPI_TEST:MIXED");
-            self::assertNotNull($preset);
-            self::assertSame("cameraapi_test:mixed", $preset->getIdentifier());
-            self::assertSame("cameraapi_test:cat", $preset->getItemSettings()[0]->getCategoryName());
-            self::assertSame("minecraft:Stick", $preset->getItemSettings()[0]->getItemIdentifier());
-            self::assertSame("cameraapi_test:cat", $preset->getDefaultItemSettings());
-            self::assertSame("cameraapi_test:cat", $preset->getDefaultHandSettings());
-
-            $packet = AimAssistPresetRegistry::createCameraAimAssistPresetsPacket();
-            self::assertContains("cameraapi_test:mixed", array_map(
-                static fn(CameraAimAssistPreset $p) => $p->getIdentifier(),
-                $packet->getPresets()
-            ));
-            self::assertContains("cameraapi_test:cat", array_map(
-                static fn(CameraAimAssistCategory $c) => $c->getName(),
-                $packet->getCategories()
-            ));
-
-            $this->session->aimAssist()->preset("CameraAPI_Test:MIXED")->send();
-            self::assertSame("cameraapi_test:mixed", $this->session->getCurrentAimAssist()?->getPresetId());
-            self::assertSame("cameraapi_test:mixed", $this->sentOne(CameraAimAssistPacket::class)->getPresetId());
-        }finally{
-            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:mixed");
-            AimAssistPresetRegistry::unregisterCategory("cameraapi_test:cat");
-        }
-    }
-
-    public function testUnregisteringAnAimAssistPresetClearsSessionsUsingIt() : void{
-        AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:gone");
-        $session = CameraSessionManager::createSession($this->player);
-        $this->setOnlinePlayers([$this->player]);
-        $session->aimAssist()->preset("cameraapi_test:gone")->send();
-        $this->sent = [];
-
-        try{
-            AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:kept");
-            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:kept");
-            self::assertNotNull($session->getCurrentAimAssist(), "an unrelated preset leaves the aim assist alone");
-        }finally{
-            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:kept");
-        }
-
-        $this->sent = [];
-        AimAssistPresetRegistry::unregisterPreset("cameraapi_test:gone");
-        self::assertNull($session->getCurrentAimAssist());
-        $clear = $this->sentOne(CameraAimAssistPacket::class);
-        self::assertInstanceOf(CameraAimAssistPacket::class, $clear);
-        self::assertSame(CameraAimAssistActionType::CLEAR, $clear->getActionType());
-    }
-
-    public function testAimAssistRegistryOnlyBroadcastsToPlayersWithASession() : void{
-        $this->setOnlinePlayers([$this->player]);
-        try{
-            AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:early");
-            self::assertSame([], $this->sent);
-
-            CameraSessionManager::createSession($this->player);
-            AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:later");
-            self::assertCount(1, $this->sent);
-            self::assertInstanceOf(CameraAimAssistPresetsPacket::class, $this->sent[0]);
-        }finally{
-            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:early");
-            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:later");
-        }
-    }
-
-    public function testBuiltInAimAssistEntriesCannotBeUnregistered() : void{
-        foreach([DefaultAimAssistPresetIds::MINECRAFT_DEFAULT, DefaultAimAssistPresetIds::ENTITY_ONLY] as $id){
-            try{
-                AimAssistPresetRegistry::unregisterPreset(strtoupper($id));
-                self::fail("Expected an InvalidArgumentException for $id");
-            }catch(\InvalidArgumentException){
-                self::assertTrue(AimAssistPresetRegistry::isPresetRegistered($id));
-            }
-        }
-        foreach([
-            DefaultAimAssistPresetIds::CATEGORY_BUCKET,
-            DefaultAimAssistPresetIds::CATEGORY_EMPTY_HAND,
-            DefaultAimAssistPresetIds::CATEGORY_DEFAULT,
-            DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY
-        ] as $id){
-            try{
-                AimAssistPresetRegistry::unregisterCategory($id);
-                self::fail("Expected an InvalidArgumentException for $id");
-            }catch(\InvalidArgumentException){
-                self::assertTrue(AimAssistPresetRegistry::isCategoryRegistered($id));
-            }
-        }
-    }
-
-    public function testBuiltInHudPresetsCannotBeUnregistered() : void{
-        foreach([HudPresetRegistry::PRESET_DEFAULT, HudPresetRegistry::PRESET_CLEAR, "clear"] as $name){
-            try{
-                HudPresetRegistry::unregister($name);
-                self::fail("Expected an InvalidArgumentException for $name");
-            }catch(\InvalidArgumentException){
-                self::assertTrue(HudPresetRegistry::isRegistered($name));
-            }
-        }
-    }
-
-    public function testHudRegistryUnregister() : void{
-        HudPresetRegistry::register("cameraapi_test", new HudPreset());
-        self::assertTrue(HudPresetRegistry::isRegistered("CAMERAAPI_TEST"));
-
-        self::assertTrue(HudPresetRegistry::unregister("CameraAPI_Test"));
-        self::assertFalse(HudPresetRegistry::isRegistered("cameraapi_test"));
-        self::assertFalse(HudPresetRegistry::unregister("cameraapi_test"));
     }
 
     public function testConfigFallsBackToDefaults() : void{

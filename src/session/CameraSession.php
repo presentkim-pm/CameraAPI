@@ -36,8 +36,8 @@ use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\command\InstructionPackets;
 use kim\present\cameraapi\command\SetControlScheme;
 use kim\present\cameraapi\command\SetHud;
-use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\timeline\TimelineRun;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\FogLayer;
 use kim\present\cameraapi\type\HudElement;
@@ -52,8 +52,6 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraFovInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraTargetInstruction;
 use pocketmine\player\Player;
-use pocketmine\scheduler\Task;
-use pocketmine\scheduler\TaskHandler;
 
 /**
  * The camera state and the way to change it for a single player.
@@ -66,23 +64,9 @@ use pocketmine\scheduler\TaskHandler;
  */
 final class CameraSession{
 
-    /** @var list<TaskHandler<covariant Task>> */
-    private array $activeTasks = [];
     /** @var \WeakReference<Player> */
     private \WeakReference $playerRef;
-    private ?string $waitingSignal = null;
-    /** @var array<string, true> Signals emitted while the timeline was not waiting for them */
-    private array $latchedSignals = [];
-    /** Whether the last step of the running timeline is running, see {@see isTimelineFinishing()} */
-    private bool $timelineFinishing = false;
-    /**
-     * Remaining timeline steps as [delay seconds, action]. The action is a closure taking this session, or the
-     * internal marker of a signal wait; its exact shape is owned by {@see CameraTimeline}.
-     *
-     * @var array<int, array{float, (\Closure(CameraSession) : mixed)|string}>
-     */
-    private array $pausedTimelineQueue = [];
-    private ?CameraTimeline $pausedTimeline = null;
+    private ?TimelineRun $run = null;
     /** @var list<FogLayer> */
     private array $fogStack = [];
     private ?bool $clientAimAssistAllowed = null;
@@ -90,10 +74,6 @@ final class CameraSession{
     // Client state as last sent through this session (see reapply())
     private ?CameraSetInstruction $currentSet = null;
 
-    /** Incremented whenever the running timeline is cancelled, so steps of a cancelled run can tell they are stale. */
-    private int $timelineGeneration = 0;
-    /** Incremented by every {@see stop()} call. */
-    private int $stopCount = 0;
     private ?CameraFovInstruction $currentFov = null;
     private ?CameraTargetInstruction $currentTarget = null;
     private ?int $attachedEntityId = null;
@@ -189,8 +169,8 @@ final class CameraSession{
     }
 
     /**
-     * Stops all timeline tasks and restores the client's camera, FOV, aim assist, fog, HUD and control scheme to
-     * their defaults.
+     * Stops the current run ({@see stop()}) and restores the client's camera, FOV, aim assist, fog, HUD and control
+     * scheme to their defaults.
      *
      * Only state that was changed through this session is restored: no clear packet is sent if no camera preset,
      * FOV or target is active, no detach packet if the camera was never attached, no HUD packets if the HUD was
@@ -457,61 +437,37 @@ final class CameraSession{
     }
 
     /**
-     * Stops the timeline running for this session, calling {@see CameraTimelineStopEvent} when one was running.
+     * Returns the run that is playing on this session, or null if there is none. A run that finished or was stopped is
+     * not returned.
+     */
+    public function getRun() : ?TimelineRun{
+        return $this->run;
+    }
+
+    /**
+     * @internal Called by {@see \kim\present\cameraapi\timeline\CameraTimeline::play()}.
+     */
+    public function setRun(TimelineRun $run) : void{
+        $this->run = $run;
+    }
+
+    /**
+     * @internal Called by {@see TimelineRun} when it ends.
+     */
+    public function clearRun(TimelineRun $run) : void{
+        if($this->run === $run){
+            $this->run = null;
+        }
+    }
+
+    /**
+     * Stops the current run, if there is one. Shorthand for {@see TimelineRun::stop()}.
      *
      * @return self For chaining.
      */
     public function stop() : self{
-        $this->stopCount++;
-        $wasPlaying = $this->isTimelinePlaying();
-        $this->cancelTimelineTasks();
-        if($wasPlaying){
-            CameraTimeline::onSessionStopped($this);
-        }
+        $this->run?->stop();
         return $this;
-    }
-
-    /**
-     * Cancels the scheduled steps of the running timeline without calling {@see CameraTimelineStopEvent}.
-     *
-     * @return self For chaining.
-     *
-     * @internal Called by {@see CameraTimeline}, which calls the stop event with its own reason.
-     */
-    public function cancelTimelineTasks() : self{
-        $this->timelineGeneration++;
-        foreach($this->activeTasks as $task){
-            if(!$task->isCancelled()){
-                $task->cancel();
-            }
-        }
-        $this->activeTasks = [];
-
-        $this->waitingSignal = null;
-        $this->latchedSignals = [];
-        $this->timelineFinishing = false;
-        $this->pausedTimelineQueue = [];
-        $this->pausedTimeline = null;
-
-        return $this;
-    }
-
-    /**
-     * Returns how often {@see stop()} was called.
-     *
-     * @internal Used by {@see CameraTimeline} to end a run that was stopped by one of its own steps.
-     */
-    public function getStopCount() : int{
-        return $this->stopCount;
-    }
-
-    /**
-     * Returns a number that changes whenever the running timeline is cancelled.
-     *
-     * @internal Used by {@see CameraTimeline} to skip steps of a timeline run that was stopped or replaced.
-     */
-    public function getTimelineGeneration() : int{
-        return $this->timelineGeneration;
     }
 
     /**
@@ -548,143 +504,15 @@ final class CameraSession{
     }
 
     /**
-     * Whether a timeline is currently running for this session, i.e. it still has scheduled steps or is paused on
-     * {@see CameraTimeline::waitUntil()}.
-     */
-    public function isTimelinePlaying() : bool{
-        if($this->waitingSignal !== null){
-            return true;
-        }
-        foreach($this->activeTasks as $task){
-            if(!$task->isCancelled()){
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Returns the name of the signal the current timeline is waiting for, or null if it is not waiting.
-     */
-    public function getWaitingSignal() : ?string{
-        return $this->waitingSignal;
-    }
-
-    /**
-     * Registers a timeline task to be managed by this session (cancelled when {@see self::stop()} is called).
+     * Emits a signal to the current run. If it is waiting for the signal ({@see CameraTimeline::waitUntil()}), it
+     * resumes. Otherwise the run remembers the signal for when it gets there. Does nothing without a run.
      *
-     * Handles of tasks that were cancelled or already ran are dropped from the list.
+     * @param string $signalName The name of the signal.
      *
-     * @param TaskHandler<covariant Task> $task The scheduled task handle returned by the scheduler.
-     *
-     * @return self
-     *
-     * @internal Called by {@see CameraTimeline} when it schedules a step.
-     */
-    public function addTimelineTask(TaskHandler $task) : self{
-        $this->activeTasks = array_values(array_filter(
-            $this->activeTasks,
-            static fn(TaskHandler $handler) : bool => !$handler->isCancelled()
-        ));
-        $this->activeTasks[] = $task;
-        return $this;
-    }
-
-    /**
-     * @param string         $signalName
-     * @param array<int, array{float, (\Closure(CameraSession) : mixed)|string}> $remainingQueue
-     * @param CameraTimeline $timeline
-     *
-     * @internal Called by {@see CameraTimeline} when a signal wait is encountered.
-     */
-    public function setWaitingSignal(string $signalName, array $remainingQueue, CameraTimeline $timeline) : void{
-        $this->waitingSignal = $signalName;
-        $this->pausedTimelineQueue = $remainingQueue;
-        $this->pausedTimeline = $timeline;
-    }
-
-    /**
-     * Whether the last step of the running timeline is executing right now. A timeline played by that step takes over
-     * from a timeline that is ending, so it does not replace anything.
-     *
-     * @internal Used by {@see CameraTimeline::play()}.
-     */
-    public function isTimelineFinishing() : bool{
-        return $this->timelineFinishing;
-    }
-
-    /**
-     * @internal Called by {@see CameraTimeline} right before it runs its last step.
-     */
-    public function setTimelineFinishing(bool $finishing) : void{
-        $this->timelineFinishing = $finishing;
-    }
-
-    /**
-     * Forgets the task of a timeline that has run its last step, along with every task that is no longer active.
-     * Signals that were remembered are dropped once nothing is left to run or wait.
-     *
-     * @param TaskHandler<covariant Task>|null $finished The task that ran the last step, if one was scheduled.
-     *
-     * @internal Called by {@see CameraTimeline} when a timeline ends.
-     */
-    public function releaseTimelineTask(?TaskHandler $finished) : void{
-        $this->timelineFinishing = false;
-        $this->activeTasks = array_values(array_filter(
-            $this->activeTasks,
-            static fn(TaskHandler $handler) : bool => $handler !== $finished && !$handler->isCancelled()
-        ));
-        if($this->activeTasks === [] && $this->waitingSignal === null){
-            $this->latchedSignals = [];
-        }
-    }
-
-    /**
-     * Pauses the timeline on a signal wait it has reached. A signal that was emitted earlier is used up and the
-     * timeline continues right away.
-     *
-     * @param string                                                             $signalName
-     * @param array<int, array{float, (\Closure(CameraSession) : mixed)|string}> $remainingQueue
-     * @param CameraTimeline                                                     $timeline
-     *
-     * @internal Called by {@see CameraTimeline} when it reaches a signal wait.
-     */
-    public function reachSignal(string $signalName, array $remainingQueue, CameraTimeline $timeline) : void{
-        if(isset($this->latchedSignals[$signalName])){
-            unset($this->latchedSignals[$signalName]);
-            $timeline->playFromQueue($this, $remainingQueue);
-            return;
-        }
-        $this->setWaitingSignal($signalName, $remainingQueue, $timeline);
-    }
-
-    /**
-     * Emits a signal to this session. If the session is currently waiting for the given signal, the paused timeline
-     * resumes from where it stopped.
-     *
-     * Otherwise the signal is remembered, so a timeline that has not reached its {@see CameraTimeline::waitUntil()}
-     * yet resumes as soon as it gets there. Remembered signals are dropped when the timeline stops, is replaced or
-     * ends, and when a timeline starts.
-     *
-     * @param string $signalName
-     *
-     * @return self
+     * @return self For chaining.
      */
     public function emitSignal(string $signalName) : self{
-        if($this->waitingSignal !== $signalName || $this->pausedTimeline === null){
-            $this->latchedSignals[$signalName] = true;
-            return $this;
-        }
-
-        $this->waitingSignal = null;
-
-        $queueToResume = $this->pausedTimelineQueue;
-        $this->pausedTimelineQueue = [];
-
-        $timeline = $this->pausedTimeline;
-        $this->pausedTimeline = null;
-
-        $timeline->playFromQueue($this, $queueToResume);
+        $this->run?->emitSignal($signalName);
         return $this;
     }
 }

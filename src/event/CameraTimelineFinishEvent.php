@@ -27,34 +27,29 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\event;
 
-use kim\present\cameraapi\session\CameraSession;
-use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\timeline\TimelineRun;
 use pocketmine\event\player\PlayerEvent;
 use pocketmine\player\Player;
 
 /**
- * Called when a timeline that does not loop has run all of its steps. It is not called for a timeline that was
+ * Called when a run of a timeline that does not loop has run all of its steps. It is not called for a run that was
  * stopped, replaced or aborted by a failing step (see {@see CameraTimelineStopEvent}) and not for a looping timeline.
  *
- * It is called right after the last step ran. If that last step played another timeline, that timeline is already
- * running, and the session is not reported as replacing one. It cannot be cancelled.
+ * It is called right after the last step ran, when the run is not running anymore and the session has no current run.
+ * A timeline set with {@see \kim\present\cameraapi\timeline\CameraTimeline::then()} is played after this event.
+ * It cannot be cancelled.
  */
 final class CameraTimelineFinishEvent extends PlayerEvent{
 
     public function __construct(
         Player $player,
-        private readonly CameraSession $session,
-        private readonly CameraTimeline $timeline
+        private readonly TimelineRun $run
     ){
         $this->player = $player;
     }
 
-    public function getSession() : CameraSession{
-        return $this->session;
-    }
-
-    /** The timeline that finished. */
-    public function getTimeline() : CameraTimeline{
-        return $this->timeline;
+    /** The run that finished. */
+    public function getRun() : TimelineRun{
+        return $this->run;
     }
 }

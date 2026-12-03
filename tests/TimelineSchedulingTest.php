@@ -35,6 +35,7 @@ use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\timeline\CameraTimelineParser;
+use kim\present\cameraapi\timeline\TimelineRun;
 use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\RegisteredListener;
@@ -69,16 +70,16 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $timeline = new CameraTimeline();
         $expected = [];
         for($i = 0; $i < 30; ++$i){
-            $timeline->add($this->mark("a$i"));
+            $timeline->call($this->mark("a$i"));
             $expected[] = "a$i";
         }
         $timeline->wait(1.0);
         for($i = 0; $i < 30; ++$i){
-            $timeline->add($this->mark("b$i"));
+            $timeline->call($this->mark("b$i"));
             $expected[] = "b$i";
         }
         $timeline->wait(1.0);
-        $timeline->add($this->mark("end"));
+        $timeline->call($this->mark("end"));
         $expected[] = "end";
 
         $timeline->play($this->session);
@@ -94,7 +95,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $timeline = (new CameraTimeline())
             ->wait(0.7)
             ->wait(0.1)
-            ->add($this->mark("late"));
+            ->call($this->mark("late"));
 
         $timeline->play($this->session);
         $this->tick(15);
@@ -105,11 +106,11 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     public function testLoopRestartsAfterTheLastStepOfTheSameTick() : void{
         $timeline = (new CameraTimeline())
-            ->add($this->mark("start"))
+            ->call($this->mark("start"))
             ->wait(1.0)
-            ->add($this->mark("end1"))
-            ->add($this->mark("end2"))
-            ->setLoop();
+            ->call($this->mark("end1"))
+            ->call($this->mark("end2"))
+            ->loop();
 
         $timeline->play($this->session);
         $this->tick(20);
@@ -117,7 +118,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
         $this->tick(20);
         self::assertSame(["start", "end1", "end2", "start", "end1", "end2", "start"], $this->order);
-        self::assertTrue($this->session->isTimelinePlaying());
+        self::assertNotNull($this->session->getRun());
 
         $this->session->stop();
         $this->tick(40);
@@ -126,63 +127,65 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     public function testStopInsideAStepSkipsTheRestOfTheTickAndTheLoop() : void{
         $timeline = (new CameraTimeline())
-            ->add($this->mark("start"))
+            ->call($this->mark("start"))
             ->wait(1.0)
-            ->add(function(CameraSession $session) : void{
+            ->call(function(CameraSession $session) : void{
                 $this->order[] = "stop";
                 $session->stop();
             })
-            ->add($this->mark("after-stop"))
-            ->setLoop();
+            ->call($this->mark("after-stop"))
+            ->loop();
 
         $timeline->play($this->session);
         $this->tick(60);
         self::assertSame(["start", "stop"], $this->order);
-        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNull($this->session->getRun());
     }
 
     public function testPlayingAnotherTimelineFromALoopingStepReplacesTheLoop() : void{
-        $other = (new CameraTimeline())->wait(1.0)->add($this->mark("other"));
+        $other = (new CameraTimeline())->wait(1.0)->call($this->mark("other"));
         $timeline = (new CameraTimeline())
             ->wait(1.0)
-            ->add(function(CameraSession $session) use ($other) : void{
+            ->call(function(CameraSession $session) use ($other) : void{
                 $this->order[] = "loop";
                 $other->play($session);
             })
-            ->setLoop();
+            ->loop();
 
         $timeline->play($this->session);
         $this->tick(60);
         self::assertSame(["loop", "other"], $this->order);
     }
 
-    public function testStartingStepCanChainAnotherTimeline() : void{
-        // The pattern of AfkMine: the first step plays an intro timeline, a later step switches to the main one
-        $intro = (new CameraTimeline())->add($this->mark("intro"))->wait(1.0)->add($this->mark("intro-later"));
-        $main = (new CameraTimeline())->add($this->mark("main"));
+    public function testIncludeAndThenChainTimelines() : void{
+        // The pattern of AfkMine: an intro that is part of the timeline, then a switch to the main timeline
+        $intro = (new CameraTimeline())->call($this->mark("intro"))->wait(1.0)->call($this->mark("intro-later"));
+        $main = (new CameraTimeline())->call($this->mark("main"));
         (new CameraTimeline())
-            ->add(function(CameraSession $session) use ($intro) : void{
-                $intro->play($session);
-            })
-            ->add($this->mark("after-intro"))
+            ->include($intro)
+            ->call($this->mark("after-intro"))
             ->wait(3.0)
-            ->add(function(CameraSession $session) use ($main) : void{
-                $main->play($session);
-            })
+            ->then($main)
             ->play($this->session);
 
-        $this->tick(100);
-        self::assertSame(["intro", "after-intro", "intro-later", "main"], $this->order);
+        $this->tick(19);
+        self::assertSame(["intro"], $this->order);
+        $this->tick(1);
+        self::assertSame(["intro", "intro-later", "after-intro"], $this->order);
+        $this->tick(59);
+        self::assertSame(["intro", "intro-later", "after-intro"], $this->order);
+        $this->tick(1);
+        self::assertSame(["intro", "intro-later", "after-intro", "main"], $this->order);
     }
 
     public function testStopInAStartingStepEndsTheTimeline() : void{
         (new CameraTimeline())
-            ->add(function(CameraSession $session) : void{
+            ->call(function(CameraSession $session) : void{
                 $session->stop();
             })
-            ->add($this->mark("after-stop"))
+            ->call($this->mark("after-stop"))
             ->wait(1.0)
-            ->add($this->mark("later"))
+            ->call($this->mark("later"))
             ->play($this->session);
 
         $this->tick(40);
@@ -193,10 +196,10 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $reasons = [];
         $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
             $reasons[] = $event->getReason();
-            $event->getSession()->reset();
+            $event->getRun()->getSession()->reset();
         });
 
-        (new CameraTimeline())->wait(5.0)->add($this->mark("never"))->play($this->session);
+        (new CameraTimeline())->wait(5.0)->call($this->mark("never"))->play($this->session);
         $this->session->stop();
         $this->tick(120);
 
@@ -206,11 +209,11 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     public function testLoopWaitsForTrailingWait() : void{
         $timeline = (new CameraTimeline())
-            ->add($this->mark("x"))
+            ->call($this->mark("x"))
             ->wait(1.0)
-            ->add($this->mark("y"))
+            ->call($this->mark("y"))
             ->wait(0.5)
-            ->setLoop();
+            ->loop();
 
         $timeline->play($this->session);
         $this->tick(29);
@@ -221,28 +224,31 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     public function testWaitUntilResumesRelativeToTheSignal() : void{
         $timeline = (new CameraTimeline())
-            ->add($this->mark("a"))
+            ->call($this->mark("a"))
             ->wait(0.5)
-            ->add($this->mark("b"))
+            ->call($this->mark("b"))
             ->waitUntil("go")
             ->wait(0.5)
-            ->add($this->mark("c"));
+            ->call($this->mark("c"));
 
         $timeline->play($this->session);
-        self::assertNull($this->session->getWaitingSignal(), "the pause starts when the wait before it has elapsed");
+        self::assertNull(
+            $this->session->getRun()?->getWaitingSignal(),
+            "the pause starts when the wait before it has elapsed"
+        );
         $this->tick(9);
-        self::assertNull($this->session->getWaitingSignal());
+        self::assertNull($this->session->getRun()?->getWaitingSignal());
         $this->tick(1);
-        self::assertSame("go", $this->session->getWaitingSignal());
+        self::assertSame("go", $this->session->getRun()?->getWaitingSignal());
         $this->tick(100);
         self::assertSame(["a", "b"], $this->order);
-        self::assertTrue($this->session->isTimelinePlaying());
+        self::assertNotNull($this->session->getRun());
 
         $this->session->emitSignal("other");
-        self::assertSame("go", $this->session->getWaitingSignal());
+        self::assertSame("go", $this->session->getRun()?->getWaitingSignal());
 
         $this->session->emitSignal("go");
-        self::assertNull($this->session->getWaitingSignal());
+        self::assertNull($this->session->getRun()?->getWaitingSignal());
         $this->tick(9);
         self::assertSame(["a", "b"], $this->order);
         $this->tick(1);
@@ -251,34 +257,34 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     public function testSignalEmittedBeforeTheWaitIsReachedDoesNotSkipEarlierSteps() : void{
         (new CameraTimeline())
-            ->add($this->mark("a"))
+            ->call($this->mark("a"))
             ->wait(3.0)
-            ->add($this->mark("c"))
+            ->call($this->mark("c"))
             ->wait(2.0)
             ->waitUntil("x")
-            ->add($this->mark("b"))
+            ->call($this->mark("b"))
             ->play($this->session);
 
         $this->tick(20);
         $this->session->emitSignal("x");
         $this->tick(79);
         self::assertSame(["a", "c"], $this->order);
-        self::assertNull($this->session->getWaitingSignal());
+        self::assertNull($this->session->getRun()?->getWaitingSignal());
 
         $this->tick(1);
         self::assertSame(["a", "c", "b"], $this->order, "the remembered signal resumes as soon as the wait is reached");
-        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNull($this->session->getRun());
     }
 
     public function testSignalEmittedBeforePlayingIsDiscarded() : void{
         $this->session->emitSignal("x");
-        (new CameraTimeline())->waitUntil("x")->add($this->mark("b"))->play($this->session);
+        (new CameraTimeline())->waitUntil("x")->call($this->mark("b"))->play($this->session);
         self::assertSame([], $this->order);
-        self::assertSame("x", $this->session->getWaitingSignal());
+        self::assertSame("x", $this->session->getRun()?->getWaitingSignal());
     }
 
     public function testRememberedSignalIsDroppedWhenTheTimelineStops() : void{
-        $timeline = (new CameraTimeline())->wait(1.0)->waitUntil("x")->add($this->mark("b"));
+        $timeline = (new CameraTimeline())->wait(1.0)->waitUntil("x")->call($this->mark("b"));
         $timeline->play($this->session);
         $this->session->emitSignal("x");
         $this->session->stop();
@@ -286,38 +292,40 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $timeline->play($this->session);
         $this->tick(30);
         self::assertSame([], $this->order);
-        self::assertSame("x", $this->session->getWaitingSignal());
+        self::assertSame("x", $this->session->getRun()?->getWaitingSignal());
     }
 
     public function testRememberedSignalIsDroppedWhenTheTimelineIsReplaced() : void{
-        (new CameraTimeline())->wait(1.0)->waitUntil("x")->add($this->mark("old"))->play($this->session);
+        (new CameraTimeline())->wait(1.0)->waitUntil("x")->call($this->mark("old"))->play($this->session);
         $this->session->emitSignal("x");
 
-        (new CameraTimeline())->wait(0.5)->waitUntil("x")->add($this->mark("new"))->play($this->session);
+        (new CameraTimeline())->wait(0.5)->waitUntil("x")->call($this->mark("new"))->play($this->session);
         $this->tick(30);
         self::assertSame([], $this->order);
-        self::assertSame("x", $this->session->getWaitingSignal());
+        self::assertSame("x", $this->session->getRun()?->getWaitingSignal());
     }
 
     public function testSignalEmittedByTheFirstStepOfAResumedChunkIsRemembered() : void{
         (new CameraTimeline())
             ->waitUntil("a")
-            ->add(fn(CameraSession $session) => $session->emitSignal("b"))
+            ->call(function(CameraSession $session) : void{
+                $session->emitSignal("b");
+            })
             ->waitUntil("b")
-            ->add($this->mark("c"))
+            ->call($this->mark("c"))
             ->play($this->session);
 
         $this->session->emitSignal("a");
         self::assertSame(["c"], $this->order);
-        self::assertNull($this->session->getWaitingSignal());
+        self::assertNull($this->session->getRun()?->getWaitingSignal());
     }
 
     public function testSignalWaitAfterAWaitKeepsTheDelayBeforeIt() : void{
         (new CameraTimeline())
             ->wait(1.0)
-            ->add($this->mark("before"))
+            ->call($this->mark("before"))
             ->waitUntil("x")
-            ->add($this->mark("after"))
+            ->call($this->mark("after"))
             ->play($this->session);
         $this->session->emitSignal("x");
         $this->tick(19);
@@ -330,38 +338,38 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $otherPlayer = StubPlayer::create($this->createStub(NetworkSession::class));
         (new \ReflectionProperty(Player::class, "username"))->setValue($otherPlayer, "Other");
         $other = new CameraSession($otherPlayer);
-        $otherTimeline = (new CameraTimeline())->wait(0.5)->wait(0.5)->add($this->mark("other"));
+        $otherTimeline = (new CameraTimeline())->wait(0.5)->wait(0.5)->call($this->mark("other"));
         $otherTimeline->play($other);
 
         $timeline = (new CameraTimeline())
             ->wait(0.25)
-            ->add(function(CameraSession $session) : void{
+            ->call(function(CameraSession $session) : void{
                 throw new \RuntimeException("boom");
             })
             ->wait(0.25)
-            ->add($this->mark("after"));
+            ->call($this->mark("after"));
         $timeline->play($this->session);
 
         $this->tick(40);
 
         self::assertSame(["other"], $this->order);
-        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNull($this->session->getRun());
         self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "boom")));
     }
 
     public function testFailingImmediateStepDoesNotThrowFromPlay() : void{
         $timeline = (new CameraTimeline())
-            ->add(function(CameraSession $session) : void{
+            ->call(function(CameraSession $session) : void{
                 throw new \RuntimeException("immediate boom");
             })
             ->wait(0.5)
-            ->add($this->mark("after"));
+            ->call($this->mark("after"));
 
         $timeline->play($this->session);
         $this->tick(40);
 
         self::assertSame([], $this->order);
-        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNull($this->session->getRun());
         self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "immediate boom")));
     }
 
@@ -371,13 +379,13 @@ final class TimelineSchedulingTest extends TimelineTestCase{
             $reasons[] = $event->getReason();
         });
 
-        $first = (new CameraTimeline())->wait(5.0)->add($this->mark("first"));
+        $first = (new CameraTimeline())->wait(5.0)->call($this->mark("first"));
         $first->play($this->session);
-        $second = (new CameraTimeline())->wait(5.0)->add($this->mark("second"));
+        $second = (new CameraTimeline())->wait(5.0)->call($this->mark("second"));
         $second->play($this->session);
         self::assertSame([CameraTimelineStopEvent::REASON_REPLACED], $reasons);
 
-        $third = (new CameraTimeline())->add(function(CameraSession $session) : void{
+        $third = (new CameraTimeline())->call(function(CameraSession $session) : void{
             throw new \RuntimeException("boom");
         });
         $third->play($this->session);
@@ -398,28 +406,31 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $this->session->stop();
         self::assertSame([], $reasons);
 
-        (new CameraTimeline())->wait(5.0)->add($this->mark("first"))->play($this->session);
+        (new CameraTimeline())->wait(5.0)->call($this->mark("first"))->play($this->session);
         $this->session->stop();
         self::assertSame([CameraTimelineStopEvent::REASON_STOPPED], $reasons);
-        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNull($this->session->getRun());
     }
 
     public function testPlayEventCanCancelAndShowsReplacement() : void{
         $replacing = [];
         $this->listen(CameraTimelinePlayEvent::class, function(CameraTimelinePlayEvent $event) use (&$replacing) : void{
-            $replacing[] = $event->isReplacingTimeline();
+            $replacing[] = $event->getReplacedRun();
             if($event->getTimeline() === $this->cancelled){
                 $event->cancel();
             }
         });
 
-        $running = (new CameraTimeline())->wait(1.0)->add($this->mark("running"));
-        $running->play($this->session);
+        $running = (new CameraTimeline())->wait(1.0)->call($this->mark("running"));
+        $runningRun = $running->play($this->session);
+        self::assertNotNull($runningRun);
 
-        $this->cancelled = (new CameraTimeline())->add($this->mark("cancelled"));
-        $this->cancelled->play($this->session);
+        $this->cancelled = (new CameraTimeline())->call($this->mark("cancelled"));
+        self::assertNull($this->cancelled->play($this->session), "a cancelled play returns no run");
 
-        self::assertSame([false, true], $replacing);
+        self::assertSame([null, $runningRun], $replacing);
+        self::assertTrue($runningRun->isRunning(), "a cancelled play leaves the current run untouched");
+        self::assertSame($runningRun, $this->session->getRun());
         $this->tick(20);
         self::assertSame(["running"], $this->order);
     }
@@ -431,20 +442,22 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $finished = [];
         $this->listen(CameraTimelineFinishEvent::class, function(CameraTimelineFinishEvent $event) use (&$finished
         ) : void{
-            $finished[] = [$event->getTimeline(), $event->getSession(), $event->getPlayer(), $this->order];
+            $finished[] = [$event->getRun(), $event->getPlayer(), $this->order, $event->getRun()->isRunning()];
         });
-        $timeline = (new CameraTimeline())->add($this->mark("a"))->wait(0.5)->add($this->mark("b"));
-        $timeline->play($this->session);
+        $timeline = (new CameraTimeline())->call($this->mark("a"))->wait(0.5)->call($this->mark("b"));
+        $run = $timeline->play($this->session);
+        self::assertNotNull($run);
         $this->tick(9);
         self::assertSame([], $finished);
-        self::assertTrue($this->session->isTimelinePlaying());
+        self::assertSame($run, $this->session->getRun());
 
         $this->tick(1);
         self::assertCount(1, $finished);
-        self::assertSame([$timeline, $this->session, $this->player, ["a", "b"]], $finished[0]);
-        self::assertFalse($this->session->isTimelinePlaying());
-        self::assertFalse(isset(self::playingMap()[$this->session]));
-        self::assertSame([], (new \ReflectionProperty(CameraSession::class, "activeTasks"))->getValue($this->session));
+        self::assertSame([$run, $this->player, ["a", "b"], false], $finished[0]);
+        self::assertSame($timeline, $run->getTimeline());
+        self::assertSame($this->session, $run->getSession());
+        self::assertNull($this->session->getRun());
+        self::assertSame([], (new \ReflectionProperty(TimelineRun::class, "tasks"))->getValue($run));
 
         $this->tick(40);
         self::assertCount(1, $finished);
@@ -455,9 +468,11 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         $this->listen(CameraTimelineFinishEvent::class, function() use (&$finished) : void{
             ++$finished;
         });
-        (new CameraTimeline())->add($this->mark("a"))->play($this->session);
+        $run = (new CameraTimeline())->call($this->mark("a"))->play($this->session);
         self::assertSame(1, $finished);
-        self::assertFalse(isset(self::playingMap()[$this->session]));
+        self::assertNotNull($run);
+        self::assertFalse($run->isRunning());
+        self::assertNull($this->session->getRun());
     }
 
     public function testFinishEventIsNotCalledForStoppedFailedOrLoopingTimelines() : void{
@@ -466,81 +481,135 @@ final class TimelineSchedulingTest extends TimelineTestCase{
             ++$finished;
         });
 
-        (new CameraTimeline())->wait(0.5)->add($this->mark("a"))->play($this->session);
+        (new CameraTimeline())->wait(0.5)->call($this->mark("a"))->play($this->session);
         $this->session->stop();
         $this->tick(20);
 
         (new CameraTimeline())
             ->wait(0.25)
-            ->add(function() : void{
+            ->call(function() : void{
                 throw new \RuntimeException("boom");
             })
             ->play($this->session);
         $this->tick(20);
 
-        (new CameraTimeline())->add($this->mark("loop"))->wait(0.5)->setLoop()->play($this->session);
+        (new CameraTimeline())->call($this->mark("loop"))->wait(0.5)->loop()->play($this->session);
         $this->tick(40);
         self::assertSame(0, $finished);
-        self::assertTrue($this->session->isTimelinePlaying());
+        self::assertNotNull($this->session->getRun());
     }
 
-    public function testHandOffFromTheLastStepIsNotAReplacement() : void{
+    public function testThenFinishesTheRunAndPlaysTheNextTimelineAsANewRun() : void{
         $reasons = [];
-        $replacing = [];
+        $replaced = [];
         $finished = [];
         $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
             $reasons[] = $event->getReason();
         });
-        $this->listen(CameraTimelinePlayEvent::class, function(CameraTimelinePlayEvent $event) use (&$replacing) : void{
-            $replacing[] = $event->isReplacingTimeline();
+        $this->listen(CameraTimelinePlayEvent::class, function(CameraTimelinePlayEvent $event) use (&$replaced) : void{
+            $replaced[] = $event->getReplacedRun();
         });
         $this->listen(CameraTimelineFinishEvent::class, function(CameraTimelineFinishEvent $event) use (&$finished
         ) : void{
-            $finished[] = $event->getTimeline();
+            $finished[] = $event->getRun()->getTimeline();
         });
 
-        $next = (new CameraTimeline())->add($this->mark("next"))->wait(0.5)->add($this->mark("next-end"));
-        $first = (new CameraTimeline())->wait(0.5)->add(fn(CameraSession $session) => $next->play($session));
-        $first->play($this->session);
+        $next = (new CameraTimeline())->call($this->mark("next"))->wait(0.5)->call($this->mark("next-end"));
+        $first = (new CameraTimeline())->wait(0.5)->call($this->mark("first"))->then($next);
+        $firstRun = $first->play($this->session);
+        self::assertNotNull($firstRun);
         $this->tick(10);
 
-        self::assertSame([false, false], $replacing);
+        self::assertSame([null, null], $replaced, "the first run is finished by then, not replaced");
         self::assertSame([], $reasons);
-        self::assertSame(["next"], $this->order);
+        self::assertSame(["first", "next"], $this->order);
         self::assertSame([$first], $finished);
-        self::assertTrue($this->session->isTimelinePlaying(), "the handed over timeline keeps running");
-        self::assertSame($next, self::playingMap()[$this->session]);
+        self::assertFalse($firstRun->isRunning());
+        $nextRun = $this->session->getRun();
+        self::assertNotNull($nextRun);
+        self::assertNotSame($firstRun, $nextRun);
+        self::assertSame($next, $nextRun->getTimeline());
 
         $this->tick(10);
-        self::assertSame(["next", "next-end"], $this->order);
+        self::assertSame(["first", "next", "next-end"], $this->order);
         self::assertSame([$first, $next], $finished);
-        self::assertFalse(isset(self::playingMap()[$this->session]));
+        self::assertNull($this->session->getRun());
     }
 
-    public function testPlayingAnotherTimelineBeforeTheLastStepStillReplaces() : void{
+    public function testThenIsNotPlayedWhenTheRunIsStoppedOrFails() : void{
+        $next = (new CameraTimeline())->call($this->mark("next"));
+        $stopped = (new CameraTimeline())->wait(1.0)->call($this->mark("stopped"))->then($next)->play($this->session);
+        self::assertNotNull($stopped);
+        $stopped->stop();
+        $this->tick(40);
+
+        (new CameraTimeline())
+            ->call(function() : void{
+                throw new \RuntimeException("boom");
+            })
+            ->then($next)
+            ->play($this->session);
+        $this->tick(40);
+        self::assertSame([], $this->order);
+    }
+
+    public function testThenPlayEventCanBeCancelled() : void{
+        $this->listen(CameraTimelinePlayEvent::class, function(CameraTimelinePlayEvent $event) : void{
+            if($event->getTimeline() === $this->cancelled){
+                $event->cancel();
+            }
+        });
+        $this->cancelled = (new CameraTimeline())->call($this->mark("next"));
+        $run = (new CameraTimeline())->call($this->mark("first"))->then($this->cancelled)->play($this->session);
+        self::assertNotNull($run);
+        self::assertFalse($run->isRunning());
+        self::assertNull($this->session->getRun());
+        self::assertSame(["first"], $this->order);
+    }
+
+    public function testPlayingAnotherTimelineFromAStepAlwaysReplacesTheRun() : void{
         $reasons = [];
         $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
             $reasons[] = $event->getReason();
         });
-        $next = (new CameraTimeline())->wait(1.0)->add($this->mark("next"));
+        $next = (new CameraTimeline())->wait(1.0)->call($this->mark("next"));
+        $outer = (new CameraTimeline())
+            ->call(function(CameraSession $session) use ($next) : void{
+                $next->play($session);
+            })
+            ->call($this->mark("same-tick"))
+            ->wait(0.5)
+            ->call($this->mark("later"));
+        $outerRun = $outer->play($this->session);
+        self::assertNotNull($outerRun);
+        self::assertFalse($outerRun->isRunning(), "also at tick 0 the nested play replaces the outer run");
+        $this->tick(40);
+
+        self::assertSame([CameraTimelineStopEvent::REASON_REPLACED], $reasons);
+        self::assertSame(["next"], $this->order);
+    }
+
+    public function testPlayingAnotherTimelineFromTheLastStepReplacesTheRun() : void{
+        $reasons = [];
+        $finished = 0;
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+        $this->listen(CameraTimelineFinishEvent::class, function() use (&$finished) : void{
+            ++$finished;
+        });
+        $next = (new CameraTimeline())->call($this->mark("next"))->wait(1.0)->call($this->mark("next-end"));
         (new CameraTimeline())
             ->wait(0.5)
-            ->add(fn(CameraSession $session) => $next->play($session))
-            ->add($this->mark("last"))
+            ->call(function(CameraSession $session) use ($next) : void{
+                $next->play($session);
+            })
             ->play($this->session);
         $this->tick(10);
 
         self::assertSame([CameraTimelineStopEvent::REASON_REPLACED], $reasons);
-        self::assertSame([], $this->order);
-    }
-
-    /**
-     * @return \WeakMap<CameraSession, CameraTimeline>
-     */
-    private static function playingMap() : \WeakMap{
-        /** @var \WeakMap<CameraSession, CameraTimeline> $map */
-        $map = (new \ReflectionMethod(CameraTimeline::class, "playing"))->invoke(null);
-        return $map;
+        self::assertSame(0, $finished);
+        self::assertSame(["next"], $this->order);
     }
 
     private function listen(string $eventClass, \Closure $handler) : void{
@@ -571,7 +640,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
             self::assertStringContainsString("cameraapi_test_missing_hud", $e->getMessage());
         }
         self::assertSame([], $this->sent);
-        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertNull($this->session->getRun());
     }
 
     public function testPlayAcceptsRegisteredPresets() : void{
@@ -586,14 +655,14 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         Main::reset();
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage("CameraAPI plugin is not enabled");
-        (new CameraTimeline())->add($this->mark("x"))->play($this->session);
+        (new CameraTimeline())->call($this->mark("x"))->play($this->session);
     }
 
     public function testPlayWithDisabledPluginThrowsLogicException() : void{
         (new \ReflectionProperty(PluginBase::class, "isEnabled"))->setValue($this->main, false);
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage("CameraAPI plugin is not enabled");
-        (new CameraTimeline())->add($this->mark("x"))->play($this->session);
+        (new CameraTimeline())->call($this->mark("x"))->play($this->session);
     }
 
     public function testParserErrorsNameTheStep() : void{

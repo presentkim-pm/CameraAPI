@@ -28,49 +28,51 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\event;
 
 use kim\present\cameraapi\session\CameraSession;
-use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\timeline\TimelineRun;
 use pocketmine\event\player\PlayerEvent;
 use pocketmine\player\Player;
 
 /**
- * Called when a running timeline is stopped before it finished on its own. It is called right after the session's
- * scheduled steps were cancelled, so stopping or resetting the session from a listener does not call it again.
+ * Called when a running timeline ends before it finished on its own. It is called right after the scheduled steps of
+ * the run were cancelled, so stopping or resetting the session from a listener does not call it again.
  * It cannot be cancelled.
  */
 final class CameraTimelineStopEvent extends PlayerEvent{
 
-    /**
-     * The timeline was stopped through {@see CameraSession::stop()}, which also happens on
-     * {@see CameraSession::reset()}, when the player quits and when CameraAPI is disabled.
-     */
+    /** The run was stopped with {@see TimelineRun::stop()} or {@see CameraSession::stop()} (also by `reset()`). */
     public const REASON_STOPPED = "stopped";
     /** Another timeline was played on the same session. */
     public const REASON_REPLACED = "replaced";
-    /** A step threw an exception, so the timeline was aborted. */
+    /** A step threw an exception, so the run was aborted. */
     public const REASON_ERROR = "error";
+    /** The player left the server. */
+    public const REASON_QUIT = "quit";
+    /** CameraAPI was disabled. */
+    public const REASON_DISABLED = "disabled";
 
     /**
-     * @param self::REASON_* $reason
+     * @param Player         $player The player of the run.
+     * @param TimelineRun    $run    The run that ended.
+     * @param self::REASON_* $reason Why the run ended.
      */
     public function __construct(
         Player $player,
-        private readonly CameraSession $session,
-        private readonly ?CameraTimeline $timeline,
+        private readonly TimelineRun $run,
         private readonly string $reason
     ){
         $this->player = $player;
     }
 
-    public function getSession() : CameraSession{
-        return $this->session;
+    /** The run that ended. It is not running anymore. */
+    public function getRun() : TimelineRun{
+        return $this->run;
     }
 
-    /** The stopped timeline, or null when it is not known. */
-    public function getTimeline() : ?CameraTimeline{
-        return $this->timeline;
-    }
-
-    /** One of the REASON_* constants. */
+    /**
+     * One of the REASON_* constants.
+     *
+     * @return self::REASON_*
+     */
     public function getReason() : string{
         return $this->reason;
     }

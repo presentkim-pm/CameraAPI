@@ -28,6 +28,7 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\timeline\CameraTimelineParser;
 use kim\present\cameraapi\type\EaseType;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
@@ -105,5 +106,108 @@ final class TimelineTest extends TimelineTestCase{
         CameraTimelineParser::fromArray(['steps' => [
             ['type' => 'fov', 'set' => 70.0, 'ease' => ['type' => 999, 'duration' => 1.0]],
         ]]);
+    }
+
+    protected function tearDown() : void{
+        CameraTimelineParser::unregisterStepType("custom");
+        CameraTimelineParser::unregisterStepType("other");
+        parent::tearDown();
+    }
+
+    public function testRegisteredStepTypeAddsStepsToTheTimeline() : void{
+        $received = [];
+        CameraTimelineParser::registerStepType(
+            "custom",
+            function(array $data, CameraTimeline $timeline) use (&$received) : void{
+                $received[] = $data;
+                $timeline->call(function() use ($data) : void{
+                    $this->logged[] = "custom:" . (string) $data["value"];
+                });
+            }
+        );
+
+        $timeline = CameraTimelineParser::fromArray(["steps" => [
+            ["type" => "custom", "value" => 7],
+            ["type" => "clear"]
+        ]]);
+        self::assertSame([["type" => "custom", "value" => 7]], $received);
+
+        $timeline->play($this->session);
+        self::assertContains("custom:7", $this->logged);
+        self::assertCount(1, $this->sent);
+    }
+
+    public function testRegisteredStepTypeErrorsNameTheStep() : void{
+        CameraTimelineParser::registerStepType("custom", static function(array $data, CameraTimeline $timeline) : void{
+            throw new \InvalidArgumentException("bad value");
+        });
+        try{
+            CameraTimelineParser::fromArray(["steps" => [["type" => "clear"], ["type" => "custom"]]]);
+            self::fail("expected an exception");
+        }catch(\InvalidArgumentException $e){
+            self::assertSame("steps[1] (custom): bad value", $e->getMessage());
+        }
+    }
+
+    public function testStepTypeRegistrationRules() : void{
+        $handler = static function(array $data, CameraTimeline $timeline) : void{
+        };
+        foreach(["set", "wait", "waitUntil", "aimAssist", ""] as $type){
+            try{
+                CameraTimelineParser::registerStepType($type, $handler);
+                self::fail("the step type '$type' must be rejected");
+            }catch(\InvalidArgumentException){
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        CameraTimelineParser::registerStepType("custom", $handler);
+        try{
+            CameraTimelineParser::registerStepType("custom", $handler);
+            self::fail("a registered step type cannot be registered twice");
+        }catch(\InvalidArgumentException){
+            $this->addToAssertionCount(1);
+        }
+        self::assertTrue(CameraTimelineParser::unregisterStepType("custom"));
+        self::assertFalse(CameraTimelineParser::unregisterStepType("custom"));
+        self::assertFalse(CameraTimelineParser::unregisterStepType("set"));
+        CameraTimelineParser::registerStepType("custom", $handler);
+    }
+
+    public function testUnknownStepTypeIsSkippedWithAWarning() : void{
+        $timeline = CameraTimelineParser::fromArray(["steps" => [["type" => "does_not_exist"], ["type" => "clear"]]]);
+        $timeline->play($this->session);
+        self::assertCount(1, $this->sent);
+        self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "does_not_exist")));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function invalidAimAssistProvider() : array{
+        return [
+            "view angle too small" => [["preset" => "p", "viewAngle" => [5, 30]]],
+            "view angle too large" => [["preset" => "p", "viewAngle" => [30, 91]]],
+            "distance too large" => [["preset" => "p", "distance" => 17]],
+            "distance too small" => [["preset" => "p", "distance" => 0.5]],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $step
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider("invalidAimAssistProvider")]
+    public function testAimAssistRangesAreCheckedWhileParsing(array $step) : void{
+        try{
+            CameraTimelineParser::fromArray(["steps" => [["type" => "aimAssist"] + $step]]);
+            self::fail("expected an exception");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringStartsWith("steps[0] (aimAssist): ", $e->getMessage());
+        }
+    }
+
+    public function testLoopFlagOfTheDataIsApplied() : void{
+        self::assertTrue(CameraTimelineParser::fromArray(["loop" => true, "steps" => []])->isLoop());
+        self::assertFalse(CameraTimelineParser::fromArray(["steps" => []])->isLoop());
     }
 }

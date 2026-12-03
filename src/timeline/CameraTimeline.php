@@ -29,132 +29,134 @@ namespace kim\present\cameraapi\timeline;
 
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\command\CameraCommand;
-use kim\present\cameraapi\command\RegistryReference;
-use kim\present\cameraapi\event\CameraTimelineFinishEvent;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\session\CameraSession;
 use pocketmine\player\Player;
-use pocketmine\scheduler\ClosureTask;
-use pocketmine\scheduler\Task;
-use pocketmine\scheduler\TaskHandler;
-use pocketmine\scheduler\TaskScheduler;
 
 /**
- * A reusable timeline for sequencing camera instructions.
+ * A reusable definition of a camera scene (cutscene): commands, waits and signal waits in order.
  *
- * This class allows you to create complex camera scenes (cutscenes) by queuing
- * commands ({@see step()}) and waits, and playing them back for a specific player.
+ * A timeline does not play by itself. {@see play()} starts a {@see TimelineRun} for a player, so one timeline can run
+ * for any number of players at the same time, and be played again after it ended.
  *
  * Example:
  * ```php
- * $timeline = new CameraTimeline();
- * $timeline
+ * $timeline = Camera::timeline()
+ *     ->setName("intro")
  *     ->step(CameraFade::create()->in(0.5))
  *     ->wait(0.5)
  *     ->step(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position($pos))
  *     ->wait(5.0)
  *     ->step(CameraClear::create());
  *
- * $timeline->play($player);
+ * $run = $timeline->play($player);
  * ```
+ *
+ * Timelines are joined with {@see include()} (the steps of another timeline in this one) and {@see then()} (another
+ * timeline after this one). Playing a timeline from a step of another one ({@see call()}) replaces the running one.
  */
 final class CameraTimeline{
 
     private const TICKS_PER_SECOND = 20;
 
-    /** @var \WeakMap<CameraSession, CameraTimeline>|null Timeline most recently started on each session */
-    private static ?\WeakMap $playing = null;
-
     /**
-     * Recorded steps as [offset in seconds within the current chunk, action]. An action that is a string is the name
-     * of a signal to wait for ({@see waitUntil()}), a closure is a regular step.
+     * What this timeline does, in order. Each entry writes itself into a {@see TimelinePlan}.
      *
-     * @var array<int, array{float, (\Closure(CameraSession): mixed)|string}>
+     * @var list<\Closure(TimelinePlan) : void>
      */
-    private array $queue = [];
-    /** @var array<string, RegistryReference> registry entries that must be registered on play() */
-    private array $requirements = [];
-    /**
-     * Total logical timeline length in seconds (sum of all explicit waits).
-     *
-     * This is used for loop timing when {@see setLoop()} is enabled.
-     */
-    private float $timelineLengthSeconds = 0.0;
-    /**
-     * Logical time cursor (in seconds) within the current "chunk" of the
-     * timeline. A chunk is a sequence of actions between {@see waitUntil()}
-     * signal boundaries.
-     *
-     * This value is used when recording actions into the internal queue so
-     * that segments after a signal can be scheduled relative to the moment
-     * the signal is emitted.
-     */
-    private float $chunkCursorSeconds = 0.0;
+    private array $parts = [];
+    /** @var list<CameraTimeline> */
+    private array $includes = [];
+    private ?CameraTimeline $next = null;
+    private ?string $name = null;
     private bool $loop = false;
 
     public function __construct(){}
 
     /**
-     * Adds a delay before the next instruction executes.
+     * Sets a name for this timeline, used in log messages.
      *
-     * @param float $seconds Delay in seconds (not negative).
+     * @param string $name The name.
      *
-     * @return self
+     * @return self For chaining.
+     */
+    public function setName(string $name) : self{
+        $this->name = $name;
+        return $this;
+    }
+
+    /**
+     * Returns the name given with {@see setName()}, or null.
+     */
+    public function getName() : ?string{
+        return $this->name;
+    }
+
+    /**
+     * Adds a delay before the next step runs.
+     *
+     * A wait at the end of a timeline is not run, unless the timeline loops ({@see loop()}) or continues with
+     * {@see then()}: the run then ends only after it.
+     *
+     * @param float $seconds Delay in seconds, 0 or more. Rounded to the nearest tick (0.05 seconds).
+     *
+     * @return self For chaining.
      * @throws \InvalidArgumentException If the delay is negative, NaN or infinite.
+     * @throws \LogicException           If {@see then()} was already called.
      */
     public function wait(float $seconds) : self{
         if(!is_finite($seconds) || $seconds < 0.0){
             throw new \InvalidArgumentException("Wait seconds must be a finite number of 0 or more, got " . $seconds);
         }
-        $this->timelineLengthSeconds += $seconds;
-        $this->chunkCursorSeconds += $seconds;
+        $this->assertOpen();
+        $this->parts[] = static function(TimelinePlan $plan) use ($seconds) : void{
+            $plan->wait($seconds);
+        };
         return $this;
     }
 
     /**
-     * Pauses the timeline at this point until a specific signal is emitted for the session.
+     * Pauses the timeline at this point until a specific signal is emitted ({@see TimelineRun::emitSignal()} or
+     * {@see CameraSession::emitSignal()}).
      *
      * The pause starts when the timeline reaches this point, i.e. after the waits before it have elapsed. A signal
-     * that was emitted before that is remembered and resumes the timeline as soon as the point is reached. Remembered
-     * signals are dropped when the timeline stops, is replaced or ends.
+     * that was emitted before that is remembered by the run and resumes it as soon as the point is reached. Remembered
+     * signals belong to the run: they are dropped when it ends, and a new run starts without any.
      *
-     * Subsequent actions are scheduled relative to the moment the timeline resumes (i.e. the logical time is reset
-     * for the next chunk).
+     * Subsequent steps are scheduled relative to the moment the timeline resumes (the logical time is reset for the
+     * next chunk).
      *
      * @param string $signalName The name of the signal to wait for.
      *
-     * @return self
+     * @return self For chaining.
+     * @throws \LogicException If {@see then()} was already called.
      */
     public function waitUntil(string $signalName) : self{
-        $this->queue[] = [$this->chunkCursorSeconds, $signalName];
-        $this->chunkCursorSeconds = 0.0;
+        $this->assertOpen();
+        $this->parts[] = static function(TimelinePlan $plan) use ($signalName) : void{
+            $plan->signal($signalName);
+        };
         return $this;
     }
 
     /**
-     * Adds a custom action to the timeline at the current time offset.
+     * Adds a step that runs your own code at the current time offset.
      *
-     * @param \Closure(CameraSession): mixed $action Callback receiving the player's camera session
+     * An exception thrown by the closure is logged and ends the run with
+     * {@see CameraTimelineStopEvent::REASON_ERROR}. Playing another timeline from the closure replaces this run, and
+     * the steps of this run that come after are not run.
+     *
+     * @param \Closure(CameraSession) : void $action Callback receiving the camera session of the player.
      *
      * @return self For chaining.
+     * @throws \LogicException If {@see then()} was already called.
      */
-    public function add(\Closure $action) : self{
-        $this->queue[] = [$this->chunkCursorSeconds, $action];
-        return $this;
-    }
-
-    /**
-     * Enables or disables looping this timeline. When enabled, the full
-     * sequence will automatically restart after it finishes, until the
-     * underlying CameraSession is stopped.
-     *
-     * @param bool $loop
-     *
-     * @return self
-     */
-    public function setLoop(bool $loop = true) : self{
-        $this->loop = $loop;
+    public function call(\Closure $action) : self{
+        $this->assertOpen();
+        $this->parts[] = static function(TimelinePlan $plan) use ($action) : void{
+            $plan->action($action);
+        };
         return $this;
     }
 
@@ -168,280 +170,216 @@ final class CameraTimeline{
      * @param CameraCommand ...$commands The commands to apply.
      *
      * @return self For chaining.
+     * @throws \LogicException If {@see then()} was already called.
      */
     public function step(CameraCommand ...$commands) : self{
-        foreach($commands as $command){
-            foreach($command->getRequirements() as $requirement){
-                $this->requirements[$requirement->getKind()->name . ":" . strtolower($requirement->getName())] =
-                    $requirement;
+        $this->assertOpen();
+        $this->parts[] = static function(TimelinePlan $plan) use ($commands) : void{
+            foreach($commands as $command){
+                foreach($command->getRequirements() as $requirement){
+                    $plan->require($requirement);
+                }
             }
-        }
-        return $this->add(static function(CameraSession $session) use ($commands) : void{
-            $session->apply(...$commands);
-        });
+            $plan->action(static function(CameraSession $session) use ($commands) : void{
+                $session->apply(...$commands);
+            });
+        };
+        return $this;
     }
 
     /**
-     * Plays actions from the given queue until a waiting signal is encountered or the queue is exhausted. A waiting
-     * signal pauses the timeline when its offset is reached, not when the queue is started.
+     * Adds the steps of another timeline at this position, as if they had been written here: its waits and signal
+     * waits count, and what follows continues after its last wait.
      *
-     * Actions that share a tick are run by a single scheduled task in the order they were added, and a loop restart
-     * runs after the last of them.
+     * The other timeline is read when this timeline is played, so changes made to it later are included. Its
+     * {@see loop()} flag and its {@see then()} timeline are ignored, a looping timeline is included once.
      *
-     * @param CameraSession                                                      $session
-     * @param array<int, array{float, (\Closure(CameraSession): mixed)|string}> $remainingQueue
+     * @param CameraTimeline $timeline The timeline to include.
      *
-     * @internal Called by {@see play()} and {@see CameraSession::emitSignal()}.
+     * @return self For chaining.
+     * @throws \InvalidArgumentException If the timeline is this timeline, or includes this timeline.
+     * @throws \LogicException           If {@see then()} was already called.
      */
-    public function playFromQueue(CameraSession $session, array &$remainingQueue) : void{
-        $scheduler = TimelineHost::plugin()->getScheduler();
-        $generation = $session->getTimelineGeneration();
-
-        /** @var array<int, list<\Closure(CameraSession): mixed>> $groups tick => actions in order */
-        $groups = [];
-        $waitingSignal = null;
-        while(($item = array_shift($remainingQueue)) !== null){
-            [$offset, $action] = $item;
-            if(is_string($action)){
-                $waitingSignal = $action;
-                break;
+    public function include(CameraTimeline $timeline) : self{
+        $this->assertOpen();
+        if($timeline === $this || $timeline->includesTimeline($this)){
+            throw new \InvalidArgumentException(
+                "A timeline cannot include itself, directly or through other timelines"
+            );
+        }
+        $this->includes[] = $timeline;
+        $this->parts[] = static function(TimelinePlan $plan) use ($timeline) : void{
+            $plan->enter($timeline);
+            foreach($timeline->parts as $part){
+                $part($plan);
             }
-            $groups[self::toTicks($offset)][] = $action;
-        }
-        if($waitingSignal !== null){
-            // The pause begins when the chunk reaches the signal, after the steps before it. A signal emitted earlier
-            // is remembered by the session and resumes right away.
-            $paused = $remainingQueue;
-            $groups[self::toTicks($offset)][] = function(CameraSession $session) use ($waitingSignal, $paused) : void{
-                $session->reachSignal($waitingSignal, $paused, $this);
-            };
-        }
-        ksort($groups);
-
-        // Only the last chunk (everything after the final waitUntil(), or the whole timeline when there are no
-        // signals) is still running at this point, so the restart must wait for that chunk's length only.
-        $restartTick = null;
-        if($waitingSignal === null && $this->loop && $this->timelineLengthSeconds > 0.0){
-            $restartTick = max(1, self::toTicks($this->chunkCursorSeconds));
-        }
-        // The last group of the last chunk ends the timeline, unless it restarts
-        $ends = $waitingSignal === null && $restartTick === null;
-        $lastTick = $groups === [] ? null : array_key_last($groups);
-
-        $immediate = $groups[0] ?? [];
-        unset($groups[0]);
-        // Steps at the start may play another timeline right away, e.g. to chain timelines: as in 2.0, the rest of
-        // this timeline keeps going then. Only stop() or a failing step ends it.
-        $stopCount = $session->getStopCount();
-        $immediateRunning = static fn() : bool => $session->getStopCount() === $stopCount;
-        $endsNow = $ends && $groups === [];
-        $completed = $this->runActions($session, $immediate, $immediateRunning, $endsNow);
-        if($endsNow){
-            $this->finish($session, null, $completed);
-            return;
-        }
-        if(!$completed){
-            return;
-        }
-        $generation = $session->getTimelineGeneration();
-
-        foreach($groups as $tick => $actions){
-            $restart = $tick === $restartTick;
-            $this->schedule($scheduler, $session, $tick, $actions, $restart, $ends && $tick === $lastTick, $generation);
-            if($restart){
-                $restartTick = null;
-            }
-        }
-        if($restartTick !== null){
-            $this->schedule($scheduler, $session, $restartTick, [], true, false, $generation);
-        }
+            $plan->leave($timeline);
+        };
+        return $this;
     }
 
     /**
-     * Plays the timeline for the specified player.
-     * This schedules queued instructions in chunks using the server scheduler.
+     * Plays another timeline when this one has run all of its steps.
      *
-     * The timeline that is currently playing for the session is stopped first. Steps that fail while the timeline is
-     * running are logged and stop the timeline of that session only.
+     * This ends the timeline: the run finishes normally ({@see \kim\present\cameraapi\event\CameraTimelineFinishEvent}
+     * is called, the run is not replaced), then the other timeline is played as a new run through {@see play()}, so
+     * {@see CameraTimelinePlayEvent} is called for it and a listener can cancel it. It is not played when the run is
+     * stopped or fails. No step can be added after this call.
      *
-     * @param Player|CameraSession $player
+     * Use it to continue with a different timeline, for example `$intro->then($main)`.
      *
-     * @return void
+     * @param CameraTimeline $timeline The timeline to play next.
+     *
+     * @return self For chaining.
+     * @throws \LogicException If this timeline loops (it never ends), or {@see then()} was already called.
+     */
+    public function then(CameraTimeline $timeline) : self{
+        $this->assertOpen();
+        if($this->loop){
+            throw new \LogicException("A looping timeline never ends, so it cannot continue with then()");
+        }
+        $this->next = $timeline;
+        return $this;
+    }
+
+    /**
+     * Enables or disables looping this timeline. When enabled, the sequence restarts after its last step, in the same
+     * run, until the run is stopped.
+     *
+     * @param bool $loop Whether to loop.
+     *
+     * @return self For chaining.
+     * @throws \LogicException If {@see then()} was already called, because a looping timeline never ends.
+     */
+    public function loop(bool $loop = true) : self{
+        if($loop && $this->next !== null){
+            throw new \LogicException("A timeline that continues with then() cannot loop");
+        }
+        $this->loop = $loop;
+        return $this;
+    }
+
+    /**
+     * Whether this timeline restarts when it reaches its end.
+     */
+    public function isLoop() : bool{
+        return $this->loop;
+    }
+
+    /**
+     * Plays the timeline for a player and returns the run, which can be stopped or asked whether it still runs.
+     *
+     * Steps at the start of the timeline run before this method returns, so the run may have ended already. The run
+     * that is currently playing for the session is replaced ({@see CameraTimelineStopEvent::REASON_REPLACED}).
+     * Steps that fail while the timeline is running are logged and end that run only.
+     *
+     * @param Player|CameraSession $player The player, or the session of the player.
+     *
+     * @return TimelineRun|null The run, or null when {@see CameraTimelinePlayEvent} was cancelled or the player is
+     *                          offline.
      * @throws \LogicException            If the CameraAPI plugin is not enabled.
-     * @throws \InvalidArgumentException  If a camera, aim assist or HUD preset used by the timeline is not registered.
+     * @throws \InvalidArgumentException  If a camera, aim assist or HUD preset used by the timeline, by a timeline
+     *                                    included in it or by a timeline that follows it with {@see then()} is not
+     *                                    registered. Nothing has been played then.
      */
-    public function play(Player|CameraSession $player) : void{
+    public function play(Player|CameraSession $player) : ?TimelineRun{
         TimelineHost::plugin();
-        $this->assertRequirementsRegistered();
-
+        $plan = $this->plan();
         $session = $player instanceof CameraSession ? $player : Camera::of($player);
         $target = $session->getPlayer();
         if($target === null){
-            return;
+            return null;
         }
 
-        // A timeline whose last step plays the next one is ending, not being replaced
-        $replacing = $session->isTimelinePlaying() && !$session->isTimelineFinishing();
-        $event = new CameraTimelinePlayEvent($target, $session, $this, $replacing);
+        $event = new CameraTimelinePlayEvent($target, $session, $this, $session->getRun());
         $event->call();
         if($event->isCancelled()){
-            return;
+            return null;
         }
 
-        if($replacing){
-            $session->cancelTimelineTasks();
-            self::callStopEvent($session, self::playing()[$session] ?? null, CameraTimelineStopEvent::REASON_REPLACED);
-        }
-        $this->start($session);
-    }
+        // A listener may have changed what is running, so the run to replace is looked up again
+        $session->getRun()?->end(CameraTimelineStopEvent::REASON_REPLACED);
 
-    private function start(CameraSession $session) : void{
-        $session->cancelTimelineTasks();
-        self::playing()[$session] = $this;
-
-        $queueCopy = $this->queue;
-        $this->playFromQueue($session, $queueCopy);
+        $run = new TimelineRun($session, $this, $plan);
+        $session->setRun($run);
+        $run->begin();
+        return $run;
     }
 
     /**
-     * Schedules one task that runs all the actions of a tick and then, when requested, restarts a looping timeline or
-     * ends the timeline.
+     * Writes the timeline into a plan and checks that every registry entry it needs is registered, for this timeline
+     * and the ones that follow it.
      *
-     * @param list<\Closure(CameraSession): mixed> $actions
+     * @throws \InvalidArgumentException If a preset is not registered.
      */
-    private function schedule(
-        TaskScheduler $scheduler,
-        CameraSession $session,
-        int $tick,
-        array $actions,
-        bool $restart,
-        bool $ends,
-        int $generation
-    ) : void{
-        /** @var TaskHandler<covariant Task>|null $handler */
-        $handler = null;
-        $run = function() use ($session, $actions, $restart, $ends, $generation, &$handler) : void{
-            $player = $session->getPlayer();
-            if($player === null || !$player->isConnected()){
-                return;
-            }
-            $running = static fn() : bool => $session->getTimelineGeneration() === $generation;
-            $completed = $this->runActions($session, $actions, $running, $ends);
-            if($ends){
-                $this->finish($session, $handler, $completed);
-            }elseif($completed && $restart){
-                $this->start($session);
-            }
-        };
-        $handler = $scheduler->scheduleDelayedTask(new ClosureTask($run), $tick);
-        $session->addTimelineTask($handler);
-    }
-
-    /**
-     * Cleans up after a timeline that has run its last step and calls {@see CameraTimelineFinishEvent} when it ran to
-     * the end and does not loop.
-     *
-     * @param TaskHandler<covariant Task>|null $handler The task that ran the last step, if it was scheduled.
-     * @param bool                             $completed Whether every step of the last group ran.
-     */
-    private function finish(CameraSession $session, ?TaskHandler $handler, bool $completed) : void{
-        $session->releaseTimelineTask($handler);
-        // A step that played another timeline has handed the session over to it
-        if((self::playing()[$session] ?? null) === $this){
-            unset(self::playing()[$session]);
-        }
-        $player = $session->getPlayer();
-        if($completed && !$this->loop && $player !== null){
-            (new CameraTimelineFinishEvent($player, $session, $this))->call();
-        }
-    }
-
-    /**
-     * Runs the actions in order. A failing action is logged and stops this session's timeline.
-     *
-     * Only exceptions are handled: an {@see \Error} is a programming mistake and should stay visible.
-     *
-     * Stops early, without an error, when an action stopped the run (or replaced it, for scheduled steps).
-     *
-     * @param list<\Closure(CameraSession): mixed> $actions
-     * @param \Closure() : bool                     $running Whether the run is still going
-     * @param bool                                  $ends    Whether these are the last steps of the timeline. Its
-     *                                                       last step may then play another timeline without
-     *                                                       replacing this one, and the result tells whether all
-     *                                                       steps ran, even if that last step handed over.
-     *
-     * @return bool Whether all actions ran and the run is still going.
-     */
-    private function runActions(CameraSession $session, array $actions, \Closure $running, bool $ends = false) : bool{
-        $stopCount = $session->getStopCount();
-        $last = array_key_last($actions);
-        foreach($actions as $index => $action){
-            if(!$running()){
-                return false;
-            }
-            if($ends && $index === $last){
-                $session->setTimelineFinishing(true);
-            }
-            try{
-                $action($session);
-            }catch(\Exception $e){
-                $logger = TimelineHost::logger();
-                $logger?->error(
-                    "Camera timeline for " . ($session->getPlayer()?->getName() ?? "unknown player") .
-                    " was stopped because a step failed: " . $e->getMessage()
-                );
-                $logger?->logException($e);
-                $session->cancelTimelineTasks();
-                self::callStopEvent($session, $this, CameraTimelineStopEvent::REASON_ERROR);
-                return false;
-            }
-        }
-        return $ends ? $session->getStopCount() === $stopCount : $running();
-    }
-
-    /**
-     * Calls {@see CameraTimelineStopEvent} with {@see CameraTimelineStopEvent::REASON_STOPPED} for a timeline that is
-     * stopped through {@see CameraSession::stop()}.
-     *
-     * @internal Called by {@see CameraSession::stop()}.
-     */
-    public static function onSessionStopped(CameraSession $session) : void{
-        self::callStopEvent($session, self::playing()[$session] ?? null, CameraTimelineStopEvent::REASON_STOPPED);
-    }
-
-    /**
-     * @param CameraTimelineStopEvent::REASON_* $reason
-     */
-    private static function callStopEvent(CameraSession $session, ?CameraTimeline $timeline, string $reason) : void{
-        $player = $session->getPlayer();
-        if($player !== null){
-            (new CameraTimelineStopEvent($player, $session, $timeline, $reason))->call();
-        }
-    }
-
-    /**
-     * @return \WeakMap<CameraSession, CameraTimeline>
-     */
-    private static function playing() : \WeakMap{
-        return self::$playing ??= new \WeakMap();
-    }
-
-    private static function toTicks(float $seconds) : int{
-        return (int) round($seconds * self::TICKS_PER_SECOND);
-    }
-
-    private function assertRequirementsRegistered() : void{
+    private function plan() : TimelinePlan{
+        $first = $this->write();
         $problems = [];
-        foreach($this->requirements as $requirement){
-            if(!$requirement->isRegistered()){
-                $problems[] = $requirement->describe();
+        $visited = [spl_object_id($this) => true];
+        $plan = $first;
+        $timeline = $this;
+        while(true){
+            foreach($plan->getRequirements() as $requirement){
+                if(!$requirement->isRegistered()){
+                    $problems[] = $requirement->describe();
+                }
             }
+            $timeline = $timeline->next;
+            if($timeline === null || isset($visited[spl_object_id($timeline)])){
+                break;
+            }
+            $visited[spl_object_id($timeline)] = true;
+            $plan = $timeline->write();
         }
         if($problems !== []){
             throw new \InvalidArgumentException(
                 "Timeline uses unregistered presets, register them before playing: " . implode("; ", $problems)
             );
         }
+        return $first;
     }
 
+    private function write() : TimelinePlan{
+        $plan = new TimelinePlan();
+        $plan->enter($this);
+        foreach($this->parts as $part){
+            $part($plan);
+        }
+        $plan->leave($this);
+        return $plan;
+    }
+
+    private function includesTimeline(CameraTimeline $other) : bool{
+        foreach($this->includes as $included){
+            if($included === $other || $included->includesTimeline($other)){
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @throws \LogicException If {@see then()} was already called.
+     */
+    private function assertOpen() : void{
+        if($this->next !== null){
+            throw new \LogicException("then() must be the last call on a timeline, nothing can be added after it");
+        }
+    }
+
+    /**
+     * Returns the timeline that is played after this one, see {@see then()}.
+     *
+     * @internal Used by {@see TimelineRun}.
+     */
+    public function getNext() : ?CameraTimeline{
+        return $this->next;
+    }
+
+    /**
+     * @internal Used by {@see TimelineRun}.
+     */
+    public static function toTicks(float $seconds) : int{
+        return (int) round($seconds * self::TICKS_PER_SECOND);
+    }
 }

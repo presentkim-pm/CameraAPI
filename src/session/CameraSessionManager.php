@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\session;
 
+use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use pocketmine\player\Player;
 
 /**
@@ -71,6 +72,7 @@ final class CameraSessionManager{
      */
     public static function close() : void{
         foreach(self::sessions() as $session){
+            $session->getRun()?->end(CameraTimelineStopEvent::REASON_DISABLED);
             $session->reset();
         }
         self::$sessions = new \WeakMap();
@@ -114,7 +116,7 @@ final class CameraSessionManager{
     public static function removeSession(Player $player) : void{
         $sessions = self::sessions();
         if(isset($sessions[$player])){
-            $sessions[$player]->stop();
+            $sessions[$player]->getRun()?->end(CameraTimelineStopEvent::REASON_QUIT);
             unset($sessions[$player]);
         }
     }

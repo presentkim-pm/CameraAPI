@@ -29,17 +29,20 @@ namespace kim\present\cameraapi\event;
 
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\timeline\TimelineRun;
 use pocketmine\event\Cancellable;
 use pocketmine\event\CancellableTrait;
 use pocketmine\event\player\PlayerEvent;
 use pocketmine\player\Player;
 
 /**
- * Called before {@see CameraTimeline::play()} starts a timeline for a player.
+ * Called before {@see CameraTimeline::play()} starts a timeline for a player, and before a timeline set with
+ * {@see CameraTimeline::then()} is played.
  *
  * Several plugins can share one camera session, so a plugin that runs its own cutscene can cancel this event to keep
- * another plugin's timeline from interrupting it. Cancelling leaves the currently running timeline untouched and the
- * new timeline is not played. The event is not called for the automatic restarts of a looping timeline.
+ * another plugin's timeline from interrupting it. Cancelling leaves the current run untouched and the new timeline is
+ * not played ({@see CameraTimeline::play()} returns null). The event is not called for the automatic restarts of a
+ * looping timeline, which stay in the same run.
  */
 final class CameraTimelinePlayEvent extends PlayerEvent implements Cancellable{
     use CancellableTrait;
@@ -48,7 +51,7 @@ final class CameraTimelinePlayEvent extends PlayerEvent implements Cancellable{
         Player $player,
         private readonly CameraSession $session,
         private readonly CameraTimeline $timeline,
-        private readonly bool $replacingTimeline
+        private readonly ?TimelineRun $replacedRun
     ){
         $this->player = $player;
     }
@@ -63,8 +66,8 @@ final class CameraTimelinePlayEvent extends PlayerEvent implements Cancellable{
         return $this->timeline;
     }
 
-    /** Whether a timeline is already running (or waiting for a signal) on the session and would be stopped. */
-    public function isReplacingTimeline() : bool{
-        return $this->replacingTimeline;
+    /** The run that is going on in the session and will be ended as replaced, or null if there is none. */
+    public function getReplacedRun() : ?TimelineRun{
+        return $this->replacedRun;
     }
 }

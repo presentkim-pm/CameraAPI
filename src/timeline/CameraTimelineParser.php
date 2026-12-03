@@ -59,6 +59,56 @@ use pocketmine\math\Vector3;
  */
 final class CameraTimelineParser{
 
+    /** Step types that are built in and cannot be registered again. */
+    private const BUILT_IN_TYPES = [
+        "wait", "waitUntil", "shake", "stopShake", "clear", "set", "fade", "fov", "fog", "controlScheme", "target",
+        "attachToEntity", "detachFromEntity", "hud", "aimAssist"
+    ];
+
+    /** @var array<string, \Closure(array<string, mixed>, CameraTimeline) : void> */
+    private static array $stepTypes = [];
+
+    /**
+     * Registers a step type that can be used in timeline data, so a plugin can add its own steps (for example a
+     * step that plays a sound) next to the built-in ones.
+     *
+     * The handler gets the step data (everything of the step object, including `type`) and the timeline to add to. It
+     * adds steps with the methods of the timeline, and throws an \InvalidArgumentException for data that is invalid;
+     * the message is then prefixed with the step like for the built-in types.
+     *
+     * Example: `CameraTimelineParser::registerStepType("sound", fn(array $data, CameraTimeline $timeline) => ...)`
+     *
+     * @param string                                                  $type    The value of `type` in the step data.
+     * @param \Closure(array<string, mixed>, CameraTimeline) : void $handler Adds the steps of one step object.
+     *
+     * @throws \InvalidArgumentException If the type is empty, built in, or registered already.
+     */
+    public static function registerStepType(string $type, \Closure $handler) : void{
+        if($type === ""){
+            throw new \InvalidArgumentException("A step type cannot be empty");
+        }
+        if(in_array($type, self::BUILT_IN_TYPES, true)){
+            throw new \InvalidArgumentException("The step type \"$type\" is built in and cannot be replaced");
+        }
+        if(isset(self::$stepTypes[$type])){
+            throw new \InvalidArgumentException("The step type \"$type\" is already registered");
+        }
+        self::$stepTypes[$type] = $handler;
+    }
+
+    /**
+     * Removes a step type added with {@see registerStepType()}. Built-in types cannot be removed.
+     *
+     * @param string $type The step type.
+     *
+     * @return bool Whether the type was registered.
+     */
+    public static function unregisterStepType(string $type) : bool{
+        $registered = isset(self::$stepTypes[$type]);
+        unset(self::$stepTypes[$type]);
+        return $registered;
+    }
+
     /**
      * Builds a {@see CameraTimeline} from a JSON string.
      *
@@ -100,7 +150,9 @@ final class CameraTimelineParser{
      *      ]
      *  ]
      *
-     * Unknown step types are skipped with a warning in the log.
+     * Step types added with {@see registerStepType()} can be used as well. Unknown step types are skipped with a
+     * warning in the log. There is no `include` or `then` step: timelines have no names to refer to, join them in code
+     * with {@see CameraTimeline::include()} and {@see CameraTimeline::then()}.
      *
      * @param array<mixed> $data
      *
@@ -111,7 +163,7 @@ final class CameraTimelineParser{
     public static function fromArray(array $data) : CameraTimeline{
         $timeline = new CameraTimeline();
 
-        $timeline->setLoop(self::flag($data, "loop"));
+        $timeline->loop(self::flag($data, "loop"));
 
         $steps = $data["steps"] ?? [];
         if(!is_array($steps)){
@@ -164,11 +216,27 @@ final class CameraTimelineParser{
             "detachFromEntity" => $timeline->step(CameraAttach::detach()),
             "hud" => $timeline->step(SetHud::preset(self::requireString($step, "preset"))),
             "aimAssist" => $timeline->step(self::parseAimAssist($step)),
-            // Unknown step type: skipped for forwards-compatibility, but reported so typos are noticed.
-            default => TimelineHost::logger()?->warning(
-                "Ignoring timeline step with unknown type " . var_export($step["type"] ?? null, true)
-            )
+            default => self::addCustomStep($timeline, $type, $step)
         };
+    }
+
+    /**
+     * @param array<mixed> $step
+     */
+    private static function addCustomStep(CameraTimeline $timeline, string $type, array $step) : void{
+        $handler = self::$stepTypes[$type] ?? null;
+        if($handler === null){
+            // Unknown step type: skipped for forwards-compatibility, but reported so typos are noticed.
+            TimelineHost::logger()?->warning(
+                "Ignoring timeline step with unknown type " . var_export($step["type"] ?? null, true)
+            );
+            return;
+        }
+        $data = [];
+        foreach($step as $key => $value){
+            $data[(string) $key] = $value;
+        }
+        $handler($data, $timeline);
     }
 
     /**

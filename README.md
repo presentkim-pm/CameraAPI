@@ -44,6 +44,7 @@
     - [2.7 Control scheme: `controlScheme() : ControlSchemeBuilder`](#27-control-scheme-controlscheme--controlschemebuilder)
     - [2.8 Attach / Detach entity: `attachToEntity(Entity|int)` and `detachFromEntity()`](#28-attach--detach-entity-attachtoentityentityint-and-detachfromentity)
     - [2.9 State tracking: `reapply()`](#29-state-tracking-reapply)
+    - [2.10 `stop()` vs `clear()` vs `reset()`](#210-stop-vs-clear-vs-reset)
   - [3. `CameraTimeline` (Cutscenes / Sequences)](#3-cameratimeline-cutscenes--sequences)
     - [3.1 Signal-based waiting (no per-tick polling)](#31-signal-based-waiting-no-per-tick-polling)
     - [3.2 Data-driven timelines (JSON)](#32-data-driven-timelines-json)
@@ -259,6 +260,8 @@ Camera::of(Player $player) : CameraSession
 ```
 
 - **Description**: Returns the `CameraSession` for the given player, creating it if necessary.
+  - For a player who is no longer connected and has no session, nothing is created or stored: a **detached** session
+    is returned. It is safe to call methods on it, but it sends no packets and is not kept.
 - **Parameters**
   - `Player $player` – target player whose camera will be controlled.
 - **Returns**
@@ -267,7 +270,19 @@ Camera::of(Player $player) : CameraSession
 
 ```php
 $session = Camera::of($player);
-$session->clear(); // Reset camera to default
+$session->clear(); // Remove the camera instructions, back to the normal view
+```
+
+```php
+Camera::get(Player $player) : ?CameraSession
+```
+
+- **Description**: Returns the player's existing session **without creating one**, or `null` if the player has none
+  (not joined yet, or already quit). Use it when you only want to act on a session that exists, e.g. in a quit or
+  cleanup handler.
+
+```php
+Camera::get($player)?->stop();
 ```
 
 - **Timeline helpers**
@@ -278,7 +293,10 @@ Camera::loadTimeline(string $json) : CameraTimeline
 ```
 
 - `timeline()` creates an empty, code-driven timeline.
-- `loadTimeline()` builds a timeline from a JSON description using `CameraTimelineParser`.
+- `loadTimeline()` builds a timeline from a JSON description using `CameraTimelineParser` (see §3.2). It throws
+  `\InvalidArgumentException` for invalid JSON.
+
+- **Markers**: `Camera::spawnMarker(...)` spawns a camera marker entity (see §5).
 
 ---
 
@@ -299,17 +317,23 @@ The session keeps camera context per player and provides builders and utility me
   - `hud(HudPreset|string $presetOrName) : self` – apply a HUD preset by instance or registry name (see §6).
   - `aimAssist() : AimAssistBuilder` – configure and send a camera aim‑assist packet (see §7.4).
   - `aimAssistActorPriority() : AimAssistActorPriorityBuilder` – override the aim‑assist priority of single actors (see §7.5).
+  - `getCurrentAimAssist() : ?CameraAimAssistPacket` – the aim assist that is currently active (see §7.4).
   - `isClientAimAssistAllowed() : ?bool` – aim assist setting last reported by the client (null until it reports; see §7.5).
-  - `reapply() : self` – send the remembered camera / FOV / target / attachment / HUD / control scheme / fog state again (see §2.9).
+  - `reapply() : self` – send the remembered camera / FOV / target / attachment / aim assist / HUD / control scheme / fog state again (see §2.9).
   - `isTimelinePlaying() : bool` / `getWaitingSignal() : ?string` – query the running timeline (see §3).
   - `spline() : CameraSplineBuilder` (**deprecated**: disconnects reported on Bedrock 1.26.0, not verified on 1.26.60; do not use in production)
   - `shake(float $intensity = 0.5, float $duration = 1.0, int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
   - `stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
-  - `clear() : self`
+  - `clear() : self` – remove the camera instructions (see §2.10).
+  - `stop() : self` – stop the running timeline (see §2.10).
+  - `reset() : self` – stop the timeline and return camera, attachment, aim assist, fog and HUD to the defaults (see §2.10).
   - `sendPacket(ClientboundPacket $pk) : self`
-  - `stop() : self`
-  - `addTimelineTask(TaskHandler $task) : self`
   - `emitSignal(string $signalName) : self` – resume a timeline waiting for this signal (see §3.1).
+
+The remaining public methods of `CameraSession` (its constructor, `setFogStack()`, `setClientAimAssistAllowed()`,
+`setCurrentHud()`, `setWaitingSignal()`, `addTimelineTask()`, `cancelTimelineTasks()`) and of `CameraSessionManager`
+(`createSession()`, `removeSession()`) are marked `@internal`: they are for CameraAPI itself and may change without
+notice.
 
 #### 2.1 Position / Rotation: `set() : CameraSetBuilder`
 
@@ -344,7 +368,7 @@ $session->set()
   - `ease(CameraSetInstructionEaseType $type, float $duration) : self`
     - Use the `CameraSetInstructionEaseType` enum cases (e.g. `CameraSetInstructionEaseType::LINEAR`).
   - `position(Vector3 $position) : self`
-  - `positionOffset(Vector3 $offset) : self` – world-space offset from the player's current position.
+  - `positionOffset(Vector3 $offset) : self` – world-space offset from the player's current position (see below for when it is calculated).
   - `positionLocal(Vector3 $offset, bool $followPitch = false) : self` – local-space offset relative to the player's view (X: right/left, Y: up/down, Z: forward/backward).
   - `rotation(float $pitch, float $yaw) : self`
   - `rotationTo(Vector3 $target) : self` – compute and set rotation so the camera at the current position looks at the given world-space target.
@@ -353,9 +377,24 @@ $session->set()
   - `facingLocal(Vector3 $offset, bool $followPitch = false) : self` – local-space offset for the facing target, using the same convention as `positionLocal()`.
   - `viewOffset(Vector2 $offset) : self`
   - `entityOffset(Vector3 $offset) : self`
-  - `setDefault(bool $value = true) : self`
+  - `setDefault(bool $value = true) : self` – `asDefault(bool $value = true)` is an alias.
   - `removeIgnoreStartingValues(bool $remove = true) : self` – sets the protocol's `removeIgnoreStartingValuesComponent` flag.
+  - `build() : CameraSetInstruction` – builds the protocol instruction without sending it (e.g. to put it into your own packet).
   - `send() : CameraSession`
+
+`ease()` throws `\InvalidArgumentException` for a negative, NaN or infinite duration.
+
+**When relative positions are calculated**
+
+`positionOffset()`, `positionLocal()`, `facingOffset()`, `facingLocal()` and `rotationTo()` are resolved when the
+instruction is **built** (`build()` / `send()`), from the player's pose at that moment, not when the method is called.
+This is what makes them work in delayed timeline steps.
+
+- They need an online player: `build()` / `send()` throw `\LogicException` for an offline player (they used to be
+  ignored silently).
+- `rotationTo()` can be called before or after the position methods. Without any camera position (`position()`,
+  `positionOffset()` or `positionLocal()`), `build()` throws a `\LogicException` that says how to fix it. A later
+  `rotation()` call replaces `rotationTo()`.
 
 **World vs local offsets**
 
@@ -369,6 +408,7 @@ $session->set()
 #### 2.2 Screen Fade: `fade() : CameraFadeBuilder`
 
 ```php
+use pocketmine\block\utils\DyeColor;
 use pocketmine\color\Color;
 
 $session->fade()
@@ -377,14 +417,23 @@ $session->fade()
     ->out(0.5)     // Fade out over 0.5 seconds
     ->color(Color::fromRGB(255, 0, 0)) // Red curtain color
     ->send();
+
+// The same with channel values that are checked, or with a dye color
+$session->fade()->colorRgb(255, 0, 0)->send();
+$session->fade()->color(DyeColor::WHITE())->send();
 ```
 
 - **Methods**
   - `in(float $seconds) : self`
   - `stay(float $seconds) : self`
   - `out(float $seconds) : self`
-  - `color(Color $color) : self`
+  - `color(Color|DyeColor $color) : self` – the default is black.
+  - `colorRgb(int $r, int $g, int $b) : self` – like `color()` with 0-255 channels. Unlike `new Color()`, which wraps
+    values outside of 0-255 around silently, it throws `\InvalidArgumentException`.
+  - `build() : CameraFadeInstruction` – builds the instruction without sending it.
   - `send() : CameraSession`
+
+The times must be finite and not negative, otherwise the setter throws `\InvalidArgumentException`.
 
 #### 2.3 Target Tracking: `target() : CameraTargetBuilder`
 
@@ -416,9 +465,11 @@ $session->fov()
 ```
 
 - **Methods**
-  - `set(float $fov) : self` — default is 70.
-  - `ease(CameraSetInstructionEaseType $type, float $duration) : self`
+  - `set(float $fov) : self` — default is 70. The value has to be greater than 0 and less than 180 degrees,
+    otherwise it throws `\InvalidArgumentException`. `value(float $fov)` is an alias.
+  - `ease(CameraSetInstructionEaseType $type, float $duration) : self` — the duration must be finite and not negative.
   - `clear(bool $clear = true) : self` — clear the FOV set by previous instructions (like `/camera fov_clear`).
+  - `build() : CameraFovInstruction` – builds the instruction without sending it.
   - `send() : CameraSession`
 
 #### 2.5 Fog (atmosphere): `fog() : CameraFogBuilder`
@@ -462,7 +513,7 @@ $session->shake(0.8, 2.0);
 // Stop shaking
 $session->stopShake();
 
-// Clear all camera instructions and reset
+// Remove the camera instructions (to also stop a timeline or reset aim assist, fog and HUD, see §2.10)
 $session->clear();
 ```
 
@@ -524,11 +575,14 @@ $session->detachFromEntity();
 #### 2.9 State tracking: `reapply()`
 
 The session remembers what it sent to the client: the active camera `set` instruction, FOV, target, the attached
-entity, the last HUD preset (applied through the plugin), the control scheme and the fog stack. They are cleared again
-by `clear()`, a FOV clear, removing the target or detaching.
+entity, the active aim assist, the last HUD preset, the control scheme and the fog stack. They are cleared again by
+`clear()`, a FOV clear, removing the target, detaching, or clearing the aim assist.
 
-- Getters: `getCurrentSet()`, `getCurrentFov()`, `getCurrentTarget()`, `getAttachedEntityId()`, `getCurrentHud()`,
-  `getCurrentControlScheme()`.
+- Getters: `getCurrentSet()`, `getCurrentFov()`, `getCurrentTarget()`, `getAttachedEntityId()`,
+  `getCurrentAimAssist()`, `getCurrentHud()`, `getCurrentControlScheme()`.
+- The aim assist (`aimAssist()` builder) and the HUD (`hud()`, `HudPreset::send()`) always go through the session, so
+  they are part of this state. A packet sent with `sendPacket()` is tracked as well; the plugin does not track packets
+  that you send to the player directly.
 - `reapply()` sends that state again, e.g. after the client may have lost it (respawn, dimension change). Eases are
   dropped so nothing animates twice. Nothing is reapplied automatically; call it from your own event handler.
 
@@ -540,6 +594,26 @@ public function onRespawn(PlayerRespawnEvent $event) : void{
     Camera::of($event->getPlayer())->reapply();
 }
 ```
+
+#### 2.10 `stop()` vs `clear()` vs `reset()`
+
+| | `stop()` | `clear()` | `reset()` |
+|---|---|---|---|
+| Stops the running timeline (cancels its steps, forgets a pending `waitUntil()`) | yes | no | yes |
+| Calls `CameraTimelineStopEvent` (`REASON_STOPPED`) when a timeline was running | yes | no | yes (through `stop()`) |
+| Removes the camera `set` / FOV / target on the client | no | yes | yes (through `clear()`) |
+| Detaches from an attached entity | no | no | yes, if attached |
+| Clears the aim assist | no | no | yes, if one is active |
+| Removes all fog layers | no | no | yes, if there are any |
+| Restores the default HUD | no | no | yes, if the HUD was changed |
+| Typical use | end a cutscene early, cleanup on quit | return the view to normal after a shot | give the player back everything the plugin changed |
+
+- `reset()` only restores what was changed through this session: no detach packet is sent when the camera was never
+  attached, and no HUD packets when the HUD was never changed. It does not touch the control scheme.
+- CameraAPI calls `reset()` for every session when it is disabled (`CameraSessionManager::close()`), and `stop()` when
+  a player quits. Both therefore call `CameraTimelineStopEvent` with `REASON_STOPPED` for a running timeline.
+- Another plugin's `stop()` / `reset()` also ends *your* timeline, since all plugins share the player's one session.
+  Use `CameraTimelinePlayEvent` / `CameraTimelineStopEvent` (see §3.3) to keep cutscenes from interrupting each other.
 
 ### 3. `CameraTimeline` (Cutscenes / Sequences)
 
@@ -834,6 +908,35 @@ CameraPresetRegistry::register(
 - You can call this after the server starts (e.g. in another plugin's `onEnable()`),  
   and then re-sync presets to a specific player via `CameraPresetRegistry::sendTo($player)`.
 
+- **Rules**
+  - Names are case-insensitive and are **stored in lowercase**. The lowercase name is also what the client receives,
+    so look presets up with any case but expect `getName()` to return it in lowercase.
+  - A preset needs a name, and its parent (`CameraPresetBuilder::setParent()`) has to be registered already (the vanilla
+    presets always are). Otherwise `register()` throws `\InvalidArgumentException`. Registering a name twice throws as
+    well.
+  - The preset list is sent to all online players on every registration; use `registerAll()` to register several at
+    once and send it only once.
+
+```php
+// All or nothing: if one preset is invalid, none of them is registered. A preset may use an earlier one as its parent.
+$registered = CameraPresetRegistry::registerAll(
+    CameraPresetBuilder::create("myplugin:base")->setPos(new Vector3(0, 50, 0))->build(),
+    CameraPresetBuilder::create("myplugin:topdown")->setParent("myplugin:base")->setPitch(-90.0)->build()
+); // CameraPresetData[]
+
+// Remove a custom preset again (true if it was registered)
+CameraPresetRegistry::unregister("myplugin:topdown");
+```
+
+- `register(CameraPreset $preset) : CameraPresetData`
+- `registerAll(CameraPreset ...$presets) : CameraPresetData[]`
+- `unregister(string $name) : bool` – the vanilla presets cannot be removed (`\InvalidArgumentException`), and a preset
+  that is the parent of another one cannot be removed either (`\LogicException`: unregister the child first). Network IDs
+  are positions in the registration order, so **the IDs of later presets shift down**: do not keep
+  `CameraPresetData` objects or IDs around, look them up again with `get()` / `getIdByName()`.
+- `get(string $name) : ?CameraPresetData`, `getIdByName(string $name) : ?int`, `isRegistered(string $name) : bool`,
+  `getAll()`.
+
 #### 4.2 Looking up / using presets
 
 ```php
@@ -865,12 +968,27 @@ and callbacks for left-click (attack) and right-click (interact). Use them for m
     offset to eye height) so the marker faces the same direction.
   - `$viewers` – optional list of `Player`s that may see the marker (e.g. only admins editing a cutscene); `null` shows it to everyone.
 - **Methods on `CameraMarker`**
+  - `isAlive() : bool` – whether the marker is still in the world. A marker stops being alive after `remove()`,
+    `CameraMarkerRegistry::closeAll()`, or when its entity is closed by something else (e.g. its world is unloaded).
   - `setPosition(Vector3 $pos)`, `lookAt(Vector3 $target)`, `setNameTag(string $name)`, `setInteractButton(string $buttonText)`
   - `setViewers(?array $players)` – change who can see the marker later (`null` = everyone).
-  - `setOnAttack(?\Closure $onAttack)` – callback when a player left-clicks the marker (e.g. remove it).
-  - `setOnClick(?\Closure $onClick)` – callback when a player right-clicks the marker (e.g. apply marker to camera and play a timeline).
+  - `setOnAttack(?\Closure $onAttack)` – callback `fn(CameraMarker $marker, Player $player)` when a player left-clicks
+    the marker (e.g. remove it). It is only called for players: hits from mobs, arrows or other damage are ignored.
+  - `setOnClick(?\Closure $onClick)` – callback `fn(CameraMarker $marker, Player $player)` when a player right-clicks
+    the marker (e.g. apply marker to camera and play a timeline).
   - `applyToSession(CameraSession $session, ?CameraSetInstructionEaseType $easeType = null, ?float $easeDuration = null)` – sets the camera to the marker's position and rotation (vanilla FREE preset). Optionally pass an ease type (e.g. `CameraSetInstructionEaseType::LINEAR`) and duration in seconds for a smooth transition.
-  - `remove()` – despawns the marker.
+  - `remove()` – despawns the marker. Does nothing if it is already gone.
+
+**Lifecycle**
+
+- Every method except `isAlive()`, `getEntity()` and `remove()` throws `\LogicException` for a marker that is no longer
+  alive, instead of silently doing nothing. Check `isAlive()` before using a marker you kept for a long time.
+- A marker keeps the chunk it stands in loaded (it follows the marker when you move it), so it is no longer closed
+  silently by a chunk unload.
+- `CameraMarkerRegistry` tracks the markers that are alive: `getAll() : list<CameraMarkerEntity>`, `count() : int` and
+  `closeAll()`, which removes every marker. CameraAPI calls `closeAll()` when it is disabled, so no marker is left
+  behind; call it yourself if you want to remove all markers earlier.
+- Spawning a marker needs the CameraAPI plugin to be enabled (it loads the marker's skin); add `depend: [ CameraAPI ]`.
 
 **Example: create a marker, remove on attack, preview on interact**
 
@@ -965,7 +1083,10 @@ $clear->send(Camera::of($player));
 ```
 
 - **`send(CameraSession|Player $target) : void`**  
-  Applies this preset to the target: hides all known HUD elements, then re-enables those flagged `true` in this preset. No-op if the player is offline or disconnected.
+  Applies this preset to the target through `CameraSession::hud()`: hides all known HUD elements, then re-enables those flagged `true` in this preset. The session remembers the preset (`getCurrentHud()`), so `reapply()` sends it again and `reset()` restores the default HUD. No-op if the player is offline or disconnected.
+
+- **`HudPreset::getAllElements() : list<HudElement>`**  
+  Static: every HUD element the plugin knows, in the order they are hidden.
 
 - **`getVisibleElements() : list<HudElement>`**  
   Returns the list of `HudElement` enum cases that are enabled in this preset.
@@ -1001,8 +1122,11 @@ $minimal->send($player);
   - `HudPresetRegistry::PRESET_CLEAR` – all HUD elements hidden (`HudPreset::fromVisibleElements([])`).
 
 - **API**
-  - `register(string $name, HudPreset $preset) : void` – register or overwrite a preset by name (case-insensitive).
+  - `register(string $name, HudPreset $preset) : void` – register a preset by name (case-insensitive). Registering a
+    name that already exists **overwrites** the previous preset (built-in ones included) without an error.
   - `get(string $name) : ?HudPreset` – get a preset by name.
+  - `unregister(string $name) : bool` – remove a preset (built-in names included); `false` if it was not registered.
+    Sessions that already applied it keep it as their current HUD.
   - `isRegistered(string $name) : bool` – whether a preset with that name exists.
   - `getAll() : array<string, HudPreset>` – all registered presets (built-in + custom), keyed by lowercased name.
 

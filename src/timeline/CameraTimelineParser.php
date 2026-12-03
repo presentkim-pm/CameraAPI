@@ -33,13 +33,13 @@ use kim\present\cameraapi\camera\builder\CameraFovBuilder;
 use kim\present\cameraapi\camera\builder\CameraSetBuilder;
 use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
 use kim\present\cameraapi\hud\HudPresetRegistry;
-use kim\present\cameraapi\Main;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\utils\ControlSchemePackets;
 use pocketmine\color\Color;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\CameraShakePacket;
+use pocketmine\network\mcpe\protocol\PacketDecodeException;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistTargetMode;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
 
@@ -49,20 +49,31 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
  * This allows you to describe cutscenes in data (e.g. JSON files) instead of PHP
  * code, which is especially useful when non-programmers need to tweak timings
  * or positions without touching code.
+ *
+ * All values are validated while parsing, and errors name the step they come from (e.g. "steps[3] (set): ...").
+ * Presets are not looked up while parsing, because they may be registered later; {@see CameraTimeline::play()}
+ * checks that every preset used by the timeline is registered.
  */
 final class CameraTimelineParser{
 
     /**
      * Builds a {@see CameraTimeline} from a JSON string.
      *
-     * @param string $json
+     * @param string $json A JSON object, see {@see fromArray()} for the schema.
      *
      * @return CameraTimeline
+     * @throws \InvalidArgumentException If the JSON is malformed, is not an object or contains an invalid step.
      */
     public static function fromJson(string $json) : CameraTimeline{
-        $data = json_decode($json, true);
-        if(!is_array($data)){
-            throw new \InvalidArgumentException("Invalid JSON format for CameraTimeline.");
+        try{
+            $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        }catch(\JsonException $e){
+            throw new \InvalidArgumentException("Invalid JSON for CameraTimeline: " . $e->getMessage(), 0, $e);
+        }
+        if(!is_array($data) || ($data !== [] && array_is_list($data))){
+            throw new \InvalidArgumentException(
+                "Invalid JSON for CameraTimeline: the top level must be an object, got " . get_debug_type($data)
+            );
         }
 
         return self::fromArray($data);
@@ -86,101 +97,35 @@ final class CameraTimelineParser{
      *      ]
      *  ]
      *
-     * @param array<string, mixed> $data
+     * Unknown step types are skipped with a warning in the log.
+     *
+     * @param array<mixed> $data
      *
      * @return CameraTimeline
+     * @throws \InvalidArgumentException If a value is missing, has the wrong type or is out of range. The message
+     *                                   starts with the step, e.g. "steps[3] (set): ...".
      */
     public static function fromArray(array $data) : CameraTimeline{
         $timeline = new CameraTimeline();
 
-        if(isset($data['loop']) && is_bool($data['loop'])){
-            $timeline->setLoop($data['loop']);
-        }
+        $timeline->setLoop(self::flag($data, "loop"));
 
-        $steps = $data['steps'] ?? [];
+        $steps = $data["steps"] ?? [];
         if(!is_array($steps)){
-            return $timeline;
+            throw new \InvalidArgumentException("'steps' must be a list, got " . get_debug_type($steps));
         }
 
-        foreach($steps as $step){
+        foreach($steps as $index => $step){
             if(!is_array($step)){
-                continue;
+                throw new \InvalidArgumentException("steps[$index]: must be an object, got " . get_debug_type($step));
             }
 
-            $type = $step['type'] ?? '';
-
-            switch($type){
-                case 'wait':
-                    $timeline->wait((float) ($step['seconds'] ?? 0.0));
-                    break;
-
-                case 'waitUntil':
-                    $signal = (string) ($step['signal'] ?? '');
-                    if($signal !== ''){
-                        $timeline->waitUntil($signal);
-                    }
-                    break;
-
-                case 'shake':
-                    $intensity = (float) ($step['intensity'] ?? 0.5);
-                    $duration = (float) ($step['duration'] ?? 1.0);
-                    $timeline->shake($intensity, $duration, self::parseShakeType($step));
-                    break;
-
-                case 'stopShake':
-                    $timeline->stopShake(self::parseShakeType($step));
-                    break;
-
-                case 'clear':
-                    $timeline->clear();
-                    break;
-
-                case 'set':
-                    self::addSetStep($timeline, $step);
-                    break;
-
-                case 'fade':
-                    self::addFadeStep($timeline, $step);
-                    break;
-
-                case 'fov':
-                    self::addFovStep($timeline, $step);
-                    break;
-
-                case 'fog':
-                    self::addFogStep($timeline, $step);
-                    break;
-
-                case 'controlScheme':
-                    self::addControlSchemeStep($timeline, $step);
-                    break;
-
-                case 'target':
-                    self::addTargetStep($timeline, $step);
-                    break;
-
-                case 'attachToEntity':
-                    self::addAttachToEntityStep($timeline, $step);
-                    break;
-
-                case 'detachFromEntity':
-                    $timeline->detachFromEntity();
-                    break;
-
-                case 'hud':
-                    self::addHudStep($timeline, $step);
-                    break;
-
-                case 'aimAssist':
-                    self::addAimAssistStep($timeline, $step);
-                    break;
-
-                default:
-                    // Unknown step type: skipped for forwards-compatibility, but reported so typos are noticed.
-                    Main::getInstance()->getLogger()->warning(
-                        "Ignoring timeline step with unknown type " . var_export($type, true)
-                    );
-                    break;
+            $type = $step["type"] ?? "";
+            $typeName = is_string($type) ? $type : "";
+            try{
+                self::addStep($timeline, $typeName, $step);
+            }catch(\InvalidArgumentException $e){
+                throw new \InvalidArgumentException("steps[$index] ($typeName): " . $e->getMessage(), 0, $e);
             }
         }
 
@@ -188,72 +133,81 @@ final class CameraTimelineParser{
     }
 
     /**
+     * @param array<mixed> $step
+     */
+    private static function addStep(CameraTimeline $timeline, string $type, array $step) : void{
+        match($type){
+            "wait" => $timeline->wait(self::float($step, "seconds", 0.0)),
+            "waitUntil" => $timeline->waitUntil(self::requireString($step, "signal")),
+            "shake" => $timeline->shake(
+                self::float($step, "intensity", 0.5),
+                self::float($step, "duration", 1.0),
+                self::parseShakeType($step)
+            ),
+            "stopShake" => $timeline->stopShake(self::parseShakeType($step)),
+            "clear" => $timeline->clear(),
+            "set" => self::addSetStep($timeline, $step),
+            "fade" => self::addFadeStep($timeline, $step),
+            "fov" => self::addFovStep($timeline, $step),
+            "fog" => self::addFogStep($timeline, $step),
+            "controlScheme" => $timeline->controlScheme(ControlSchemePackets::get(self::requireString($step, "scheme"))),
+            "target" => self::addTargetStep($timeline, $step),
+            "attachToEntity" => self::addAttachToEntityStep($timeline, $step),
+            "detachFromEntity" => $timeline->detachFromEntity(),
+            "hud" => self::addHudStep($timeline, $step),
+            "aimAssist" => self::addAimAssistStep($timeline, $step),
+            // Unknown step type: skipped for forwards-compatibility, but reported so typos are noticed.
+            default => TimelineHost::logger()?->warning(
+                "Ignoring timeline step with unknown type " . var_export($step["type"] ?? null, true)
+            )
+        };
+    }
+
+    /**
      * Adds a "set" step to the timeline.
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * Schema: preset, position, facing, rotation [pitch, yaw], viewOffset [x, y], entityOffset [x, y, z], default,
+     * ease: { type, duration }
+     *
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addSetStep(CameraTimeline $timeline, array $step) : void{
-        if(!isset($step['preset'])){
-            throw new \InvalidArgumentException("'set' step requires a 'preset'.");
-        }
-        $ease = isset($step['ease']) && is_array($step['ease']) ? self::parseEase($step['ease']) : null;
+        $preset = self::requireString($step, "preset");
+        $ease = self::parseEase($step);
+        $position = self::vector3($step, "position");
+        $facing = self::vector3($step, "facing");
+        $rotation = self::floatList($step, "rotation", 2);
+        $viewOffset = self::floatList($step, "viewOffset", 2);
+        $entityOffset = self::vector3($step, "entityOffset");
+        $default = self::boolOrNull($step, "default");
 
+        $timeline->requireCameraPreset($preset);
         $timeline->add(
-        /**
-         * @param CameraSession $session
-         */
-            function(CameraSession $session) use ($step, $ease) : void{
+            function(CameraSession $session) use (
+                $preset, $ease, $position, $facing, $rotation, $viewOffset, $entityOffset, $default
+            ) : void{
                 $builder = new CameraSetBuilder($session);
 
-                $builder->preset((string) $step['preset']);
-
-                if(isset($step['position']) && is_array($step['position']) && count($step['position']) >= 3){
-                    $builder->position(
-                        new Vector3(
-                            (float) $step['position'][0],
-                            (float) $step['position'][1],
-                            (float) $step['position'][2]
-                        )
-                    );
+                $builder->preset($preset);
+                if($position !== null){
+                    $builder->position($position);
                 }
-
-                if(isset($step['facing']) && is_array($step['facing']) && count($step['facing']) >= 3){
-                    $builder->facing(
-                        new Vector3(
-                            (float) $step['facing'][0],
-                            (float) $step['facing'][1],
-                            (float) $step['facing'][2]
-                        )
-                    );
+                if($facing !== null){
+                    $builder->facing($facing);
                 }
-
-                if(isset($step['rotation']) && is_array($step['rotation']) && count($step['rotation']) >= 2){
-                    $builder->rotation(
-                        (float) $step['rotation'][0],
-                        (float) $step['rotation'][1]
-                    );
+                if($rotation !== null){
+                    $builder->rotation($rotation[0], $rotation[1]);
                 }
-
-                if(isset($step['viewOffset']) && is_array($step['viewOffset']) && count($step['viewOffset']) >= 2){
-                    $builder->viewOffset(new Vector2(
-                        (float) $step['viewOffset'][0],
-                        (float) $step['viewOffset'][1]
-                    ));
+                if($viewOffset !== null){
+                    $builder->viewOffset(new Vector2($viewOffset[0], $viewOffset[1]));
                 }
-
-                if(isset($step['entityOffset']) && is_array($step['entityOffset']) && count($step['entityOffset']) >= 3){
-                    $builder->entityOffset(new Vector3(
-                        (float) $step['entityOffset'][0],
-                        (float) $step['entityOffset'][1],
-                        (float) $step['entityOffset'][2]
-                    ));
+                if($entityOffset !== null){
+                    $builder->entityOffset($entityOffset);
                 }
-
-                if(isset($step['default']) && is_bool($step['default'])){
-                    $builder->setDefault($step['default']);
+                if($default !== null){
+                    $builder->setDefault($default);
                 }
-
                 if($ease !== null){
                     $builder->ease($ease[0], $ease[1]);
                 }
@@ -268,15 +222,13 @@ final class CameraTimelineParser{
      *
      * Schema: preset (name of a preset registered in {@see HudPresetRegistry}, e.g. "DEFAULT" or "CLEAR")
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addHudStep(CameraTimeline $timeline, array $step) : void{
-        $preset = (string) ($step['preset'] ?? '');
-        if(!HudPresetRegistry::isRegistered($preset)){
-            throw new \InvalidArgumentException("'hud' step requires a registered 'preset', got '$preset'.");
-        }
+        $preset = self::requireString($step, "preset");
 
+        $timeline->requireHudPreset($preset);
         $timeline->add(static function(CameraSession $session) use ($preset) : void{
             $session->hud($preset);
         });
@@ -292,32 +244,36 @@ final class CameraTimelineParser{
      *  - targetMode: "angle" | "distance"
      *  - debug: bool
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addAimAssistStep(CameraTimeline $timeline, array $step) : void{
         $targetMode = null;
-        if(isset($step['targetMode'])){
-            $targetMode = match(strtolower((string) $step['targetMode'])){
-                'angle' => CameraAimAssistTargetMode::ANGLE,
-                'distance' => CameraAimAssistTargetMode::DISTANCE,
-                default => throw new \InvalidArgumentException(
-                    "Invalid aim assist target mode: " . var_export($step['targetMode'], true)
-                )
+        $targetModeName = self::stringOrNull($step, "targetMode");
+        if($targetModeName !== null){
+            $targetMode = match(strtolower($targetModeName)){
+                "angle" => CameraAimAssistTargetMode::ANGLE,
+                "distance" => CameraAimAssistTargetMode::DISTANCE,
+                default => throw new \InvalidArgumentException("Invalid aim assist target mode: '$targetModeName'")
             };
         }
-        $clear = ($step['clear'] ?? false) === true || !isset($step['preset']);
-        $viewAngle = isset($step['viewAngle']) && is_array($step['viewAngle']) && count($step['viewAngle']) >= 2
-            ? [(float) $step['viewAngle'][0], (float) $step['viewAngle'][1]] : null;
-        $distance = isset($step['distance']) ? (float) $step['distance'] : null;
+        $preset = self::stringOrNull($step, "preset");
+        $clear = self::flag($step, "clear") || $preset === null;
+        $viewAngle = self::floatList($step, "viewAngle", 2);
+        $distance = self::floatOrNull($step, "distance");
+        $debug = self::flag($step, "debug");
 
+        if(!$clear && $preset !== null){
+            $timeline->requireAimAssistPreset($preset);
+        }
         $timeline->add(
-            static function(CameraSession $session) use ($step, $clear, $targetMode, $viewAngle, $distance) : void{
+            static function(CameraSession $session) use ($preset, $clear, $targetMode, $viewAngle, $distance, $debug
+            ) : void{
                 $builder = $session->aimAssist();
-                if($clear){
+                if($clear || $preset === null){
                     $builder->clear();
                 }else{
-                    $builder->preset((string) $step['preset']);
+                    $builder->preset($preset);
                 }
                 if($viewAngle !== null){
                     $builder->viewAngle($viewAngle[0], $viewAngle[1]);
@@ -328,7 +284,7 @@ final class CameraTimelineParser{
                 if($targetMode !== null){
                     $builder->targetMode($targetMode);
                 }
-                if(($step['debug'] ?? false) === true){
+                if($debug){
                     $builder->debug();
                 }
                 $builder->send();
@@ -341,32 +297,30 @@ final class CameraTimelineParser{
      *
      * Schema: in, stay, out (seconds), color: [r, g, b] (0-255)
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addFadeStep(CameraTimeline $timeline, array $step) : void{
+        $in = self::floatOrNull($step, "in");
+        $stay = self::floatOrNull($step, "stay");
+        $out = self::floatOrNull($step, "out");
+        $rgb = self::intList($step, "color", 3, 0, 255);
+
         $timeline->add(
-        /**
-         * @param CameraSession $session
-         */
-            function(CameraSession $session) use ($step) : void{
+            function(CameraSession $session) use ($in, $stay, $out, $rgb) : void{
                 $builder = new CameraFadeBuilder($session);
 
-                if(isset($step['in'])){
-                    $builder->in((float) $step['in']);
+                if($in !== null){
+                    $builder->in($in);
                 }
-                if(isset($step['stay'])){
-                    $builder->stay((float) $step['stay']);
+                if($stay !== null){
+                    $builder->stay($stay);
                 }
-                if(isset($step['out'])){
-                    $builder->out((float) $step['out']);
+                if($out !== null){
+                    $builder->out($out);
                 }
-                if(isset($step['color']) && is_array($step['color']) && count($step['color']) >= 3){
-                    $builder->color(new Color(
-                        (int) $step['color'][0],
-                        (int) $step['color'][1],
-                        (int) $step['color'][2]
-                    ));
+                if($rgb !== null){
+                    $builder->color(new Color($rgb[0], $rgb[1], $rgb[2]));
                 }
 
                 $builder->send();
@@ -379,23 +333,22 @@ final class CameraTimelineParser{
      *
      * Schema: set (degrees), clear (bool), ease: { type, duration }
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addFovStep(CameraTimeline $timeline, array $step) : void{
-        $ease = isset($step['ease']) && is_array($step['ease']) ? self::parseEase($step['ease']) : null;
+        $set = self::floatOrNull($step, "set");
+        $clear = self::flag($step, "clear");
+        $ease = self::parseEase($step);
 
         $timeline->add(
-        /**
-         * @param CameraSession $session
-         */
-            function(CameraSession $session) use ($step, $ease) : void{
+            function(CameraSession $session) use ($set, $clear, $ease) : void{
                 $builder = new CameraFovBuilder($session);
 
-                if(isset($step['set'])){
-                    $builder->set((float) $step['set']);
+                if($set !== null){
+                    $builder->set($set);
                 }
-                if(($step['clear'] ?? false) === true){
+                if($clear){
                     $builder->clear();
                 }
                 if($ease !== null){
@@ -414,12 +367,24 @@ final class CameraTimelineParser{
      *  - push: array of { fogId: string, userProvidedId?: string } (userProvidedId defaults to fogId)
      *  - remove: array of userProvidedId strings
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addFogStep(CameraTimeline $timeline, array $step) : void{
-        $push = isset($step['push']) && is_array($step['push']) ? $step['push'] : [];
-        $remove = isset($step['remove']) && is_array($step['remove']) ? array_map('strval', $step['remove']) : [];
+        $remove = [];
+        foreach(self::list($step, "remove") as $i => $item){
+            $remove[] = self::scalarString($item, "remove[$i]");
+        }
+
+        /** @var list<array{string, ?string}> $push [fogId, userProvidedId] */
+        $push = [];
+        foreach(self::list($step, "push") as $i => $item){
+            if(!is_array($item)){
+                throw new \InvalidArgumentException("'push[$i]' must be an object, got " . get_debug_type($item));
+            }
+            $push[] = [self::requireString($item, "fogId"), self::stringOrNull($item, "userProvidedId")];
+        }
+
         $timeline->add(
             function(CameraSession $session) use ($push, $remove) : void{
                 $builder = new CameraFogBuilder($session);
@@ -427,18 +392,7 @@ final class CameraTimelineParser{
                 foreach($remove as $userProvidedId){
                     $builder->remove($userProvidedId);
                 }
-
-                foreach($push as $item){
-                    if(!is_array($item)){
-                        continue;
-                    }
-
-                    $fogId = isset($item['fogId']) ? (string) $item['fogId'] : null;
-                    $userProvidedId = isset($item['userProvidedId']) ? (string) $item['userProvidedId'] : null;
-                    if($fogId === null){
-                        continue;
-                    }
-
+                foreach($push as [$fogId, $userProvidedId]){
                     $builder->push($fogId, $userProvidedId);
                 }
 
@@ -448,41 +402,23 @@ final class CameraTimelineParser{
     }
 
     /**
-     * Adds a "controlScheme" step to the timeline.
-     *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
-     */
-    private static function addControlSchemeStep(CameraTimeline $timeline, array $step) : void{
-        $schemeName = (string) ($step['scheme'] ?? '');
-        if($schemeName === ''){
-            return;
-        }
-        // Case-insensitive, same as ControlSchemeBuilder::byName(); throws on unknown names.
-        $timeline->controlScheme(ControlSchemePackets::get($schemeName));
-    }
-
-    /**
      * Adds a "target" step to the timeline.
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * Schema: entityId (omit to clear the target), offset [x, y, z]
+     *
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addTargetStep(CameraTimeline $timeline, array $step) : void{
+        $entityId = self::intOrNull($step, "entityId");
+        $offset = self::vector3($step, "offset");
+
         $timeline->add(
-            function(CameraSession $session) use ($step) : void{
+            function(CameraSession $session) use ($entityId, $offset) : void{
                 $builder = new CameraTargetBuilder($session);
-                if(isset($step['entityId'])){
-                    $builder->entityId((int) $step['entityId']);
-                }else{
-                    $builder->entityId(null);
-                }
-                if(isset($step['offset']) && is_array($step['offset']) && count($step['offset']) >= 3){
-                    $builder->offset(new Vector3(
-                        (float) $step['offset'][0],
-                        (float) $step['offset'][1],
-                        (float) $step['offset'][2]
-                    ));
+                $builder->entityId($entityId);
+                if($offset !== null){
+                    $builder->offset($offset);
                 }
                 $builder->send();
             }
@@ -492,58 +428,234 @@ final class CameraTimelineParser{
     /**
      * Adds an "attachToEntity" step to the timeline (by runtime ID).
      *
-     * @param CameraTimeline       $timeline
-     * @param array<string, mixed> $step
+     * Schema: entityId (or its alias runtimeId)
+     *
+     * @param CameraTimeline $timeline
+     * @param array<mixed>   $step
      */
     private static function addAttachToEntityStep(CameraTimeline $timeline, array $step) : void{
-        $runtimeId = isset($step['entityId']) ? (int) $step['entityId'] : (isset($step['runtimeId']) ? (int) $step['runtimeId'] : null);
-        if($runtimeId === null){
-            return;
-        }
+        $runtimeId = self::intOrNull($step, "entityId") ?? self::intOrNull($step, "runtimeId")
+            ?? throw new \InvalidArgumentException("'entityId' is required");
         $timeline->attachToEntity($runtimeId);
     }
 
     /**
-     * Parses an ease object `{ "type": int|string, "duration": float }`.
+     * Parses the optional `ease` object `{ "type": int|string, "duration": float }` of a step.
      *
-     * The type may be a vanilla name (e.g. "linear", "in_out_sine"; matching the names used by the `/camera` command)
-     * or the ordinal of the {@see CameraSetInstructionEaseType} case (0 = linear, 1 = spring, ...).
+     * The type may be a vanilla name (e.g. "linear", "in_out_sine"; matching the names used by the `/camera` command,
+     * case-insensitive) or the ordinal of the {@see CameraSetInstructionEaseType} case (0 = linear, 1 = spring, ...).
      *
-     * @param array<string, mixed> $ease
+     * @param array<mixed> $step
      *
-     * @return array{CameraSetInstructionEaseType, float} [easeType, duration]
+     * @return array{CameraSetInstructionEaseType, float}|null [easeType, duration], or null without an `ease` object
      */
-    private static function parseEase(array $ease) : array{
-        $type = $ease['type'] ?? CameraSetInstructionEaseType::LINEAR;
+    private static function parseEase(array $step) : ?array{
+        $ease = $step["ease"] ?? null;
+        if($ease === null){
+            return null;
+        }
+        if(!is_array($ease)){
+            throw new \InvalidArgumentException("'ease' must be an object, got " . get_debug_type($ease));
+        }
+
+        $type = $ease["type"] ?? CameraSetInstructionEaseType::LINEAR;
         if($type instanceof CameraSetInstructionEaseType){
             $easeType = $type;
         }elseif(is_string($type) && !is_numeric($type)){
             $easeType = CameraSetInstructionEaseType::tryFrom(strtolower($type))
                 ?? throw new \InvalidArgumentException("Invalid ease type: " . $type);
-        }else{
+        }elseif(is_int($type) || is_float($type) || is_string($type)){
             try{
                 $easeType = CameraSetInstructionEaseType::fromOrdinal((int) $type);
-            }catch(\Throwable){
+            }catch(PacketDecodeException){
                 throw new \InvalidArgumentException("Invalid ease type: " . var_export($type, true));
             }
+        }else{
+            throw new \InvalidArgumentException("Invalid ease type: " . var_export($type, true));
         }
-        return [$easeType, (float) ($ease['duration'] ?? 0.0)];
+        return [$easeType, self::float($ease, "duration", 0.0)];
     }
 
     /**
      * Parses the optional `shakeType` field ("positional" / "rotational" or 0 / 1).
      *
-     * @param array<string, mixed> $step
+     * @param array<mixed> $step
      */
     private static function parseShakeType(array $step) : int{
-        $type = $step['shakeType'] ?? null;
+        $type = $step["shakeType"] ?? null;
         if(is_string($type)){
             $type = strtolower($type);
         }
         return match($type){
-            null, 'positional', CameraShakePacket::TYPE_POSITIONAL => CameraShakePacket::TYPE_POSITIONAL,
-            'rotational', CameraShakePacket::TYPE_ROTATIONAL => CameraShakePacket::TYPE_ROTATIONAL,
+            null, "positional", CameraShakePacket::TYPE_POSITIONAL => CameraShakePacket::TYPE_POSITIONAL,
+            "rotational", CameraShakePacket::TYPE_ROTATIONAL => CameraShakePacket::TYPE_ROTATIONAL,
             default => throw new \InvalidArgumentException("Invalid shake type: " . var_export($type, true))
         };
+    }
+
+    // Typed readers for the untyped step data. A missing key (or null) gives the default, a value of the wrong
+    // type or range throws an \InvalidArgumentException that names the key.
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function float(array $data, string $key, float $default) : float{
+        return self::floatOrNull($data, $key) ?? $default;
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function floatOrNull(array $data, string $key) : ?float{
+        $value = $data[$key] ?? null;
+        return $value === null ? null : self::toFloat($value, "'$key'");
+    }
+
+    private static function toFloat(mixed $value, string $label) : float{
+        if(is_string($value) && is_numeric($value)){
+            $value = (float) $value;
+        }
+        if((!is_int($value) && !is_float($value)) || !is_finite($value)){
+            throw new \InvalidArgumentException("$label must be a finite number, got " . var_export($value, true));
+        }
+        return (float) $value;
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function intOrNull(array $data, string $key) : ?int{
+        $value = $data[$key] ?? null;
+        if($value === null){
+            return null;
+        }
+        return self::toInt($value, "'$key'");
+    }
+
+    private static function toInt(mixed $value, string $label) : int{
+        if(is_string($value) && is_numeric($value)){
+            $value = (float) $value;
+        }
+        if(is_float($value) && is_finite($value) && floor($value) === $value){
+            $value = (int) $value;
+        }
+        if(!is_int($value)){
+            throw new \InvalidArgumentException("$label must be an integer, got " . var_export($value, true));
+        }
+        return $value;
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function stringOrNull(array $data, string $key) : ?string{
+        $value = $data[$key] ?? null;
+        return $value === null ? null : self::scalarString($value, "'$key'");
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function requireString(array $data, string $key) : string{
+        $value = self::stringOrNull($data, $key);
+        if($value === null || $value === ""){
+            throw new \InvalidArgumentException("'$key' is required");
+        }
+        return $value;
+    }
+
+    private static function scalarString(mixed $value, string $label) : string{
+        if(is_string($value)){
+            return $value;
+        }
+        if(is_int($value) || is_float($value)){
+            return (string) $value;
+        }
+        throw new \InvalidArgumentException("$label must be a string, got " . get_debug_type($value));
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function boolOrNull(array $data, string $key) : ?bool{
+        $value = $data[$key] ?? null;
+        if($value !== null && !is_bool($value)){
+            throw new \InvalidArgumentException("'$key' must be true or false, got " . var_export($value, true));
+        }
+        return $value;
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function flag(array $data, string $key) : bool{
+        return self::boolOrNull($data, $key) ?? false;
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return array<mixed>
+     */
+    private static function list(array $data, string $key) : array{
+        $value = $data[$key] ?? [];
+        if(!is_array($value)){
+            throw new \InvalidArgumentException("'$key' must be a list, got " . get_debug_type($value));
+        }
+        return $value;
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return list<float>|null The first $count numbers, or null when the key is missing.
+     */
+    private static function floatList(array $data, string $key, int $count) : ?array{
+        $value = $data[$key] ?? null;
+        if($value === null){
+            return null;
+        }
+        if(!is_array($value) || count($value) < $count){
+            throw new \InvalidArgumentException("'$key' must be a list of $count numbers");
+        }
+
+        $result = [];
+        for($i = 0; $i < $count; ++$i){
+            $result[] = self::toFloat($value[$i] ?? null, "'$key'[$i]");
+        }
+        return $result;
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return list<int>|null The first $count integers between $min and $max, or null when the key is missing.
+     */
+    private static function intList(array $data, string $key, int $count, int $min, int $max) : ?array{
+        $value = $data[$key] ?? null;
+        if($value === null){
+            return null;
+        }
+        if(!is_array($value) || count($value) < $count){
+            throw new \InvalidArgumentException("'$key' must be a list of $count integers");
+        }
+
+        $result = [];
+        for($i = 0; $i < $count; ++$i){
+            $number = self::toInt($value[$i] ?? null, "'$key'[$i]");
+            if($number < $min || $number > $max){
+                throw new \InvalidArgumentException("'$key'[$i] must be between $min and $max, got $number");
+            }
+            $result[] = $number;
+        }
+        return $result;
+    }
+
+    /**
+     * @param array<mixed> $data
+     */
+    private static function vector3(array $data, string $key) : ?Vector3{
+        $values = self::floatList($data, $key, 3);
+        return $values === null ? null : new Vector3($values[0], $values[1], $values[2]);
     }
 }

@@ -71,7 +71,7 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   0.25 blocks. `CameraMarker::remove()` takes the marker out of `CameraMarkerRegistry` at once, and a closed marker drops
   its `setOnAttack()` / `setOnClick()` closures and viewers.
 - `CameraFade::create()` fades to pure black (0, 0, 0); 2.x used `DyeColor::BLACK` (29, 29, 33). The times still default
-  to 0.5 seconds each (the vanilla `/camera fade` uses 1, 0.5 and 1).
+  to 0.5 seconds each (the vanilla `/camera fade` is said to use 1, 0.5 and 1; not verified).
 - A JSON `fov` step with neither `set` nor `clear` throws `\InvalidArgumentException` instead of silently setting 70
   degrees.
 - `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only

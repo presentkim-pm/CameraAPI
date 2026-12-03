@@ -230,7 +230,7 @@ makes it invalid:
 - `CameraSet::rotationTo()` needs a position: call `position()`, `positionOffset()` or `positionLocal()` first. 2.x
   failed when the instruction was built, in any order of the calls.
 - A rotation (`rotation()`, `rotationTo()`) and a facing position (`facing()`, `facingOffset()`, `facingLocal()`)
-  exclude each other, like `[pos | rot | facing]` of the vanilla command. 2.x sent both. A later `rotation()` still
+  exclude each other, as in the vanilla command, where `rot` and `facing` are alternatives and the position combines with either. 2.x sent both. A later `rotation()` still
   replaces an earlier `rotationTo()` and the other way round, and the same holds inside the facing family.
 - `CameraSet::asDefault()` carries no pose: with a position, rotation, facing position, view offset or entity offset
   (in either order) it throws; `asDefault(false)` takes the mark back. 2.x sent both, which the client ignores in part.
@@ -264,7 +264,7 @@ makes it invalid:
   overrides back. The session sends the priority again, with new positions, when an aim assist preset or category
   changes.
 - `CameraFade::create()` fades to pure black (0, 0, 0). 2.x used `DyeColor::BLACK`, which is (29, 29, 33). The times
-  still default to 0.5 seconds each; the vanilla `/camera fade` command uses 1, 0.5 and 1.
+  still default to 0.5 seconds each; the vanilla `/camera fade` command is said to use 1, 0.5 and 1 (not verified).
 - `CameraSession::reset()` sends `CameraShake::stop()` for a shake that is still running (2.x left it to run out).
 - `CameraSession::reapply()` sends consecutive `CameraSet` commands of the same preset as one merged pose (2.x
   remembered only the last one), and sends a target or an attachment only if its entity is in the world of the player.

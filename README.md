@@ -217,7 +217,7 @@ assist and the control scheme, and stops a camera shake that is still running (a
 calls `reset()` for every session when it is disabled and drops the session when the player quits.
 
 A screen fade needs no camera position and ends by itself. It fades to black (pure black, 0, 0, 0) and each phase
-lasts 0.5 seconds unless you pass a time; the vanilla `/camera fade` command uses 1, 0.5 and 1 seconds. Fragment, needs
+lasts 0.5 seconds unless you pass a time; the vanilla `/camera fade` command is said to use 1, 0.5 and 1 seconds (not verified). Fragment, needs
 `use kim\present\cameraapi\command\CameraFade;`:
 
 ```php

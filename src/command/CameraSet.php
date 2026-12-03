@@ -192,7 +192,8 @@ final readonly class CameraSet implements CameraCommand{
     /**
      * Sets the rotation of the camera. A later {@see rotationTo()} replaces it, and the other way round.
      *
-     * A rotation and a facing position exclude each other, like `[pos | rot | facing]` of the vanilla command.
+     * A rotation and a facing position exclude each other, while the position combines with either of them
+     * (as in the vanilla command, where `rot` and `facing` are alternatives).
      *
      * @param float $pitch Pitch angle (vertical) in degrees, -90 (up) to 90 (down).
      * @param float $yaw   Yaw angle (horizontal) in degrees.
@@ -227,7 +228,8 @@ final readonly class CameraSet implements CameraCommand{
      *
      * The pitch and yaw are calculated when the command is applied, from the camera position, so the position has to
      * be set first with {@see position()}, {@see positionOffset()} or {@see positionLocal()}. A rotation and a
-     * facing position exclude each other, like `[pos | rot | facing]` of the vanilla command.
+     * facing position exclude each other, while the position combines with either of them (as in the vanilla
+     * command, where `rot` and `facing` are alternatives).
      *
      * @param Vector3 $target World position for the camera to look at.
      *
@@ -264,7 +266,8 @@ final readonly class CameraSet implements CameraCommand{
     /**
      * Makes the camera face a specific position.
      *
-     * A facing position and a rotation exclude each other, like `[pos | rot | facing]` of the vanilla command.
+     * A facing position and a rotation exclude each other, while the position combines with either of them
+     * (as in the vanilla command, where `rot` and `facing` are alternatives).
      *
      * @param Vector3 $position The position to look at.
      *
@@ -509,7 +512,7 @@ final readonly class CameraSet implements CameraCommand{
         if($this->facing !== null){
             throw new \LogicException(
                 "$method cannot be combined with a facing position: the camera has either a rotation or a facing " .
-                "position, like [pos | rot | facing] of the vanilla /camera command"
+                "position (the position may be combined with either)"
             );
         }
     }
@@ -521,7 +524,7 @@ final readonly class CameraSet implements CameraCommand{
         if($this->rotation !== null){
             throw new \LogicException(
                 "$method cannot be combined with a rotation: the camera has either a rotation or a facing " .
-                "position, like [pos | rot | facing] of the vanilla /camera command"
+                "position (the position may be combined with either)"
             );
         }
     }

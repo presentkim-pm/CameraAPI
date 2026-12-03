@@ -130,7 +130,7 @@ $command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
 | `positionLocal(Vector3, bool $followPitch = false)` | Offset in the player's view: X right, Y up, Z forward, from the feet. `$followPitch` also tilts Y and Z by the pitch. |
 | `rotation(float $pitch, float $yaw)` | Absolute rotation. The pitch is -90 (up) to 90 (down), otherwise `\InvalidArgumentException`. Throws `\LogicException` after a `facing*()` call. |
 | `rotationTo(Vector3 $target)` | Rotate so that the camera looks at `$target`. Call it after `position*()`, or it throws `\LogicException`. Replaces `rotation()`; cannot be combined with `facing*()`. |
-| `facing(Vector3)`, `facingOffset(Vector3)`, `facingLocal(Vector3, bool = false)` | The point the camera faces (absolute, world offset or local offset from the player). Throws `\LogicException` after `rotation()` or `rotationTo()`, like `[pos | rot | facing]` of the vanilla command. |
+| `facing(Vector3)`, `facingOffset(Vector3)`, `facingLocal(Vector3, bool = false)` | The point the camera faces (absolute, world offset or local offset from the player). Throws `\LogicException` after `rotation()` or `rotationTo()`, as in the vanilla command, where `rot` and `facing` are alternatives and the position combines with either. |
 | `viewOffset(Vector2)`, `entityOffset(Vector3)` | Offsets for presets that follow an entity. |
 | `ease(EaseType, float $duration)` | Move smoothly. Duration 0 or more. |
 | `asDefault(bool = true)` | Make the instruction the *default* of the preset (vanilla `... set <preset> default`): it sets no pose, so it excludes `position*()`, `rotation*()`, `facing*()`, `viewOffset()` and `entityOffset()` in either order (`\LogicException`). `asDefault(false)` takes the mark back. |
@@ -162,8 +162,8 @@ $command = CameraFade::create()->in(1.0)->stay(2.0)->out(1.0)->color(DyeColor::W
 > else, including NaN, throws `\InvalidArgumentException`. For a value you do not control,
 > cut it yourself: `->stay(min(CameraFade::MAX_SECONDS, $seconds))`.
 
-All times default to 0.5 seconds, and the color to pure black (`Color(0, 0, 0)`). The vanilla `/camera fade` command uses
-1, 0.5 and 1 seconds, so pass the times to match it. Set the color with `color(Color|DyeColor)` or
+All times default to 0.5 seconds, and the color to pure black (`Color(0, 0, 0)`). The vanilla `/camera fade` command is said to use
+1, 0.5 and 1 seconds (not verified against the client), so pass the times to match it. Set the color with `color(Color|DyeColor)` or
 `rgb(int $r, int $g, int $b)` (each 0-255). Note that `DyeColor::BLACK()` is a very dark gray (29, 29, 33), not black.
 A fade ends by itself; there is no command to stop it.
 

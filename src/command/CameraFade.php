@@ -59,8 +59,8 @@ final readonly class CameraFade implements CameraCommand{
      * Creates a fade with the default times and color.
      *
      * The default is a fade to pure black (0, 0, 0): 0.5 seconds to fade in, 0.5 seconds to stay and 0.5 seconds to
-     * fade out. The vanilla `/camera fade` command uses 1, 0.5 and 1 seconds, so pass the times explicitly to match
-     * it.
+     * fade out. The vanilla `/camera fade` command is said to use 1, 0.5 and 1 seconds (not verified against the
+     * client), so pass the times explicitly to match it.
      *
      * @return self A command that starts a fade with default values.
      */

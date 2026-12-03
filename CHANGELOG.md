@@ -59,6 +59,8 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `untrackRun()`) so they are not mistaken for setters next to the public getters.
 
 ### ✨ Features
+- The new option `reapply-on-respawn` (default `false`) of `config.yml` calls `CameraSession::reapply()` one tick after a
+  respawn and after a teleport into another world, for servers whose clients lose the camera state there.
 - Commands can be created once and applied to any number of sessions and timelines. `CameraCommand::getRequirements()`
   lists the registry entries a command needs (`RegistryReference`), and `CameraTimeline::play()` checks them before
   anything is shown.

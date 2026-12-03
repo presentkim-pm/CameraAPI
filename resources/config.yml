@@ -7,3 +7,11 @@
 # camera features have not been confirmed to work without the experiment.
 # [bool: true|false]
 enable-creator-cameras-experiment: true
+
+# Whether CameraAPI sends the camera state of a player again (CameraSession::reapply()) one tick after the player
+# respawns or moves to another world. The client can lose the camera, FOV, HUD and the other state then. It is off by
+# default because a plugin that runs cutscenes may want to decide itself what happens after a respawn.
+# Only the state that was sent through CameraAPI is restored: the last camera "set", the FOV, the target, the
+# attachment, the aim assist, the HUD, the control scheme and the fog. A running timeline is not restarted.
+# [bool: true|false]
+reapply-on-respawn: false

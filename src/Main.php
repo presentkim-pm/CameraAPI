@@ -37,12 +37,16 @@ use kim\present\cameraapi\type\ProtocolConverter;
 use kim\present\cameraapi\utils\PluginConfig;
 use kim\present\register\resourcepack\ExperimentFlags;
 use pocketmine\entity\Skin;
+use pocketmine\event\entity\EntityTeleportEvent;
 use pocketmine\event\Listener;
 use pocketmine\event\player\PlayerJoinEvent;
 use pocketmine\event\player\PlayerQuitEvent;
+use pocketmine\event\player\PlayerRespawnEvent;
 use pocketmine\event\server\DataPacketReceiveEvent;
 use pocketmine\network\mcpe\protocol\ClientCameraAimAssistPacket;
+use pocketmine\player\Player;
 use pocketmine\plugin\PluginBase;
+use pocketmine\scheduler\ClosureTask;
 use pocketmine\utils\SingletonTrait;
 
 final class Main extends PluginBase implements Listener{
@@ -132,6 +136,46 @@ final class Main extends PluginBase implements Listener{
      */
     public function onPlayerQuit(PlayerQuitEvent $event) : void{
         CameraSessionManager::removeSession($event->getPlayer());
+    }
+
+    /**
+     * Sends the camera state again after a respawn, if `reapply-on-respawn` is on in the config.
+     *
+     * @priority MONITOR
+     *
+     * @internal Event handler of the plugin.
+     */
+    public function onPlayerRespawn(PlayerRespawnEvent $event) : void{
+        $this->scheduleReapply($event->getPlayer());
+    }
+
+    /**
+     * Sends the camera state again after a player moved to another world, if `reapply-on-respawn` is on in the
+     * config.
+     *
+     * @priority MONITOR
+     *
+     * @internal Event handler of the plugin.
+     */
+    public function onEntityTeleport(EntityTeleportEvent $event) : void{
+        $entity = $event->getEntity();
+        if($entity instanceof Player && $event->getFrom()->getWorld() !== $event->getTo()->getWorld()){
+            $this->scheduleReapply($entity);
+        }
+    }
+
+    /**
+     * Reapplies the session of a player on the next tick, when the respawn or teleport is done.
+     */
+    private function scheduleReapply(Player $player) : void{
+        if(!$this->pluginConfig->reapplyOnRespawn){
+            return;
+        }
+        $this->getScheduler()->scheduleDelayedTask(new ClosureTask(static function() use ($player) : void{
+            if($player->isConnected()){
+                Camera::get($player)?->reapply();
+            }
+        }), 1);
     }
 
     /**

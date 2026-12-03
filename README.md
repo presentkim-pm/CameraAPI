@@ -118,11 +118,16 @@ CameraAPI is a plugin, not a library: the phar on the server provides the classe
 ```yaml
 # Whether CameraAPI enables the "Creator Cameras" experiment for players who join.
 enable-creator-cameras-experiment: true
+
+# Whether the camera state is sent again one tick after a respawn or a change of world.
+reapply-on-respawn: false
 ```
 
 The client needs the `experimental_creator_cameras` experiment for presets such as `fixed_boom` / `follow_orbit` and
 for attaching to entities. Leave it on unless another plugin already enables it. The file is read when the plugin
 loads and the flag is sent while a player logs in, so restart the server and rejoin after changing it.
+`reapply-on-respawn` (off by default) calls `CameraSession::reapply()` one tick after `PlayerRespawnEvent` and after a
+teleport into another world, because the client can lose the camera state there.
 
 ---
 

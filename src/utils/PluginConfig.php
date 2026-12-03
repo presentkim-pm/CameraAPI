@@ -37,8 +37,12 @@ final readonly class PluginConfig{
     /** Default of {@see self::$enableCreatorCamerasExperiment}. */
     private const DEFAULT_ENABLE_CREATOR_CAMERAS_EXPERIMENT = true;
 
+    /** Default of {@see self::$reapplyOnRespawn}. */
+    private const DEFAULT_REAPPLY_ON_RESPAWN = false;
+
     private function __construct(
-        public bool $enableCreatorCamerasExperiment
+        public bool $enableCreatorCamerasExperiment,
+        public bool $reapplyOnRespawn
     ){}
 
     /**
@@ -50,8 +54,10 @@ final readonly class PluginConfig{
      */
     public static function fromConfig(array $data) : self{
         $experiment = $data["enable-creator-cameras-experiment"] ?? null;
+        $reapply = $data["reapply-on-respawn"] ?? null;
         return new self(
-            is_bool($experiment) ? $experiment : self::DEFAULT_ENABLE_CREATOR_CAMERAS_EXPERIMENT
+            is_bool($experiment) ? $experiment : self::DEFAULT_ENABLE_CREATOR_CAMERAS_EXPERIMENT,
+            is_bool($reapply) ? $reapply : self::DEFAULT_REAPPLY_ON_RESPAWN
         );
     }
 }

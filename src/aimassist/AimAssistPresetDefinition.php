@@ -1,0 +1,159 @@
+<?php
+
+/**
+ *  ____                           _   _  ___
+ * |  _ \ _ __ ___  ___  ___ _ __ | |_| |/ (_)_ __ ___
+ * | |_) | '__/ _ \/ __|/ _ \ '_ \| __| ' /| | '_ ` _ \
+ * |  __/| | |  __/\__ \  __/ | | | |_| . \| | | | | | |
+ * |_|   |_|  \___||___/\___|_| |_|\__|_|\_\_|_| |_| |_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author       PresentKim (debe3721@gmail.com)
+ * @link         https://github.com/PresentKim
+ * @license      https://www.gnu.org/licenses/lgpl-3.0 LGPL-3.0 License
+ *
+ *   (\ /)
+ *  ( . .) ♥
+ *  c(")(")
+ *
+ * @noinspection PhpUnused
+ */
+
+declare(strict_types=1);
+
+namespace kim\present\cameraapi\aimassist;
+
+/**
+ * An aim assist preset: what the aim assist targets and ignores, and which category applies to which item.
+ *
+ * An immutable value object that is registered in {@see AimAssistRegistry::registerPreset()}. The name and the
+ * category names are normalized to lowercase.
+ */
+final readonly class AimAssistPresetDefinition{
+
+    private string $name;
+    /** @var array<string, string> */
+    private array $itemSettings;
+    private ?string $defaultItemSettings;
+    private ?string $defaultHandSettings;
+
+    /**
+     * @param string               $name                        Name of the preset, e.g. "myplugin:bosses"
+     *                                                          (case-insensitive).
+     * @param list<string>         $exclusionBlocks             Blocks that are never targeted.
+     * @param list<string>         $exclusionEntities           Entities that are never targeted.
+     * @param list<string>         $exclusionBlockTags          Block tags that are never targeted.
+     * @param list<string>         $exclusionEntityTypeFamilies Entity type families that are never targeted.
+     * @param list<string>         $liquidTargetingList         Items that may target liquids.
+     * @param array<string, string> $itemSettings               Item identifier => category name.
+     * @param string|null          $defaultItemSettings         Category of items that are not listed.
+     * @param string|null          $defaultHandSettings         Category of the empty hand.
+     *
+     * @throws \InvalidArgumentException If the name is empty.
+     */
+    public function __construct(
+        string $name,
+        private array $exclusionBlocks = [],
+        private array $exclusionEntities = [],
+        private array $exclusionBlockTags = [],
+        private array $exclusionEntityTypeFamilies = [],
+        private array $liquidTargetingList = [],
+        array $itemSettings = [],
+        ?string $defaultItemSettings = null,
+        ?string $defaultHandSettings = null
+    ){
+        $normalized = strtolower(trim($name));
+        if($normalized === ""){
+            throw new \InvalidArgumentException("An aim assist preset needs a name");
+        }
+        $this->name = $normalized;
+        $this->itemSettings = array_map(
+            static fn(string $category) : string => strtolower(trim($category)),
+            $itemSettings
+        );
+        $this->defaultItemSettings = $defaultItemSettings === null ? null : strtolower(trim($defaultItemSettings));
+        $this->defaultHandSettings = $defaultHandSettings === null ? null : strtolower(trim($defaultHandSettings));
+    }
+
+    /**
+     * Returns the normalized (lowercase) name of the preset.
+     */
+    public function getName() : string{
+        return $this->name;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getExclusionBlocks() : array{
+        return $this->exclusionBlocks;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getExclusionEntities() : array{
+        return $this->exclusionEntities;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getExclusionBlockTags() : array{
+        return $this->exclusionBlockTags;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getExclusionEntityTypeFamilies() : array{
+        return $this->exclusionEntityTypeFamilies;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getLiquidTargetingList() : array{
+        return $this->liquidTargetingList;
+    }
+
+    /**
+     * @return array<string, string> Item identifier => (lowercase) category name.
+     */
+    public function getItemSettings() : array{
+        return $this->itemSettings;
+    }
+
+    /**
+     * Returns the (lowercase) name of the category of items that are not listed in the item settings.
+     */
+    public function getDefaultItemSettings() : ?string{
+        return $this->defaultItemSettings;
+    }
+
+    /**
+     * Returns the (lowercase) name of the category of the empty hand.
+     */
+    public function getDefaultHandSettings() : ?string{
+        return $this->defaultHandSettings;
+    }
+
+    /**
+     * Returns the names of the categories this preset refers to.
+     *
+     * @return list<string>
+     */
+    public function getReferencedCategories() : array{
+        $names = array_values($this->itemSettings);
+        foreach([$this->defaultItemSettings, $this->defaultHandSettings] as $name){
+            if($name !== null){
+                $names[] = $name;
+            }
+        }
+        return $names;
+    }
+}

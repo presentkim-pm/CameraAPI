@@ -27,21 +27,31 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\camera\preset;
 
-use kim\present\cameraapi\camera\builder\CameraValueGuard;
+use kim\present\cameraapi\type\AudioListener;
+use kim\present\cameraapi\type\ControlScheme;
+use kim\present\cameraapi\utils\CameraValueGuard;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
-use pocketmine\network\mcpe\protocol\types\camera\CameraPreset;
-use pocketmine\network\mcpe\protocol\types\camera\CameraPresetAimAssist;
-use pocketmine\network\mcpe\protocol\types\ControlScheme;
 
 /**
- * A fluent builder for creating Minecraft CameraPreset instances.
+ * A fluent builder for {@see CameraPresetDefinition}.
  *
- * Provides a user-friendly way to configure complex camera properties without
- * dealing with the massive constructor of the final CameraPreset class.
- * All values are optional unless required by the specific camera type.
+ * All values are optional unless required by the specific camera type; a value that is not set is inherited from the
+ * parent preset. Every method validates its value and throws {@see \InvalidArgumentException} for NaN, infinite and
+ * out-of-range numbers.
+ *
+ * Example:
+ * ```php
+ * CameraPresetRegistry::register(
+ *     CameraPresetBuilder::create("myplugin:topdown")
+ *         ->parent(CameraPresetRegistry::PRESET_FREE)
+ *         ->position(new Vector3(0, 10, 0))
+ *         ->pitch(90.0)
+ *         ->build()
+ * );
+ * ```
  */
-class CameraPresetBuilder{
+final class CameraPresetBuilder{
 
     private string $parent = "";
     private ?float $x = null, $y = null, $z = null;
@@ -55,23 +65,19 @@ class CameraPresetBuilder{
     private ?Vector3 $entityOffset = null;
     private ?float $radius = null;
     private ?float $yawLimitMin = null, $yawLimitMax = null;
-    private ?int $audioListenerType = null;
+    private ?AudioListener $audioListener = null;
     private ?bool $playerEffects = null;
-    private ?CameraPresetAimAssist $aimAssist = null;
+    private ?PresetAimAssist $aimAssist = null;
     private ?ControlScheme $controlScheme = null;
     private bool $applyInheritedStartingRotation = false;
     private ?Vector2 $startingRotation = null;
 
-    /**
-     * @param string $name The unique name of the preset (e.g., "myplugin:topdown"). {@see self::create()} is a
-     *                     shorthand for this constructor.
-     */
-    public function __construct(private readonly string $name){}
+    private function __construct(private readonly string $name){}
 
     /**
      * Creates a new builder instance.
      *
-     * @param string $name The unique name for the new preset (e.g., "myplugin:topdown").
+     * @param string $name The unique name for the new preset (e.g., "myplugin:topdown"); case-insensitive.
      *
      * @return self
      */
@@ -86,109 +92,108 @@ class CameraPresetBuilder{
      *
      * @return self
      */
-    public function setParent(string $parent) : self{
+    public function parent(string $parent) : self{
         $this->parent = $parent;
         return $this;
     }
 
     /**
-     * Sets the position using a Vector3 object.
-     * (A shorthand for setting x, y, and z components individually)
+     * Sets the position of the camera (a shorthand for {@see x()}, {@see y()} and {@see z()}).
      *
-     * @param Vector3 $pos
+     * @param Vector3 $position
      *
      * @return self
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public function setPos(Vector3 $pos) : self{
-        $this->x = CameraValueGuard::finite($pos->x, "Camera preset x");
-        $this->y = CameraValueGuard::finite($pos->y, "Camera preset y");
-        $this->z = CameraValueGuard::finite($pos->z, "Camera preset z");
+    public function position(Vector3 $position) : self{
+        $this->x = CameraValueGuard::finite($position->x, "Camera preset x");
+        $this->y = CameraValueGuard::finite($position->y, "Camera preset y");
+        $this->z = CameraValueGuard::finite($position->z, "Camera preset z");
 
         return $this;
     }
 
     /**
-     * Sets the X coordinate of the camera relative to target/origin.
+     * X coordinate of the camera relative to the target/origin.
      *
-     * @param float|null $x
+     * @param ?float $x
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
-    public function setX(?float $x) : self{
+    public function x(?float $x) : self{
         $this->x = $x === null ? null : CameraValueGuard::finite($x, "Camera preset x");
         return $this;
     }
 
     /**
-     * Sets the Y coordinate of the camera relative to target/origin.
+     * Y coordinate of the camera relative to the target/origin.
      *
-     * @param float|null $y
+     * @param ?float $y
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
-    public function setY(?float $y) : self{
+    public function y(?float $y) : self{
         $this->y = $y === null ? null : CameraValueGuard::finite($y, "Camera preset y");
         return $this;
     }
 
     /**
-     * Sets the Z coordinate of the camera relative to target/origin.
+     * Z coordinate of the camera relative to the target/origin.
      *
-     * @param float|null $z
+     * @param ?float $z
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
-    public function setZ(?float $z) : self{
+    public function z(?float $z) : self{
         $this->z = $z === null ? null : CameraValueGuard::finite($z, "Camera preset z");
         return $this;
     }
 
     /**
-     * Sets the pitch (vertical rotation) of the camera.
+     * Pitch (vertical rotation) of the camera.
      *
-     * @param float|null $pitch
+     * @param ?float $pitch
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
-    public function setPitch(?float $pitch) : self{
+    public function pitch(?float $pitch) : self{
         $this->pitch = $pitch === null ? null : CameraValueGuard::finite($pitch, "Camera preset pitch");
         return $this;
     }
 
     /**
-     * Sets the yaw (horizontal rotation) of the camera.
+     * Yaw (horizontal rotation) of the camera.
      *
-     * @param float|null $yaw
+     * @param ?float $yaw
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
-    public function setYaw(?float $yaw) : self{
+    public function yaw(?float $yaw) : self{
         $this->yaw = $yaw === null ? null : CameraValueGuard::finite($yaw, "Camera preset yaw");
         return $this;
     }
 
     /**
-     * Sets the rotation speed of the camera.
+     * Rotation speed of the camera.
      *
-     * @param float|null $rotationSpeed
+     * @param ?float $rotationSpeed
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
-    public function setRotationSpeed(?float $rotationSpeed) : self{
+    public function rotationSpeed(?float $rotationSpeed) : self{
         $this->rotationSpeed = $rotationSpeed === null
             ? null
             : CameraValueGuard::nonNegative($rotationSpeed, "Camera preset rotation speed");
@@ -196,27 +201,27 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Enables or disables snapping to the target entity.
+     * Whether the camera snaps to the target entity.
      *
-     * @param bool|null $snapToTarget
+     * @param ?bool $snapToTarget
      *
      * @return self
      */
-    public function setSnapToTarget(?bool $snapToTarget) : self{
+    public function snapToTarget(?bool $snapToTarget) : self{
         $this->snapToTarget = $snapToTarget;
         return $this;
     }
 
     /**
-     * Sets the horizontal rotation limit.
+     * Horizontal rotation limit as (min, max).
      *
-     * @param Vector2|null $horizontalRotationLimit (min, max)
+     * @param ?Vector2 $horizontalRotationLimit
      *
      * @return self
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public function setHorizontalRotationLimit(?Vector2 $horizontalRotationLimit) : self{
+    public function horizontalRotationLimit(?Vector2 $horizontalRotationLimit) : self{
         if($horizontalRotationLimit !== null){
             self::guardVector($horizontalRotationLimit, "Camera preset horizontal rotation limit");
         }
@@ -225,15 +230,15 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Sets the vertical rotation limit.
+     * Vertical rotation limit as (min, max).
      *
-     * @param Vector2|null $verticalRotationLimit (min, max)
+     * @param ?Vector2 $verticalRotationLimit
      *
      * @return self
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public function setVerticalRotationLimit(?Vector2 $verticalRotationLimit) : self{
+    public function verticalRotationLimit(?Vector2 $verticalRotationLimit) : self{
         if($verticalRotationLimit !== null){
             self::guardVector($verticalRotationLimit, "Camera preset vertical rotation limit");
         }
@@ -242,27 +247,27 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Sets whether the camera should continue targeting the entity.
+     * Whether the camera keeps targeting the entity.
      *
-     * @param bool|null $continueTargeting
+     * @param ?bool $continueTargeting
      *
      * @return self
      */
-    public function setContinueTargeting(?bool $continueTargeting) : self{
+    public function continueTargeting(?bool $continueTargeting) : self{
         $this->continueTargeting = $continueTargeting;
         return $this;
     }
 
     /**
-     * Sets the radius for checking block collisions (listeners).
+     * Radius for checking block collisions (listeners).
      *
-     * @param float|null $blockListeningRadius
+     * @param ?float $blockListeningRadius
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
-    public function setBlockListeningRadius(?float $blockListeningRadius) : self{
+    public function blockListeningRadius(?float $blockListeningRadius) : self{
         $this->blockListeningRadius = $blockListeningRadius === null
             ? null
             : CameraValueGuard::nonNegative($blockListeningRadius, "Camera preset block listening radius");
@@ -270,15 +275,15 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Sets the view offset from the center of the screen.
+     * View offset from the center of the screen.
      *
-     * @param Vector2|null $viewOffset
+     * @param ?Vector2 $viewOffset
      *
      * @return self
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public function setViewOffset(?Vector2 $viewOffset) : self{
+    public function viewOffset(?Vector2 $viewOffset) : self{
         if($viewOffset !== null){
             self::guardVector($viewOffset, "Camera preset view offset");
         }
@@ -287,15 +292,15 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Sets the offset from the entity's position.
+     * Offset from the entity's position.
      *
-     * @param Vector3|null $entityOffset
+     * @param ?Vector3 $entityOffset
      *
      * @return self
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public function setEntityOffset(?Vector3 $entityOffset) : self{
+    public function entityOffset(?Vector3 $entityOffset) : self{
         if($entityOffset !== null){
             self::guardVector($entityOffset, "Camera preset entity offset");
         }
@@ -304,29 +309,29 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Sets the camera radius (distance from pivot).
+     * Camera radius (distance from the pivot).
      *
-     * @param float|null $radius
+     * @param ?float $radius
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
-    public function setRadius(?float $radius) : self{
+    public function radius(?float $radius) : self{
         $this->radius = $radius === null ? null : CameraValueGuard::nonNegative($radius, "Camera preset radius");
         return $this;
     }
 
     /**
-     * Sets the minimum yaw limit.
+     * Minimum yaw limit.
      *
-     * @param float|null $yawLimitMin
+     * @param ?float $yawLimitMin
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
-    public function setYawLimitMin(?float $yawLimitMin) : self{
+    public function yawLimitMin(?float $yawLimitMin) : self{
         $this->yawLimitMin = $yawLimitMin === null
             ? null
             : CameraValueGuard::finite($yawLimitMin, "Camera preset yaw limit minimum");
@@ -334,15 +339,15 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Sets the maximum yaw limit.
+     * Maximum yaw limit.
      *
-     * @param float|null $yawLimitMax
+     * @param ?float $yawLimitMax
      *
      * @return self
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
-    public function setYawLimitMax(?float $yawLimitMax) : self{
+    public function yawLimitMax(?float $yawLimitMax) : self{
         $this->yawLimitMax = $yawLimitMax === null
             ? null
             : CameraValueGuard::finite($yawLimitMax, "Camera preset yaw limit maximum");
@@ -350,90 +355,75 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Sets the audio listener type (e.g., Player or Camera).
+     * Where sounds are heard from. Not set by default (null), so the preset inherits the value of its parent.
      *
-     * Not set by default (null), so the preset inherits the value of its parent preset.
-     *
-     * @param int|null $audioListenerType {@see CameraPreset::AUDIO_LISTENER_TYPE_CAMERA} or
-     *                                    {@see CameraPreset::AUDIO_LISTENER_TYPE_PLAYER}; null to inherit from the
-     *                                    parent.
+     * @param ?AudioListener $audioListener
      *
      * @return self
-     *
-     * @throws \InvalidArgumentException If the value is not one of the CameraPreset audio listener constants.
      */
-    public function setAudioListenerType(?int $audioListenerType) : self{
-        if($audioListenerType !== null &&
-            $audioListenerType !== CameraPreset::AUDIO_LISTENER_TYPE_CAMERA &&
-            $audioListenerType !== CameraPreset::AUDIO_LISTENER_TYPE_PLAYER){
-            throw new \InvalidArgumentException(
-                "Camera preset audio listener type must be CameraPreset::AUDIO_LISTENER_TYPE_CAMERA (" .
-                CameraPreset::AUDIO_LISTENER_TYPE_CAMERA . ") or AUDIO_LISTENER_TYPE_PLAYER (" .
-                CameraPreset::AUDIO_LISTENER_TYPE_PLAYER . "), got $audioListenerType"
-            );
-        }
-        $this->audioListenerType = $audioListenerType;
+    public function audioListener(?AudioListener $audioListener) : self{
+        $this->audioListener = $audioListener;
         return $this;
     }
 
     /**
-     * Enables or disables player effects rendering.
+     * Whether player effects are rendered.
      *
-     * @param bool|null $playerEffects
+     * @param ?bool $playerEffects
      *
      * @return self
      */
-    public function setPlayerEffects(?bool $playerEffects) : self{
+    public function playerEffects(?bool $playerEffects) : self{
         $this->playerEffects = $playerEffects;
         return $this;
     }
 
     /**
-     * Sets the Aim Assist configuration.
+     * Aim assist settings of the preset.
      *
-     * @param CameraPresetAimAssist|null $aimAssist
+     * @param ?PresetAimAssist $aimAssist
      *
      * @return self
      */
-    public function setAimAssist(?CameraPresetAimAssist $aimAssist) : self{
+    public function aimAssist(?PresetAimAssist $aimAssist) : self{
         $this->aimAssist = $aimAssist;
         return $this;
     }
 
     /**
-     * Sets the Control Scheme (input controls).
+     * Control scheme (input controls) of the preset.
      *
-     * @param ControlScheme|null $controlScheme
+     * @param ?ControlScheme $controlScheme
      *
      * @return self
      */
-    public function setControlScheme(?ControlScheme $controlScheme) : self{
+    public function controlScheme(?ControlScheme $controlScheme) : self{
         $this->controlScheme = $controlScheme;
         return $this;
     }
 
     /**
-     * Sets whether the starting rotation is inherited from the previous camera (Bedrock 1.26.60+).
+     * Whether the starting rotation is inherited from the previous camera (Bedrock 1.26.60+).
      *
      * @param bool $applyInheritedStartingRotation
      *
      * @return self
      */
-    public function setApplyInheritedStartingRotation(bool $applyInheritedStartingRotation) : self{
+    public function applyInheritedStartingRotation(bool $applyInheritedStartingRotation) : self{
         $this->applyInheritedStartingRotation = $applyInheritedStartingRotation;
         return $this;
     }
 
     /**
-     * Sets the starting rotation of the camera as (pitch, yaw) (Bedrock 1.26.60+).
+     * Starting rotation as (pitch, yaw) (Bedrock 1.26.60+); null to not set it.
      *
-     * @param Vector2|null $startingRotation null to not set it.
+     * @param ?Vector2 $startingRotation
      *
      * @return self
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public function setStartingRotation(?Vector2 $startingRotation) : self{
+    public function startingRotation(?Vector2 $startingRotation) : self{
         if($startingRotation !== null){
             self::guardVector($startingRotation, "Camera preset starting rotation");
         }
@@ -455,89 +445,40 @@ class CameraPresetBuilder{
     }
 
     /**
-     * Builds the final CameraPreset object without registering it.
+     * Builds the definition without registering it.
      *
      * Pass the result to {@see CameraPresetRegistry::register()} to make the preset usable by the cameras. The
-     * registry checks that the parent is registered and normalizes the name.
+     * registry checks that the parent is registered.
      *
-     * @return CameraPreset
+     * @return CameraPresetDefinition
+     * @throws \InvalidArgumentException If the name is empty.
      */
-    public function build() : CameraPreset{
-        return new CameraPreset(
-            $this->name, $this->parent, $this->x, $this->y, $this->z,
-            $this->pitch, $this->yaw, $this->rotationSpeed, $this->snapToTarget,
-            $this->horizontalRotationLimit, $this->verticalRotationLimit,
-            $this->continueTargeting, $this->blockListeningRadius,
-            $this->viewOffset, $this->entityOffset, $this->radius,
-            $this->yawLimitMin, $this->yawLimitMax, $this->audioListenerType,
-            $this->playerEffects, $this->aimAssist, $this->controlScheme,
-            $this->applyInheritedStartingRotation, $this->startingRotation
-        );
-    }
-
-    /**
-     * A static helper to create a CameraPreset using PHP's named arguments.
-     *
-     * Since the PMMP CameraPreset constructor lacks default values for its nullable parameters,
-     * this method provides them as null by default, allowing you to skip unnecessary arguments.
-     * The parameters have the same meaning as the setters of this builder.
-     *
-     * @param string $name   The unique name of the preset.
-     * @param string $parent The name of the parent preset to inherit from, or an empty string for none.
-     *
-     * @return CameraPreset The preset, ready for {@see CameraPresetRegistry::register()}.
-     */
-    public static function createDirect(
-        string $name,
-        string $parent = "",
-        ?float $x = null,
-        ?float $y = null,
-        ?float $z = null,
-        ?float $pitch = null,
-        ?float $yaw = null,
-        ?float $rotationSpeed = null,
-        ?bool $snapToTarget = null,
-        ?Vector2 $horizontalRotationLimit = null,
-        ?Vector2 $verticalRotationLimit = null,
-        ?bool $continueTargeting = null,
-        ?float $blockListeningRadius = null,
-        ?Vector2 $viewOffset = null,
-        ?Vector3 $entityOffset = null,
-        ?float $radius = null,
-        ?float $yawLimitMin = null,
-        ?float $yawLimitMax = null,
-        ?int $audioListenerType = null,
-        ?bool $playerEffects = null,
-        ?CameraPresetAimAssist $aimAssist = null,
-        ?ControlScheme $controlScheme = null,
-        bool $applyInheritedStartingRotation = false,
-        ?Vector2 $startingRotation = null
-    ) : CameraPreset{
-        return new CameraPreset(
-            $name,
-            $parent,
-            $x,
-            $y,
-            $z,
-            $pitch,
-            $yaw,
-            $rotationSpeed,
-            $snapToTarget,
-            $horizontalRotationLimit,
-            $verticalRotationLimit,
-            $continueTargeting,
-            $blockListeningRadius,
-            $viewOffset,
-            $entityOffset,
-            $radius,
-            $yawLimitMin,
-            $yawLimitMax,
-            $audioListenerType,
-            $playerEffects,
-            $aimAssist,
-            $controlScheme,
-            $applyInheritedStartingRotation,
-            $startingRotation
+    public function build() : CameraPresetDefinition{
+        return new CameraPresetDefinition(
+            $this->name,
+            $this->parent,
+            $this->x,
+            $this->y,
+            $this->z,
+            $this->pitch,
+            $this->yaw,
+            $this->rotationSpeed,
+            $this->snapToTarget,
+            $this->horizontalRotationLimit,
+            $this->verticalRotationLimit,
+            $this->continueTargeting,
+            $this->blockListeningRadius,
+            $this->viewOffset,
+            $this->entityOffset,
+            $this->radius,
+            $this->yawLimitMin,
+            $this->yawLimitMax,
+            $this->audioListener,
+            $this->playerEffects,
+            $this->aimAssist,
+            $this->controlScheme,
+            $this->applyInheritedStartingRotation,
+            $this->startingRotation
         );
     }
 }

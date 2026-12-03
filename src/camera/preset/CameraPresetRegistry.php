@@ -28,34 +28,28 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\camera\preset;
 
 use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\type\AudioListener;
+use kim\present\cameraapi\type\ProtocolConverter;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraPreset;
+use pocketmine\network\mcpe\protocol\types\camera\CameraPresetAimAssist;
 use pocketmine\player\Player;
 use pocketmine\Server;
 
 /**
- * Registry for managing and synchronizing all camera presets.
+ * Registry of all camera presets, which synchronizes them with the clients.
  *
- * This manager handles the sequential ID allocation starting from 0.
- * These IDs are mapped to the order of registration and are strictly required
- * for the Minecraft client to correctly identify presets via network packets.
+ * The registry follows the same rules as {@see \kim\present\cameraapi\aimassist\AimAssistRegistry} and
+ * {@see \kim\present\cameraapi\hud\HudPresetRegistry}: {@see self::register()} rejects a name that is taken,
+ * {@see self::replace()} needs a name that is registered, names are case-insensitive (normalized to lowercase), and
+ * the built-in presets can be neither replaced nor unregistered.
  *
- * Preset names are case-insensitive: they are normalized to lowercase when registered, and the normalized name is
- * the one stored in the registry and sent to the client in the presets packet.
+ * The client identifies a preset by its position in the list that is sent to it. That position is an internal detail
+ * and not exposed: refer to presets by name.
  */
 final class CameraPresetRegistry{
-
-    /**
-     * Init from {@see self::checkInit()}
-     *
-     * @var array<string, CameraPresetData> normalized name => data, in registration (= network ID) order
-     */
-    private static array $members;
-
-    /** Whether vanilla presets have been registered (enables syncing on later registrations). */
-    private static bool $initialized = false;
 
     public const PRESET_FIRST_PERSON = "minecraft:first_person";
     public const PRESET_FIXED_BOOM = "minecraft:fixed_boom";
@@ -64,23 +58,30 @@ final class CameraPresetRegistry{
     public const PRESET_THIRD_PERSON = "minecraft:third_person";
     public const PRESET_THIRD_PERSON_FRONT = "minecraft:third_person_front";
 
-    /** Number of vanilla presets, which hold the fixed network IDs 0 to 5. */
+    /** Number of vanilla presets, which hold the fixed positions 0 to 5 in the list. */
     private const VANILLA_COUNT = 6;
+
+    /**
+     * Init from {@see self::checkInit()}
+     *
+     * @var array<string, CameraPresetDefinition> normalized name => definition, in registration (= list) order
+     */
+    private static array $members;
+
+    /** Whether vanilla presets have been registered (enables syncing on later registrations). */
+    private static bool $initialized = false;
 
     /**
      * Registers the built-in presets (and sends them to all online players) if that has not happened yet.
      *
      * Called when the plugin enables; any other access initializes the registry lazily as well.
      *
-     * @throws \InvalidArgumentException
+     * @internal Called by the plugin.
      */
     public static function init() : void{
         self::checkInit();
     }
 
-    /**
-     * @throws \InvalidArgumentException
-     */
     private static function setup() : void{
         self::registerVanillaPresets();
         self::$initialized = true;
@@ -88,46 +89,33 @@ final class CameraPresetRegistry{
     }
 
     /**
-     * Register vanilla camera presets.
+     * Registers the vanilla camera presets, in the order of the vanilla Minecraft BE client.
      *
-     * These presets are registered in a specific order to mirror the vanilla Minecraft BE client.
-     *
-     * The values (offsets, radius, etc.) are derived from analyzing vanilla 'CameraPresetsPacket'
-     * to ensure strict protocol compatibility and behavior consistency.
-     *
-     * @throws \InvalidArgumentException
+     * The values (offsets, radius, etc.) are derived from analyzing the vanilla 'CameraPresetsPacket'.
      */
     private static function registerVanillaPresets() : void{
-        self::add(CameraPresetBuilder::createDirect(self::PRESET_FIRST_PERSON));
-        self::add(CameraPresetBuilder::createDirect(
-            name: self::PRESET_FIXED_BOOM,
-            viewOffset: new Vector2(0, 0),
-            entityOffset: new Vector3(0, 0, 0)
-        ));
-        self::add(CameraPresetBuilder::createDirect(
-            name: self::PRESET_FOLLOW_ORBIT,
-            viewOffset: new Vector2(0, 0),
-            entityOffset: new Vector3(0, 0, 0),
-            radius: 10
-        ));
-        self::add(CameraPresetBuilder::createDirect(
-            name: self::PRESET_FREE,
-            x: 0,
-            y: 0,
-            z: 0,
-            pitch: 0,
-            yaw: 0,
-            audioListenerType: CameraPreset::AUDIO_LISTENER_TYPE_CAMERA
-        ));
-        self::add(CameraPresetBuilder::createDirect(self::PRESET_THIRD_PERSON));
-        self::add(CameraPresetBuilder::createDirect(self::PRESET_THIRD_PERSON_FRONT));
+        self::add(CameraPresetBuilder::create(self::PRESET_FIRST_PERSON)->build());
+        self::add(CameraPresetBuilder::create(self::PRESET_FIXED_BOOM)
+            ->viewOffset(new Vector2(0, 0))
+            ->entityOffset(new Vector3(0, 0, 0))
+            ->build());
+        self::add(CameraPresetBuilder::create(self::PRESET_FOLLOW_ORBIT)
+            ->viewOffset(new Vector2(0, 0))
+            ->entityOffset(new Vector3(0, 0, 0))
+            ->radius(10)
+            ->build());
+        self::add(CameraPresetBuilder::create(self::PRESET_FREE)
+            ->x(0)
+            ->y(0)
+            ->z(0)
+            ->pitch(0)
+            ->yaw(0)
+            ->audioListener(AudioListener::CAMERA)
+            ->build());
+        self::add(CameraPresetBuilder::create(self::PRESET_THIRD_PERSON)->build());
+        self::add(CameraPresetBuilder::create(self::PRESET_THIRD_PERSON_FRONT)->build());
     }
 
-    /**
-     * Lazy-inits the registry if necessary.
-     *
-     * @throws \InvalidArgumentException
-     */
     private static function checkInit() : void{
         if(!isset(self::$members)){
             self::$members = [];
@@ -136,11 +124,7 @@ final class CameraPresetRegistry{
     }
 
     /**
-     * Normalizes a preset name (the registry key): lowercase, without surrounding whitespace.
-     *
-     * @param string $name A preset name or parent name as given by the caller.
-     *
-     * @return string The normalized name.
+     * Normalizes a preset name the way the registry keys are: lowercase, without surrounding whitespace.
      */
     private static function normalizeName(string $name) : string{
         return strtolower(trim($name));
@@ -151,134 +135,103 @@ final class CameraPresetRegistry{
      *
      * A parent that is not registered yet only logs a warning.
      *
-     * @throws \InvalidArgumentException If the name is empty or already registered.
+     * @throws \InvalidArgumentException If the name is already registered.
      */
-    private static function add(CameraPreset $preset) : CameraPresetData{
-        $name = self::normalizeName($preset->getName());
-        if($name === ""){
-            throw new \InvalidArgumentException("A camera preset needs a name (e.g. \"myplugin:topdown\")");
-        }
+    private static function add(CameraPresetDefinition $definition) : void{
+        $name = $definition->getName();
         if(isset(self::$members[$name])){
-            throw new \InvalidArgumentException("\"$name\" is already reserved");
+            throw new \InvalidArgumentException("The camera preset \"$name\" is already registered");
         }
+        self::warnIfParentIsMissing($definition);
+        self::$members[$name] = $definition;
+    }
 
-        $parent = self::normalizeName($preset->getParent());
+    private static function warnIfParentIsMissing(CameraPresetDefinition $definition) : void{
+        $parent = $definition->getParent();
         if($parent !== "" && !isset(self::$members[$parent])){
-            // Allowed for compatibility, but the client cannot resolve the inheritance until the parent is sent
+            // Allowed, but the client cannot resolve the inheritance until the parent is sent
             \GlobalLogger::get()->warning(
-                "The parent \"$parent\" of camera preset \"$name\" is not registered yet. " .
-                "Register the parent first (registered presets: " . self::listNames() . ")"
+                "The parent \"$parent\" of camera preset \"{$definition->getName()}\" is not registered yet. " .
+                "Register the parent first (registered presets: " . implode(", ", array_keys(self::$members)) . ")"
             );
         }
-
-        // The packet carries the preset object as is, so it must hold the same name that the registry uses as key
-        if($name !== $preset->getName() || $parent !== $preset->getParent()){
-            $preset = self::copyWithNames($preset, $name, $parent);
-        }
-
-        return self::$members[$name] = new CameraPresetData($name, $preset, count(self::$members));
     }
 
     /**
-     * Returns a copy of the preset with the given name and parent.
+     * Registers a camera preset and sends the updated list to all online players, so presets can also be registered
+     * at runtime.
+     *
+     * To register several presets at once, use {@see self::registerAll()}, which sends the list once.
+     *
+     * @param CameraPresetDefinition $definition The preset, typically built via {@see CameraPresetBuilder}.
+     *
+     * @throws \InvalidArgumentException If the name is already registered. A parent that is not registered yet is
+     *                                   not an error: a warning is logged and the client resolves the inheritance
+     *                                   once the parent is sent, so register the parent first.
      */
-    private static function copyWithNames(CameraPreset $preset, string $name, string $parent) : CameraPreset{
-        return new CameraPreset(
-            $name,
-            $parent,
-            $preset->getXPosition(),
-            $preset->getYPosition(),
-            $preset->getZPosition(),
-            $preset->getPitch(),
-            $preset->getYaw(),
-            $preset->getRotationSpeed(),
-            $preset->getSnapToTarget(),
-            $preset->getHorizontalRotationLimit(),
-            $preset->getVerticalRotationLimit(),
-            $preset->getContinueTargeting(),
-            $preset->getBlockListeningRadius(),
-            $preset->getViewOffset(),
-            $preset->getEntityOffset(),
-            $preset->getRadius(),
-            $preset->getYawLimitMin(),
-            $preset->getYawLimitMax(),
-            $preset->getAudioListenerType(),
-            $preset->getPlayerEffects(),
-            $preset->getAimAssist(),
-            $preset->getControlScheme(),
-            $preset->isApplyInheritedStartingRotation(),
-            $preset->getStartingRotation()
-        );
-    }
-
-    /**
-     * Registers a camera preset and generates a CameraPresetData object.
-     *
-     * This method assigns a unique sequential ID to the preset based on the current
-     * registration count, ensuring compatibility with the client-side preset index.
-     * The updated preset list is sent to all online players, so presets can also be
-     * registered at runtime.
-     *
-     * The name (and the parent name) is normalized to lowercase, and the normalized name is what the client
-     * receives. To register several presets at once, use {@see self::registerAll()}, which sends the list once.
-     *
-     * @param CameraPreset $preset The preset object, typically built via {@see CameraPresetBuilder}.
-     *
-     * @return CameraPresetData The immutable data record for the registered preset.
-     * @throws \InvalidArgumentException If the name is empty or already registered. A parent that is not registered
-     *                                   yet is not an error: a warning is logged and the client resolves the
-     *                                   inheritance once the parent is sent, so register the parent first.
-     */
-    public static function register(CameraPreset $preset) : CameraPresetData{
+    public static function register(CameraPresetDefinition $definition) : void{
         self::checkInit();
 
-        $data = self::add($preset);
-        if(self::$initialized){
-            self::sendToAll();
-        }
-        return $data;
+        self::add($definition);
+        self::sendToAll();
     }
 
     /**
      * Registers several camera presets in order and sends the preset list to all online players only once.
      *
-     * A preset can use a preset that comes earlier in the same call as its parent; a parent that is registered nowhere
-     * only logs a warning. Either all presets are registered or, if one is invalid, none of them.
+     * A preset can use a preset that comes earlier in the same call as its parent. Either all presets are registered
+     * or, if one is invalid, none of them.
      *
-     * @param CameraPreset ...$presets The presets, typically built via {@see CameraPresetBuilder}.
+     * @param CameraPresetDefinition ...$definitions The presets, typically built via {@see CameraPresetBuilder}.
      *
-     * @return CameraPresetData[] The data records of the registered presets, in the given order.
-     * @throws \InvalidArgumentException If a preset has no name, or the name is already registered (or repeated in the
-     *                                   call). A parent that is not registered yet only logs a warning.
+     * @throws \InvalidArgumentException If a name is already registered (or repeated in the call).
      */
-    public static function registerAll(CameraPreset ...$presets) : array{
+    public static function registerAll(CameraPresetDefinition ...$definitions) : void{
         self::checkInit();
 
         $before = self::$members;
-        $registered = [];
         try{
-            foreach($presets as $preset){
-                $registered[] = self::add($preset);
+            foreach($definitions as $definition){
+                self::add($definition);
             }
         }catch(\InvalidArgumentException $e){
             self::$members = $before;
             throw $e;
         }
 
-        if(self::$initialized && count($registered) > 0){
+        if($definitions !== []){
             self::sendToAll();
         }
-        return $registered;
+    }
+
+    /**
+     * Replaces the definition of a registered camera preset, keeping its position, and sends the updated list to all
+     * online players.
+     *
+     * @param CameraPresetDefinition $definition The new definition; the name selects the preset to replace.
+     *
+     * @throws \InvalidArgumentException If no preset is registered under that name, or it is a vanilla preset, which
+     *                                   cannot be replaced.
+     */
+    public static function replace(CameraPresetDefinition $definition) : void{
+        self::checkInit();
+
+        $name = $definition->getName();
+        if(!isset(self::$members[$name])){
+            throw new \InvalidArgumentException("The camera preset \"$name\" is not registered, use register()");
+        }
+        self::assertNotVanilla($name, "replaced");
+        self::warnIfParentIsMissing($definition);
+        self::$members[$name] = $definition;
+        self::sendToAll();
     }
 
     /**
      * Removes a custom camera preset and sends the updated list to all online players.
      *
-     * Network IDs are positions in the registration order, so the IDs of the presets registered after the removed one
-     * shift down by one. Do not keep {@see CameraPresetData} objects (or their IDs) of those presets: look them up
-     * again with {@see self::get()}.
-     *
-     * Sessions whose current camera `set` uses the removed preset get the camera cleared.
+     * The presets registered after the removed one move up in the list that the clients use, which the plugin keeps
+     * in sync: sessions whose camera `set` uses the removed preset get the camera cleared, and the others keep
+     * pointing at the preset they used.
      *
      * @param string $name The case-insensitive name of the preset.
      *
@@ -290,15 +243,12 @@ final class CameraPresetRegistry{
         self::checkInit();
 
         $key = self::normalizeName($name);
-        $data = self::$members[$key] ?? null;
-        if($data === null){
+        if(!isset(self::$members[$key])){
             return false;
         }
-        if($data->getId() < self::VANILLA_COUNT){
-            throw new \InvalidArgumentException("The vanilla camera preset \"$key\" cannot be unregistered");
-        }
+        self::assertNotVanilla($key, "unregistered");
         foreach(self::$members as $other){
-            if(self::normalizeName($other->getPreset()->getParent()) === $key){
+            if($other->getParent() === $key){
                 throw new \LogicException(
                     "Cannot unregister \"$key\" because \"{$other->getName()}\" uses it as its parent. " .
                     "Unregister \"{$other->getName()}\" first"
@@ -306,15 +256,17 @@ final class CameraPresetRegistry{
             }
         }
 
-        unset(self::$members[$key]);
-        /** @var array<int, int|null> $idMap old ID => new ID */
-        $idMap = [$data->getId() => null];
-        $reindexed = [];
-        foreach(array_values(self::$members) as $id => $member){
-            $idMap[$member->getId()] = $id;
-            $reindexed[$member->getName()] = new CameraPresetData($member->getName(), $member->getPreset(), $id);
+        /** @var array<int, int|null> $idMap old position => new position */
+        $idMap = [];
+        $newId = 0;
+        foreach(array_keys(self::$members) as $oldId => $memberName){
+            if($memberName === $key){
+                $idMap[$oldId] = null;
+            }else{
+                $idMap[$oldId] = $newId++;
+            }
         }
-        self::$members = $reindexed;
+        unset(self::$members[$key]);
 
         self::sendToAll();
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
@@ -324,96 +276,152 @@ final class CameraPresetRegistry{
     }
 
     /**
-     * Retrieves a registered camera preset by its name.
-     *
-     * @param string $name The case-insensitive unique identifier (e.g., "minecraft:free").
-     *
-     * @return CameraPresetData|null The preset data object if found, or null otherwise.
+     * @throws \InvalidArgumentException If the preset is one of the vanilla presets.
      */
-    public static function get(string $name) : ?CameraPresetData{
+    private static function assertNotVanilla(string $name, string $action) : void{
+        $position = array_search($name, array_keys(self::$members), true);
+        if($position !== false && $position < self::VANILLA_COUNT){
+            throw new \InvalidArgumentException("The vanilla camera preset \"$name\" cannot be $action");
+        }
+    }
+
+    /**
+     * Returns a registered camera preset.
+     *
+     * @param string $name The case-insensitive name (e.g. "minecraft:free").
+     *
+     * @return CameraPresetDefinition|null The definition, or null if no preset is registered under that name.
+     */
+    public static function get(string $name) : ?CameraPresetDefinition{
         self::checkInit();
 
         return self::$members[self::normalizeName($name)] ?? null;
     }
 
     /**
-     * Retrieves the network-compatible ID associated with a preset name.
+     * Whether a camera preset is registered under the given name.
      *
-     * @param string $name The unique identifier of the preset.
+     * @param string $name The case-insensitive name of the preset.
      *
-     * @return int|null The sequential ID as an integer, or null if the preset is not registered.
+     * @return bool
      */
-    public static function getIdByName(string $name) : ?int{
-        return self::get($name)?->getId();
-    }
-
-    /**
-     * Determines whether a camera preset is currently registered in the registry.
-     *
-     * @param string $name The case-insensitive unique identifier of the preset.
-     *
-     * @return bool True if registered, false otherwise.
-     */
-    public static function isRegistered(string $name) : bool{
+    public static function has(string $name) : bool{
         self::checkInit();
+
         return isset(self::$members[self::normalizeName($name)]);
     }
 
     /**
-     * Returns an array of all currently registered camera preset data.
+     * Returns all registered camera presets.
      *
-     * @return CameraPresetData[] A list containing all registered presets.
+     * @return array<string, CameraPresetDefinition> Normalized name => definition, in registration order.
      */
     public static function getAll() : array{
         self::checkInit();
-        return array_values(self::$members);
+
+        return self::$members;
     }
 
     /**
-     * Creates the error message for a preset name that is not registered, listing the registered presets.
+     * Returns the position of a preset in the list sent to the clients, which the protocol uses to refer to it.
      *
-     * @param string $name The name that was not found.
+     * Positions shift when a preset is unregistered, so never store the result.
      *
-     * @return string The message, with a hint on how to register custom presets.
-     * @throws \InvalidArgumentException
+     * @param string $name The case-insensitive name of the preset.
      *
-     * @internal Used by the camera builders.
+     * @return int|null The position, or null if the preset is not registered.
+     *
+     * @internal Used to build packets.
      */
-    public static function createUnknownPresetMessage(string $name) : string{
+    public static function getNetworkId(string $name) : ?int{
         self::checkInit();
 
-        return "Unknown camera preset: \"$name\". Registered presets: " . self::listNames() .
-            ". Register custom presets with CameraPresetRegistry::register()";
+        $position = array_search(self::normalizeName($name), array_keys(self::$members), true);
+        return $position === false ? null : $position;
     }
 
     /**
-     * Returns the registered preset names as a comma separated list.
+     * Returns the name of the preset at a position of the list sent to the clients.
+     *
+     * @param int $networkId The position, see {@see self::getNetworkId()}.
+     *
+     * @return string|null The normalized name, or null if there is no preset at that position.
+     *
+     * @internal Used to read back packets.
      */
-    private static function listNames() : string{
-        return implode(", ", array_keys(self::$members));
+    public static function getNameByNetworkId(int $networkId) : ?string{
+        self::checkInit();
+
+        return array_keys(self::$members)[$networkId] ?? null;
     }
 
     /**
      * Aggregates all registered presets into a CameraPresetsPacket.
      *
-     * This packet must be sent to the client to initialize the available camera
-     * types before any specific camera commands or transitions can be executed.
-     *
      * @return CameraPresetsPacket The packet containing all preset definitions.
+     *
+     * @internal Used by the plugin to synchronize the clients.
      */
     public static function createCameraPresetsPacket() : CameraPresetsPacket{
-        return CameraPresetsPacket::create(array_map(
-            fn(CameraPresetData $data) : CameraPreset => $data->getPreset(),
-            self::getAll()
-        ));
+        self::checkInit();
+
+        return CameraPresetsPacket::create(array_values(array_map(
+            self::toProtocol(...),
+            self::$members
+        )));
+    }
+
+    private static function toProtocol(CameraPresetDefinition $definition) : CameraPreset{
+        $aimAssist = $definition->getAimAssist();
+        $audioListener = $definition->getAudioListener();
+        $controlScheme = $definition->getControlScheme();
+        $targetMode = $aimAssist?->getTargetMode();
+        return new CameraPreset(
+            $definition->getName(),
+            $definition->getParent(),
+            $definition->getX(),
+            $definition->getY(),
+            $definition->getZ(),
+            $definition->getPitch(),
+            $definition->getYaw(),
+            $definition->getRotationSpeed(),
+            $definition->getSnapToTarget(),
+            $definition->getHorizontalRotationLimit(),
+            $definition->getVerticalRotationLimit(),
+            $definition->getContinueTargeting(),
+            $definition->getBlockListeningRadius(),
+            $definition->getViewOffset(),
+            $definition->getEntityOffset(),
+            $definition->getRadius(),
+            $definition->getYawLimitMin(),
+            $definition->getYawLimitMax(),
+            $audioListener === null ? null : ProtocolConverter::toAudioListener($audioListener),
+            $definition->getPlayerEffects(),
+            $aimAssist === null ? null : new CameraPresetAimAssist(
+                $aimAssist->getPresetId(),
+                $targetMode === null ? null : ProtocolConverter::toTargetMode($targetMode),
+                $aimAssist->getViewAngle(),
+                $aimAssist->getDistance()
+            ),
+            $controlScheme === null ? null : ProtocolConverter::toControlScheme($controlScheme),
+            $definition->isApplyInheritedStartingRotation(),
+            $definition->getStartingRotation()
+        );
     }
 
     /**
      * Broadcasts the full list of camera presets to all online players that have a session. A player who has not
      * joined yet (no session) is skipped: the client is not ready for the packet before the game started, and the
      * plugin sends the list when the player joins.
+     *
+     * Does nothing while the built-in presets are being registered.
+     *
+     * @internal Called by the registry itself.
      */
     public static function sendToAll() : void{
+        if(!self::$initialized){
+            return;
+        }
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
             // A player without a session has not joined yet and gets the list in the join handler of the plugin
             if(Camera::get($player) !== null){
@@ -425,10 +433,9 @@ final class CameraPresetRegistry{
     /**
      * Synchronizes the camera preset list with a specific player.
      *
-     * This ensures the client-side registry matches the server-side definitions,
-     * which is a prerequisite for using custom or vanilla camera presets.
-     *
      * @param Player $player The recipient of the presets packet.
+     *
+     * @internal Called by the plugin when a player joins.
      */
     public static function sendTo(Player $player) : void{
         $player->getNetworkSession()->sendDataPacket(self::createCameraPresetsPacket());

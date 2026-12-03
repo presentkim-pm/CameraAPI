@@ -28,79 +28,87 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\hud;
 
 /**
- * Registry for reusable {@see HudPreset} definitions.
+ * Registry of HUD presets.
  *
- * Presets are stored under case-insensitive string keys and can be combined
- * with {@see HudPreset::send()} to switch HUD layouts in a single call.
+ * The registry follows the same rules as {@see \kim\present\cameraapi\camera\preset\CameraPresetRegistry} and
+ * {@see \kim\present\cameraapi\aimassist\AimAssistRegistry}: {@see self::register()} rejects a name that is taken,
+ * {@see self::replace()} needs a name that is registered, names are case-insensitive (normalized to lowercase), and
+ * the built-in presets can be neither replaced nor unregistered. Nothing is sent to the clients when the registry
+ * changes: a preset is sent when it is applied.
  */
 final class HudPresetRegistry{
 
-    /** Built-in preset: all HUD elements visible. */
-    public const PRESET_DEFAULT = "DEFAULT";
+    /** Built-in preset that shows every HUD element. */
+    public const PRESET_DEFAULT = "default";
 
-    /** Built-in preset: all HUD elements hidden. */
-    public const PRESET_CLEAR = "CLEAR";
+    /** Built-in preset that hides every HUD element. */
+    public const PRESET_CLEAR = "clear";
 
-    /**
-     * Registered presets (built-in + custom), keyed by lowercased name.
-     *
-     * @var array<string, HudPreset>
-     */
+    /** @var array<string, HudPreset> */
     private static array $members;
 
-    /**
-     * Registers built-in presets. Called once by {@see self::checkInit()}.
-     *
-     * @internal
-     */
-    private static function setup() : void{
-        self::register(self::PRESET_DEFAULT, new HudPreset());
-        self::register(self::PRESET_CLEAR, HudPreset::fromVisibleElements([]));
-    }
-
-    /**
-     * Ensures the registry is initialized (built-in presets registered).
-     *
-     * @internal
-     */
     private static function checkInit() : void{
         if(!isset(self::$members)){
             self::$members = [];
-            self::setup();
+            self::$members[self::PRESET_DEFAULT] = HudPreset::createHiding(self::PRESET_DEFAULT);
+            self::$members[self::PRESET_CLEAR] = HudPreset::create(self::PRESET_CLEAR);
         }
     }
 
-    /**
-     * Registers a preset under the given name.
-     *
-     * Names are case-insensitive. Registering again under the same name
-     * overwrites the previous preset (including built-in names) without an error.
-     *
-     * @param string    $name   Logical name for the preset.
-     * @param HudPreset $preset The preset to register.
-     */
-    public static function register(string $name, HudPreset $preset) : void{
-        self::checkInit();
-        self::$members[strtolower($name)] = $preset;
+    private static function isBuiltIn(string $name) : bool{
+        return $name === self::PRESET_DEFAULT || $name === self::PRESET_CLEAR;
     }
 
     /**
-     * Removes a custom preset from the registry.
+     * Registers a HUD preset.
      *
-     * Sessions that already applied the preset keep it as their current HUD.
+     * @param HudPreset $preset
+     *
+     * @throws \InvalidArgumentException If a preset with that name is already registered.
+     */
+    public static function register(HudPreset $preset) : void{
+        self::checkInit();
+        $name = $preset->getName();
+        if(isset(self::$members[$name])){
+            throw new \InvalidArgumentException("The HUD preset \"$name\" is already registered");
+        }
+        self::$members[$name] = $preset;
+    }
+
+    /**
+     * Replaces a registered HUD preset. Sessions that already applied it keep what they have until it is applied
+     * again.
+     *
+     * @param HudPreset $preset The new preset; the name selects the preset to replace.
+     *
+     * @throws \InvalidArgumentException If no preset is registered under that name, or it is a built-in one.
+     */
+    public static function replace(HudPreset $preset) : void{
+        self::checkInit();
+        $name = $preset->getName();
+        if(!isset(self::$members[$name])){
+            throw new \InvalidArgumentException("The HUD preset \"$name\" is not registered, use register()");
+        }
+        if(self::isBuiltIn($name)){
+            throw new \InvalidArgumentException("The built-in HUD preset \"$name\" cannot be replaced");
+        }
+        self::$members[$name] = $preset;
+    }
+
+    /**
+     * Removes a HUD preset.
      *
      * @param string $name Case-insensitive preset name.
      *
      * @return bool Whether a preset was removed.
      *
-     * @throws \InvalidArgumentException If the name is a built-in preset ({@see self::PRESET_DEFAULT},
-     *                                   {@see self::PRESET_CLEAR}).
+     * @throws \InvalidArgumentException If the preset is a built-in one.
      */
     public static function unregister(string $name) : bool{
         self::checkInit();
-        $key = strtolower($name);
-        if($key === strtolower(self::PRESET_DEFAULT) || $key === strtolower(self::PRESET_CLEAR)){
-            throw new \InvalidArgumentException("The built-in HUD preset \"$name\" cannot be unregistered");
+        $key = strtolower(trim($name));
+        if(self::isBuiltIn($key)){
+            throw new \InvalidArgumentException("The built-in HUD preset \"$key\" cannot be unregistered");
         }
         if(!isset(self::$members[$key])){
             return false;
@@ -112,37 +120,33 @@ final class HudPresetRegistry{
     /**
      * Retrieves a preset by name.
      *
-     * @param string $name Case-insensitive preset name (e.g. {@see self::PRESET_DEFAULT}, {@see self::PRESET_CLEAR}).
+     * @param string $name Case-insensitive preset name (e.g. {@see self::PRESET_DEFAULT}).
      *
      * @return HudPreset|null The preset if found, null otherwise.
      */
     public static function get(string $name) : ?HudPreset{
         self::checkInit();
 
-        return self::$members[strtolower($name)] ?? null;
+        return self::$members[strtolower(trim($name))] ?? null;
     }
 
     /**
      * Checks whether a preset with the given name is registered.
      *
      * @param string $name Case-insensitive preset name.
-     *
-     * @return bool
      */
-    public static function isRegistered(string $name) : bool{
+    public static function has(string $name) : bool{
         return self::get($name) !== null;
     }
 
     /**
-     * Returns all registered presets (built-in and custom), keyed by lowercased name.
+     * Returns all registered presets (built-in and custom).
      *
-     * @return array<string, HudPreset>
+     * @return array<string, HudPreset> Name => preset, in registration order.
      */
     public static function getAll() : array{
         self::checkInit();
 
         return self::$members;
     }
-
 }
-

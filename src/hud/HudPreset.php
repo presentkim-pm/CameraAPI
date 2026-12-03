@@ -27,151 +27,88 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\hud;
 
-use kim\present\cameraapi\Camera;
-use kim\present\cameraapi\session\CameraSession;
-use pocketmine\network\mcpe\protocol\types\hud\HudElement;
-use pocketmine\player\Player;
+use kim\present\cameraapi\type\HudElement;
 
 /**
- * Immutable description of a HUD layout.
+ * A named set of visible HUD elements, registered in {@see HudPresetRegistry}.
  *
- * Each property corresponds to a specific {@see HudElement}; when true, the
- * element is intended to be visible for the preset, otherwise it will be
- * hidden when the preset is applied.
- *
- * The constructor defaults all flags to true so that you can conveniently use
- * PHP named parameters to override only the elements you want to change:
- *
- *  $cinematic = new HudPreset(
- *      paperDoll: false,
- *      armor: false,
- *      /* ... *\/
- *  );
+ * An immutable value object. Applying a preset hides every HUD element first and then shows the elements of the
+ * preset. The name is normalized to lowercase.
  */
 final readonly class HudPreset{
 
-    /**
-     * Maps preset property names to {@see HudElement} enum cases.
-     *
-     * @var array<string, HudElement>
-     */
-    private const HUD_ELEMENT_MAP = [
-        "paperDoll" => HudElement::PAPER_DOLL,
-        "armor" => HudElement::ARMOR,
-        "tooltips" => HudElement::TOOLTIPS,
-        "touchControls" => HudElement::TOUCH_CONTROLS,
-        "crosshair" => HudElement::CROSSHAIR,
-        "hotbar" => HudElement::HOTBAR,
-        "health" => HudElement::HEALTH,
-        "xp" => HudElement::XP,
-        "food" => HudElement::FOOD,
-        "airBubbles" => HudElement::AIR_BUBBLES,
-        "horseHealth" => HudElement::HORSE_HEALTH,
-        "statusEffects" => HudElement::STATUS_EFFECTS,
-        "itemText" => HudElement::ITEM_TEXT,
-    ];
+    private string $name;
+    /** @var list<HudElement> */
+    private array $visibleElements;
 
     /**
-     * @param bool $paperDoll     Paper doll (player model) visibility.
-     * @param bool $armor         Armor bar visibility.
-     * @param bool $tooltips      Tooltip visibility.
-     * @param bool $touchControls Touch control hints visibility.
-     * @param bool $crosshair     Crosshair visibility.
-     * @param bool $hotbar        Hotbar visibility.
-     * @param bool $health        Health bar visibility.
-     * @param bool $xp            Experience bar visibility.
-     * @param bool $food          Food bar visibility.
-     * @param bool $airBubbles    Air bubbles (underwater) visibility.
-     * @param bool $horseHealth   Horse health bar visibility.
-     * @param bool $statusEffects Status effect icons visibility.
-     * @param bool $itemText      Item name text visibility.
-     */
-    public function __construct(
-        public bool $paperDoll = true,
-        public bool $armor = true,
-        public bool $tooltips = true,
-        public bool $touchControls = true,
-        public bool $crosshair = true,
-        public bool $hotbar = true,
-        public bool $health = true,
-        public bool $xp = true,
-        public bool $food = true,
-        public bool $airBubbles = true,
-        public bool $horseHealth = true,
-        public bool $statusEffects = true,
-        public bool $itemText = true
-    ){}
-
-    /**
-     * Applies this HUD preset to the given target.
+     * @param string     $name           Name of the preset (case-insensitive).
+     * @param HudElement ...$visible The elements that are shown; every other element is hidden.
      *
-     * This delegates to {@see CameraSession::hud()}, so the preset is remembered by the player's session. When a
-     * {@see Player} is given, their session is used (and created if needed); nothing is sent if they are offline.
-     *
-     * @param CameraSession|Player $target
+     * @throws \InvalidArgumentException If the name is empty.
      */
-    public function send(CameraSession|Player $target) : void{
-        if($target instanceof Player){
-            if(!$target->isConnected()){
-                return;
-            }
-            $target = Camera::of($target);
+    private function __construct(string $name, HudElement ...$visible){
+        $normalized = strtolower(trim($name));
+        if($normalized === ""){
+            throw new \InvalidArgumentException("A HUD preset needs a name");
         }
-        $target->hud($this);
+        $this->name = $normalized;
+        // Keep the declaration order of the enum and drop duplicates
+        $this->visibleElements = array_values(array_filter(
+            HudElement::cases(),
+            static fn(HudElement $element) : bool => in_array($element, $visible, true)
+        ));
     }
 
     /**
-     * Returns every HUD element known to the plugin, in the order they are hidden by {@see self::send()}.
+     * Creates a preset that shows only the given elements.
      *
-     * @return list<HudElement>
+     * @param string     $name       Name of the preset (case-insensitive).
+     * @param HudElement ...$visible The elements that are shown; every other element is hidden.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If the name is empty.
      */
-    public static function getAllElements() : array{
-        return array_values(self::HUD_ELEMENT_MAP);
+    public static function create(string $name, HudElement ...$visible) : self{
+        return new self($name, ...$visible);
     }
 
     /**
-     * Returns the list of HUD elements that are enabled (visible) in this preset.
+     * Creates a preset that shows every element except the given ones.
+     *
+     * @param string     $name    Name of the preset (case-insensitive).
+     * @param HudElement ...$hidden The elements that are hidden.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If the name is empty.
+     */
+    public static function createHiding(string $name, HudElement ...$hidden) : self{
+        return new self($name, ...array_filter(
+            HudElement::cases(),
+            static fn(HudElement $element) : bool => !in_array($element, $hidden, true)
+        ));
+    }
+
+    /**
+     * Returns the normalized (lowercase) name of the preset.
+     */
+    public function getName() : string{
+        return $this->name;
+    }
+
+    /**
+     * Returns the elements this preset shows, in the order of {@see HudElement::cases()}.
      *
      * @return list<HudElement>
      */
     public function getVisibleElements() : array{
-        $elements = [];
-        foreach(self::HUD_ELEMENT_MAP as $key => $element){
-            if($this->{$key}){
-                $elements[] = $element;
-            }
-        }
-        return $elements;
+        return $this->visibleElements;
     }
 
     /**
-     * Creates a preset where only the given HUD elements are visible.
-     *
-     * @param list<HudElement> $visibleElements HUD elements that should be visible; all others are hidden.
-     *
-     * @return self
+     * Whether this preset shows the given element.
      */
-    public static function fromVisibleElements(array $visibleElements) : self{
-        $flags = [];
-        foreach($visibleElements as $element){
-            $flags[$element->value] = true;
-        }
-
-        return new self(
-            paperDoll: isset($flags[HudElement::PAPER_DOLL->value]),
-            armor: isset($flags[HudElement::ARMOR->value]),
-            tooltips: isset($flags[HudElement::TOOLTIPS->value]),
-            touchControls: isset($flags[HudElement::TOUCH_CONTROLS->value]),
-            crosshair: isset($flags[HudElement::CROSSHAIR->value]),
-            hotbar: isset($flags[HudElement::HOTBAR->value]),
-            health: isset($flags[HudElement::HEALTH->value]),
-            xp: isset($flags[HudElement::XP->value]),
-            food: isset($flags[HudElement::FOOD->value]),
-            airBubbles: isset($flags[HudElement::AIR_BUBBLES->value]),
-            horseHealth: isset($flags[HudElement::HORSE_HEALTH->value]),
-            statusEffects: isset($flags[HudElement::STATUS_EFFECTS->value]),
-            itemText: isset($flags[HudElement::ITEM_TEXT->value])
-        );
+    public function isVisible(HudElement $element) : bool{
+        return in_array($element, $this->visibleElements, true);
     }
 }
-

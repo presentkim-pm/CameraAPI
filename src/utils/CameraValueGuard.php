@@ -25,15 +25,18 @@
 
 declare(strict_types=1);
 
-namespace kim\present\cameraapi\camera\builder;
+namespace kim\present\cameraapi\utils;
 
-use pocketmine\network\mcpe\protocol\CameraShakePacket;
+use pocketmine\math\Vector2;
+use pocketmine\math\Vector3;
 
 /**
- * Value range checks shared by the camera builders.
+ * Value range checks shared by the commands and builders.
  *
- * Builders validate plain values (ranges, NaN / INF) in their setters so the mistake is reported at the offending
- * call. References to registries (such as preset names) are checked later, when the instruction is built or sent.
+ * Plain values (ranges, NaN / INF) are validated when a command or definition is created, so the mistake is reported
+ * at the offending call. References to registries (such as preset names) are checked later, when a command is applied.
+ *
+ * @internal Not part of the API; may change in any release.
  */
 final class CameraValueGuard{
 
@@ -57,23 +60,24 @@ final class CameraValueGuard{
     }
 
     /**
-     * Requires a camera shake type of the protocol.
+     * Requires all components of a vector to be finite numbers.
      *
-     * @param int    $type  The value to check.
-     * @param string $label A short description of the value for the error message.
+     * @template T of Vector2|Vector3
      *
-     * @return int The same value.
+     * @param T      $vector The vector to check.
+     * @param string $label  A short description of the vector for the error message.
      *
-     * @throws \InvalidArgumentException If the type is neither CameraShakePacket::TYPE_POSITIONAL nor TYPE_ROTATIONAL.
+     * @return T The same vector.
+     *
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
-    public static function shakeType(int $type, string $label = "Camera shake type") : int{
-        if($type !== CameraShakePacket::TYPE_POSITIONAL && $type !== CameraShakePacket::TYPE_ROTATIONAL){
-            throw new \InvalidArgumentException(
-                "$label must be CameraShakePacket::TYPE_POSITIONAL (" . CameraShakePacket::TYPE_POSITIONAL .
-                ") or TYPE_ROTATIONAL (" . CameraShakePacket::TYPE_ROTATIONAL . "), got $type"
-            );
+    public static function finiteVector(Vector2|Vector3 $vector, string $label) : Vector2|Vector3{
+        self::finite($vector->x, $label);
+        self::finite($vector->y, $label);
+        if($vector instanceof Vector3){
+            self::finite($vector->z, $label);
         }
-        return $type;
+        return $vector;
     }
 
     /**

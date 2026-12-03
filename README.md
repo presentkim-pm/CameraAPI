@@ -48,6 +48,8 @@
   - [3. `CameraTimeline` (Cutscenes / Sequences)](#3-cameratimeline-cutscenes--sequences)
     - [3.1 Signal-based waiting (no per-tick polling)](#31-signal-based-waiting-no-per-tick-polling)
     - [3.2 Data-driven timelines (JSON)](#32-data-driven-timelines-json)
+    - [3.3 Events: `CameraTimelinePlayEvent` / `CameraTimelineStopEvent`](#33-events-cameratimelineplayevent--cameratimelinestopevent)
+    - [3.4 Errors and failure behavior](#34-errors-and-failure-behavior)
   - [4. Presets: `CameraPresetRegistry` / `CameraPresetBuilder`](#4-presets-camerapresetregistry--camerapresetbuilder)
     - [4.1 Registering a preset](#41-registering-a-preset)
     - [4.2 Looking up / using presets](#42-looking-up--using-presets)
@@ -637,8 +639,10 @@ $timeline->play($player);
 ```
 
 - **Method overview**
-  - `wait(float $seconds) : self`
+  - `wait(float $seconds) : self` – throws `\InvalidArgumentException` for a negative, NaN or infinite value.
   - `waitUntil(string $signalName) : self` – pause the timeline until the given signal is emitted for that player's `CameraSession` (see below).
+  - `add(\Closure(CameraSession): mixed $action) : self` – run your own code at this point of the timeline; the closure
+    receives the player's session (the return value is ignored).
   - `set(\Closure(CameraSetBuilder): mixed $setup) : self`
   - `fade(\Closure(CameraFadeBuilder): mixed $setup) : self`
   - `target(\Closure(CameraTargetBuilder): mixed $setup) : self`
@@ -651,8 +655,17 @@ $timeline->play($player);
   - `shake(float $intensity = 0.5, float $duration = 1.0, int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
   - `stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
   - `clear() : self`
-  - `setLoop(bool $loop = true) : self` – when enabled, the full sequence automatically restarts after it finishes, until the underlying `CameraSession` is stopped.
-  - `play(Player $player) : void`
+  - `setLoop(bool $loop = true) : self` – when enabled, the full sequence automatically restarts after it finishes, until the underlying `CameraSession` is stopped. A looping timeline needs at least one `wait()`.
+  - `requireCameraPreset(string $name) : self`, `requireAimAssistPreset(string $identifier) : self`,
+    `requireHudPreset(string $name) : self` – declare presets that `play()` must find registered (see §3.4).
+  - `play(Player|CameraSession $player) : void` – start the timeline. A timeline that is already running on the same
+    session is stopped first. Steps do not run for a player who is no longer connected. Can throw (see §3.4).
+
+**Timing**
+
+- Seconds are converted to ticks (20 per second) by **rounding**, not truncating: `wait(0.7)->wait(0.1)` is 16 ticks.
+- Steps that fall on the same tick always run in the order they were added.
+- A looping timeline restarts after the steps of its last tick have run.
 
 To loop a timeline indefinitely until you clear/stop the camera session:
 
@@ -725,10 +738,10 @@ This is useful if non-programmers (builders / designers) need to tweak cutscenes
 
 **Supported JSON step types**
 
-- `wait` – `{ "type": "wait", "seconds": 2.0 }`
+- `wait` – `{ "type": "wait", "seconds": 2.0 }` (`seconds` defaults to 0)
 - `waitUntil` – `{ "type": "waitUntil", "signal": "boss_spawned" }`
 - `shake` – `{ "type": "shake", "intensity": 0.8, "duration": 1.5, "shakeType": "positional" }`
-  (`shakeType`: `"positional"` (default) or `"rotational"`)
+  (`shakeType`: `"positional"` (default) or `"rotational"`, or `0` / `1`)
 - `stopShake` – `{ "type": "stopShake", "shakeType": "positional" }`
 - `clear` – `{ "type": "clear" }`
 - `set` – camera position / preset (`preset` is required; loading fails without it):
@@ -744,8 +757,9 @@ This is useful if non-programmers (builders / designers) need to tweak cutscenes
   }
   ```
 
-  `ease.type` accepts either the ordinal of a `CameraSetInstructionEaseType` case (e.g. `0` for `LINEAR`) or the vanilla `/camera` ease name
-  (e.g. `"linear"`, `"in_out_sine"`, `"out_bounce"`). The same applies to `fov`.
+  `ease.type` accepts the vanilla `/camera` ease name (e.g. `"linear"`, `"in_out_sine"`, `"out_bounce"`; case is
+  ignored; recommended) or the ordinal of a `CameraSetInstructionEaseType` case (e.g. `0` for `LINEAR`; the ordinals
+  can change when the protocol does). The same applies to `fov`.
 
 - `fade` – screen fade:
 
@@ -808,19 +822,36 @@ This is useful if non-programmers (builders / designers) need to tweak cutscenes
   { "type": "detachFromEntity" }
   ```
 
-- `hud` – apply a HUD preset registered in `HudPresetRegistry` (e.g. `DEFAULT`, `CLEAR`); unknown names fail when loading:
+- `hud` – apply a HUD preset registered in `HudPresetRegistry` (e.g. `DEFAULT`, `CLEAR`); an unregistered name makes `play()` throw (not the parser, since the preset may be registered later):
 
   ```json
   { "type": "hud", "preset": "CLEAR" }
   ```
 
-- `aimAssist` – activate an aim‑assist preset, or clear it when `preset` is omitted / `"clear": true`. Optional `viewAngle` `[horizontal, vertical]`, `distance` (1–16), `targetMode` (`"angle"` / `"distance"`) and `debug`:
+- `aimAssist` – activate an aim‑assist preset, or clear it when `preset` is omitted / `"clear": true`. Optional `viewAngle` `[horizontal, vertical]` (10–90), `distance` (1–16), `targetMode` (`"angle"` / `"distance"`) and `debug`. The preset has to be registered when `play()` is called:
 
   ```json
   { "type": "aimAssist", "preset": "cameraapi:aim_assist_entity_only", "distance": 12 }
   ```
 
 `set` steps also accept `viewOffset` `[x, y]`, `entityOffset` `[x, y, z]` and `default` (bool). Steps with an unknown `type` are skipped, and a warning is written to the server log.
+
+**Validation of the JSON**
+
+- The top level has to be an object (`{ "loop": false, "steps": [ ... ] }`). Every step has to be an object.
+- Case is ignored for enum-like values: ease names, `shakeType`, `targetMode` and control scheme names (`"Linear"`,
+  `"ROTATIONAL"`, ...). Field names and `type` values are case-sensitive.
+- Required fields are `signal` (`waitUntil`), `preset` (`set`, `hud`), `scheme` (`controlScheme`),
+  `entityId` or `runtimeId` (`attachToEntity`) and `fogId` of every `fog` `push` entry. A missing required field, a value
+  of the wrong type (e.g. `position` that is not a list of three numbers, `ease` that is not an object) or an unusable
+  value throws, it is not skipped silently.
+- Values that cannot be negative are rejected: `wait.seconds`, the `fade` times, `shake` `intensity` / `duration` and
+  `ease.duration`. `fade.color` channels have to be 0-255.
+- `ease.type` should be the **name** (`"in_out_sine"`). The ordinal of the enum case (`0` is `linear`, `1` is `spring`,
+  ...) is still accepted, but it follows the order of the protocol's enum, which can change with a protocol update, so
+  prefer names in files you keep.
+- `shakeType` is `"positional"` or `"rotational"` (any case), or the numbers `0` / `1`.
+- Errors are described in §3.4.
 
 **Full example – `boss_intro.json`**
 
@@ -874,6 +905,65 @@ $json = file_get_contents($this->getDataFolder() . "cutscenes/boss_intro.json");
 $timeline = Camera::loadTimeline($json);
 $timeline->play($player);
 ```
+
+#### 3.3 Events: `CameraTimelinePlayEvent` / `CameraTimelineStopEvent`
+
+All plugins share the player's single `CameraSession`, so playing a timeline stops whatever another plugin was
+playing. Two events let plugins notice and control this. Both extend `PlayerEvent`.
+
+- **`CameraTimelinePlayEvent`** (cancellable) is called by `CameraTimeline::play()` before the timeline starts, after the
+  presets were checked.
+  - `getSession() : CameraSession`, `getTimeline() : CameraTimeline`
+  - `isReplacingTimeline() : bool` – whether a timeline (or a `waitUntil()` pause) is already running on the session
+    and would be stopped.
+  - Cancelling it leaves the running timeline untouched and the new timeline is not played.
+  - It is not called when a looping timeline restarts itself.
+- **`CameraTimelineStopEvent`** (not cancellable) is called when a timeline is stopped **before it finished** on its
+  own, right before its scheduled steps are cancelled.
+  - `getSession() : CameraSession`, `getTimeline() : ?CameraTimeline` (`null` when it is not known)
+  - `getReason() : string`, one of `CameraTimelineStopEvent::REASON_STOPPED` (`CameraSession::stop()` / `reset()`, a
+    player quitting, the plugin being disabled), `REASON_REPLACED` (another timeline was played on the session) or
+    `REASON_ERROR` (a step threw, see §3.4).
+
+```php
+use kim\present\cameraapi\event\CameraTimelinePlayEvent;
+
+// Keep other plugins' timelines from interrupting a running cutscene
+public function onTimelinePlay(CameraTimelinePlayEvent $event) : void{
+    if($event->isReplacingTimeline() && $this->isInCutscene($event->getPlayer())){
+        $event->cancel();
+    }
+}
+```
+
+#### 3.4 Errors and failure behavior
+
+| When | What happens |
+|---|---|
+| Parsing JSON (`Camera::loadTimeline()`, `CameraTimelineParser::fromJson()` / `fromArray()`) | Invalid JSON, a top level that is not an object, a missing or mistyped field or an out-of-range value throws `\InvalidArgumentException`. The message names the step: `steps[3] (set): 'preset' is required` (counting from 0). Unknown step types are only skipped with a warning. |
+| `CameraTimeline::play()` | Throws `\InvalidArgumentException` listing every camera, aim assist and HUD preset the timeline uses that is not registered, and `\LogicException` when CameraAPI is not loaded or is disabled. Nothing has been played when it throws. |
+| While the timeline runs | An exception thrown by a step (a builder rejecting a value, an offline player for a relative position, your own `add()` closure, ...) does not crash the server tick. It is logged, `CameraTimelineStopEvent` is called with `REASON_ERROR`, and **only that player's timeline** stops. An `\Error` (a programming mistake) is not caught. |
+
+Which presets `play()` checks:
+
+- Presets used by `set`, `hud` and `aimAssist` steps of a **JSON** timeline are recorded automatically. The parser itself
+  does not fail for an unregistered preset, because it may be registered later, but `play()` does.
+- A **code-built** timeline cannot be inspected, so declare the presets its closures use:
+
+```php
+Camera::timeline()
+    ->requireCameraPreset("myplugin:topdown")
+    ->requireHudPreset("minimal_hotbar")
+    ->requireAimAssistPreset("mygame:aim_assist_bow")
+    ->set(fn($b) => $b->preset("myplugin:topdown")->positionOffset(new Vector3(0, 10, 0)))
+    ->wait(3.0)
+    ->clear()
+    ->play($player); // throws \InvalidArgumentException at once if a preset is missing
+```
+
+- Without `require...()`, a missing preset only surfaces when the step runs, and then follows the "while the timeline
+  runs" row.
+- The range checks of the camera builders (FOV 0-180, aim assist angle and distance) also happen when the step runs.
 
 ---
 
@@ -1392,23 +1482,30 @@ activated it (`null` after it was cleared), `reapply()` sends it again and `rese
 
 - **Plugin entry (`Main`)**
   - Extends PocketMine-MP's `PluginBase` and implements `Listener`.
-  - Calls `CameraSessionManager::init()` and registers event listeners in `onEnable()`.
+  - Registers its event listeners in `onEnable()` and initializes `CameraSessionManager`, `CameraPresetRegistry` and
+    `AimAssistPresetRegistry`.
   - Initializes and syncs both camera presets and aim‑assist presets:
-    - On `PlayerJoinEvent`: creates session + calls `CameraPresetRegistry::sendTo($player)` and
-      `AimAssistPresetRegistry::sendTo($player)`.
-    - On `PlayerQuitEvent`: removes session.
+    - On `PlayerJoinEvent` (`LOWEST`): reuses or creates the session, then calls
+      `AimAssistPresetRegistry::sendTo($player)` and `CameraPresetRegistry::sendTo($player)`.
+    - On `PlayerQuitEvent`: stops and removes the session.
+    - On `DataPacketReceiveEvent`: stores the client's aim assist toggle and calls `CameraAimAssistToggleEvent`.
+    - In `onDisable()`: closes every camera marker (`CameraMarkerRegistry::closeAll()`) and resets all sessions.
   - Enables the `experimental_creator_cameras` experiment with
     [resourcepack-register](https://github.com/presentkim-pm/resourcepack-register)'s `ExperimentFlags`, which adds it
     to `StartGamePacket` / `ResourcePackStackPacket` next to the flags other plugins added.
 
 - **Session management (`CameraSessionManager`)**
   - Uses an internal `\WeakMap<Player, CameraSession>` so sessions are automatically cleaned up with the player objects.
-  - Provides `createSession()`, `getSession()`, `removeSession()`.
+  - `getSession()` returns an existing session; `createSession()` never replaces one (it returns the stored session) and
+    `removeSession()` stops and forgets it. Plugins use `Camera::of()` / `Camera::get()` instead of calling the manager.
+  - `close()` (plugin disable) resets every session and forgets them.
 
 - **Timeline (`CameraTimeline`)**
-  - Uses the server scheduler and `ClosureTask` to convert seconds to ticks (`20 ticks/sec`) and schedule actions.
+  - Uses the server scheduler and `ClosureTask` to convert seconds to ticks (`20 ticks/sec`, rounded) and schedules one
+    task per tick, which runs that tick's steps in the order they were added.
   - Stores `TaskHandler` instances in the `CameraSession` and cancels them on `session->stop()` to avoid **memory leaks
     and orphaned tasks**.
+  - A step that throws is logged and stops only that player's timeline.
 
 - **Dependencies**
   - axolotl-pm/PocketMine-MP 5.51+ network packets and camera types (BedrockProtocol 64).
@@ -1508,11 +1605,17 @@ function applyTopdownCamera(Player $player) : void{
 ## Best Practices & Pitfalls
 
 - **Reuse sessions**
-  - `Camera::of($player)` internally caches sessions, so calling it repeatedly is cheap and recommended.
+  - `Camera::of($player)` internally caches sessions, so calling it repeatedly is cheap and recommended. Use
+    `Camera::get($player)` when you must not create a session (e.g. when cleaning up).
 - **Timeline overlapping**
-  - `CameraTimeline::play()` calls `CameraSession::stop()` first, cancelling any existing timeline tasks for that
-    player.
+  - A player has one session shared by all plugins, and `CameraTimeline::play()` stops the timeline that is running on
+    it. Listen to `CameraTimelinePlayEvent` (cancel it to protect a cutscene) and `CameraTimelineStopEvent` to
+    coordinate (see §3.3).
   - If you want multiple overlapping timelines, you must manage scheduling and cancellation yourself.
+- **Validate early**
+  - Load JSON timelines when your plugin enables, not when the player triggers them, so a typo shows up at startup
+    (`steps[N]` in the message) and not in the middle of the game. `play()` also throws at once for unregistered
+    presets, before anything is shown to the player.
 - **Avoid `spline()` for now**
   - `CameraSession::spline()` and `CameraTimeline::spline()` use `CameraSplineBuilder`, which is marked deprecated.
     Client disconnects were reported on Bedrock 1.26.0, and it has not been verified with a real client on 1.26.60.
@@ -1521,12 +1624,18 @@ function applyTopdownCamera(Player $player) : void{
     the packets, so plugins that enable other experiments the same way (`ExperimentFlags`) keep theirs. A plugin that
     replaces the whole `Experiments` of the packets later can still remove it.
 - **Exceptions & edge cases**
-  - Most APIs are designed to safely no-op if the player is offline or the packet cannot be sent.
+  - Sending to a player who is offline or disconnected does nothing, **except** for the relative position helpers
+    (`positionOffset()`, `positionLocal()`, `facingOffset()`, `facingLocal()`), which cannot be calculated and make
+    `build()` / `send()` throw `\LogicException`.
   - `CameraPresetRegistry::get()` / `getIdByName()` return `null` for unknown preset names.
   - `CameraSetBuilder::send()` throws `\LogicException` when no preset was set and `\InvalidArgumentException`
     when the preset is not registered.
     - Presets registered after players joined are re-sent automatically, but registering them during your plugin's
       initialization is still preferred.
+  - The builders validate their values and throw `\InvalidArgumentException` at the setter: negative, NaN or infinite
+    times and durations, a FOV outside 0-180, spline key frame times, aim assist angles outside 10-90 and a distance
+    outside 1-16.
+  - Registries differ on duplicates: camera presets throw, aim assist presets / categories and HUD presets overwrite.
 
 ## Troubleshooting
 

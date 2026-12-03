@@ -42,7 +42,7 @@ final readonly class AimAssistCategoryDefinition{
      *                                                     (case-insensitive).
      * @param array<string, int>    $entities              Entity identifier => priority. The order matters: it is
      *                                                     the order that
-     *                                                     {@see \kim\present\cameraapi\command\AimAssistPriority}
+     *                                                     {@see \kim\present\cameraapi\command\CameraAimAssistPriority}
      *                                                     refers to.
      * @param array<string, int>    $blocks                Block identifier => priority.
      * @param array<string, int>    $blockTags             Block tag => priority.

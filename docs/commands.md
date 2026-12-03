@@ -33,9 +33,9 @@ A complete class follows the table.
 | [`CameraTarget`](#cameratarget) | Track an entity |
 | [`CameraAttach`](#cameraattach) | Attach the camera to an entity |
 | [`CameraFog`](#camerafog) | Push, remove or clear fog layers |
-| [`SetHud`](#sethud) | Show or hide HUD elements |
-| [`SetControlScheme`](#setcontrolscheme) | Change how movement keys relate to the camera |
-| [`AimAssist`](#aimassist), [`AimAssistPriority`](#aimassistpriority) | Aim assist |
+| [`CameraHud`](#camerahud) | Show or hide HUD elements |
+| [`CameraControlScheme`](#cameracontrolscheme) | Change how movement keys relate to the camera |
+| [`CameraAimAssist`](#cameraaimassist), [`CameraAimAssistPriority`](#cameraaimassistpriority) | Aim assist |
 | [`DeferredCommand`](#deferredcommand) | A command that is created each time it is applied |
 | [`CameraSpline`](#cameraspline) | Path animation (deprecated) |
 
@@ -147,12 +147,12 @@ $session->apply(CameraFov::clear());
 ## CameraTarget
 
 `CameraTarget::entity(Entity|int $entity)` makes the camera track an entity (the runtime ID is read when you create
-the command). `->offset(Vector3)` aims at a point relative to the entity. `CameraTarget::remove()` stops tracking;
+the command). `->offset(Vector3)` aims at a point relative to the entity. `CameraTarget::clear()` stops tracking;
 calling `offset()` on it throws `\LogicException`, which is why an offset without an entity cannot exist.
 
 ## CameraAttach
 
-`CameraAttach::entity(Entity|int $entity)` attaches the camera to an entity and `CameraAttach::detach()` detaches it.
+`CameraAttach::entity(Entity|int $entity)` attaches the camera to an entity and `CameraAttach::clear()` detaches it.
 The attachment only shows with a preset that supports it, such as `minecraft:follow_orbit` or `minecraft:fixed_boom`.
 
 ## CameraFog
@@ -174,29 +174,30 @@ $session->apply(CameraFog::remove("phase1"));
 
 `VanillaFogIds` in `kim\present\cameraapi\utils` lists the vanilla fog IDs.
 
-## SetHud
+## CameraHud
 
-`SetHud::preset(string $name)` applies a preset of `HudPresetRegistry` (looked up when applied; built-in names are
-`HudPresetRegistry::PRESET_DEFAULT` and `PRESET_CLEAR`). `SetHud::elements(HudElement ...$visible)` shows only the given
+`CameraHud::preset(string $name)` applies a preset of `HudPresetRegistry` (looked up when applied; built-in names are
+`HudPresetRegistry::PRESET_DEFAULT` and `PRESET_CLEAR`). `CameraHud::elements(HudElement ...$visible)` shows only the given
 elements without registering a preset. Both hide everything first and then show the visible elements.
+`CameraHud::reset()` shows every element again, like the vanilla `/hud @s reset`.
 
 ```php
-$session->apply(SetHud::preset(HudPresetRegistry::PRESET_CLEAR));
-$session->apply(SetHud::elements(HudElement::HOTBAR, HudElement::HEALTH));
+$session->apply(CameraHud::preset(HudPresetRegistry::PRESET_CLEAR));
+$session->apply(CameraHud::elements(HudElement::HOTBAR, HudElement::HEALTH));
 ```
 
 `HudElement` has 13 cases: `PAPER_DOLL`, `ARMOR`, `TOOLTIPS`, `TOUCH_CONTROLS`, `CROSSHAIR`, `HOTBAR`, `HEALTH`, `XP`,
 `FOOD`, `AIR_BUBBLES`, `HORSE_HEALTH`, `STATUS_EFFECTS`, `ITEM_TEXT`.
 
-## SetControlScheme
+## CameraControlScheme
 
-`SetControlScheme::of(ControlScheme $scheme)`. The cases are `LOCKED_PLAYER_RELATIVE_STRAFE` (the client's default),
+`CameraControlScheme::of(ControlScheme $scheme)`. The cases are `LOCKED_PLAYER_RELATIVE_STRAFE` (the client's default),
 `CAMERA_RELATIVE`, `CAMERA_RELATIVE_STRAFE`, `PLAYER_RELATIVE` and `PLAYER_RELATIVE_STRAFE`.
 `ControlScheme::fromName(string)` reads a name in any case and throws for an unknown one.
 
-## AimAssist
+## CameraAimAssist
 
-`AimAssist::preset(string $preset)` activates a registered aim assist preset; `AimAssist::clear()` clears the active one.
+`CameraAimAssist::preset(string $preset)` activates a registered aim assist preset; `CameraAimAssist::clear()` clears the active one.
 
 | Method | Range |
 |---|---|
@@ -211,17 +212,17 @@ Values outside a range throw `\InvalidArgumentException` (2.x clamped view angle
 
 ```php
 $session->apply(
-    AimAssist::preset(DefaultAimAssistPresetIds::ENTITY_ONLY)
+    CameraAimAssist::preset(DefaultAimAssistPresetIds::ENTITY_ONLY)
         ->viewAngle(60.0, 45.0)
         ->distance(12.0)
         ->targetMode(AimAssistTargetMode::ANGLE)
 );
 ```
 
-## AimAssistPriority
+## CameraAimAssistPriority
 
 Overrides the priority of single actors of a registered category:
-`AimAssistPriority::create()->withActor(string $preset, string $category, string $actor, int $priority)`. The positions
+`CameraAimAssistPriority::create()->withActor(string $preset, string $category, string $actor, int $priority)`. The positions
 the protocol needs are calculated when the command is applied (so later registry changes do not break the command).
 Applying throws `\InvalidArgumentException` for an unknown preset or category, or an actor the category does not
 list.

@@ -28,14 +28,14 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\session;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
-use kim\present\cameraapi\command\AimAssist;
+use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAttach;
 use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraCommand;
 use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\command\InstructionPackets;
-use kim\present\cameraapi\command\SetControlScheme;
-use kim\present\cameraapi\command\SetHud;
+use kim\present\cameraapi\command\CameraControlScheme;
+use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\timeline\TimelineRun;
 use kim\present\cameraapi\type\ControlScheme;
@@ -194,14 +194,14 @@ final class CameraSession{
             $this->currentFov = null;
         }
         if($this->attachedEntityId !== null){
-            $this->apply(CameraAttach::detach());
+            $this->apply(CameraAttach::clear());
         }
         $this->clearAimAssist();
 
         if($this->currentControlScheme !== null){
             $default = ProtocolConverter::toControlScheme(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE);
             if($this->currentControlScheme->getScheme() !== $default){
-                $this->apply(SetControlScheme::of(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE));
+                $this->apply(CameraControlScheme::of(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE));
             }
             $this->currentControlScheme = null;
         }
@@ -213,7 +213,7 @@ final class CameraSession{
 
         if($this->hudElements !== null){
             // Not looked up through HudPresetRegistry, since the built-in names cannot be changed there anyway
-            $this->apply(SetHud::elements(...HudElement::cases()));
+            $this->apply(CameraHud::reset());
             $this->hudName = null;
             $this->hudElements = null;
         }
@@ -226,7 +226,7 @@ final class CameraSession{
      * @return self
      *
      * @internal Called by {@see \kim\present\cameraapi\aimassist\AimAssistRegistry::unregisterPreset()}; apply
-     *           {@see AimAssist::clear()} instead.
+     *           {@see CameraAimAssist::clear()} instead.
      */
     public function clearAimAssist() : self{
         $current = $this->currentAimAssist;
@@ -335,7 +335,7 @@ final class CameraSession{
     }
 
     /**
-     * Returns the name of the HUD preset applied through {@see \kim\present\cameraapi\command\SetHud::preset()},
+     * Returns the name of the HUD preset applied through {@see \kim\present\cameraapi\command\CameraHud::preset()},
      * or null if the HUD was never changed or was set from a list of elements.
      */
     public function getHud() : ?string{
@@ -343,7 +343,7 @@ final class CameraSession{
     }
 
     /**
-     * Returns the HUD elements that are visible after the last {@see \kim\present\cameraapi\command\SetHud}, or
+     * Returns the HUD elements that are visible after the last {@see \kim\present\cameraapi\command\CameraHud}, or
      * null if the HUD was never changed through this session.
      *
      * @return list<HudElement>|null
@@ -373,7 +373,7 @@ final class CameraSession{
      * @param string|null      $name     Name of the applied HUD preset, if it was applied by name.
      * @param list<HudElement> $elements The visible elements.
      *
-     * @internal Called by {@see SetHud}.
+     * @internal Called by {@see CameraHud}.
      */
     public function setHud(?string $name, array $elements) : void{
         $this->hudName = $name;
@@ -421,7 +421,7 @@ final class CameraSession{
         }
         if($this->hudElements !== null){
             $name = $this->hudName;
-            $this->apply(SetHud::elements(...$this->hudElements));
+            $this->apply(CameraHud::elements(...$this->hudElements));
             $this->hudName = $name;
         }
         if($this->currentControlScheme !== null){

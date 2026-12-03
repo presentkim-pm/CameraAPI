@@ -38,7 +38,7 @@ use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
  * The camera relative and player relative schemes only have a visible effect with a matching camera preset, see
  * {@see ControlScheme}.
  */
-final readonly class SetControlScheme implements CameraCommand{
+final readonly class CameraControlScheme implements CameraCommand{
 
     private function __construct(private ControlScheme $scheme){}
 

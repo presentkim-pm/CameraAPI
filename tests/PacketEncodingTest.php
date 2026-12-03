@@ -33,8 +33,8 @@ use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\camera\preset\PresetAimAssist;
-use kim\present\cameraapi\command\AimAssist;
-use kim\present\cameraapi\command\AimAssistPriority;
+use kim\present\cameraapi\command\CameraAimAssist;
+use kim\present\cameraapi\command\CameraAimAssistPriority;
 use kim\present\cameraapi\command\CameraAttach;
 use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraFade;
@@ -44,8 +44,8 @@ use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\command\CameraShake;
 use kim\present\cameraapi\command\CameraSpline;
 use kim\present\cameraapi\command\CameraTarget;
-use kim\present\cameraapi\command\SetControlScheme;
-use kim\present\cameraapi\command\SetHud;
+use kim\present\cameraapi\command\CameraControlScheme;
+use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\type\AimAssistTargetMode;
 use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ControlScheme;
@@ -156,7 +156,7 @@ final class PacketEncodingTest extends PacketTestCase{
         self::assertSame(1234, $this->session->getTargetEntityId());
 
         $this->sent = [];
-        $this->session->apply(CameraTarget::remove());
+        $this->session->apply(CameraTarget::clear());
         self::assertTrue($this->sentInstruction()->getRemoveTarget());
         self::assertNull($this->session->getTargetEntityId());
     }
@@ -213,7 +213,7 @@ final class PacketEncodingTest extends PacketTestCase{
     }
 
     public function testClearAttachAndDetach() : void{
-        $this->session->apply(CameraAttach::entity(77), CameraAttach::detach(), CameraClear::create());
+        $this->session->apply(CameraAttach::entity(77), CameraAttach::clear(), CameraClear::create());
 
         $attach = $this->assertRoundTrip($this->sent[0]);
         self::assertInstanceOf(CameraInstructionPacket::class, $attach);
@@ -232,7 +232,7 @@ final class PacketEncodingTest extends PacketTestCase{
             CameraFov::set(60.0),
             CameraTarget::entity(5),
             CameraAttach::entity(9),
-            SetControlScheme::of(ControlScheme::CAMERA_RELATIVE)
+            CameraControlScheme::of(ControlScheme::CAMERA_RELATIVE)
         );
         $this->sent = [];
 
@@ -276,7 +276,7 @@ final class PacketEncodingTest extends PacketTestCase{
     }
 
     public function testHud() : void{
-        $this->session->apply(SetHud::elements(HudElement::HEALTH, HudElement::CROSSHAIR));
+        $this->session->apply(CameraHud::elements(HudElement::HEALTH, HudElement::CROSSHAIR));
 
         self::assertCount(2, $this->sent);
         $hide = $this->assertRoundTrip($this->sent[0]);
@@ -300,7 +300,7 @@ final class PacketEncodingTest extends PacketTestCase{
     public function testControlSchemes() : void{
         foreach(ControlScheme::cases() as $scheme){
             $this->sent = [];
-            $this->session->apply(SetControlScheme::of($scheme));
+            $this->session->apply(CameraControlScheme::of($scheme));
 
             $copy = $this->assertRoundTrip($this->sentOne(ClientboundControlSchemeSetPacket::class));
             self::assertInstanceOf(ClientboundControlSchemeSetPacket::class, $copy);
@@ -371,12 +371,12 @@ final class PacketEncodingTest extends PacketTestCase{
 
     public function testAimAssist() : void{
         $this->session->apply(
-            AimAssist::preset(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT)
+            CameraAimAssist::preset(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT)
                 ->viewAngle(40.0, 20.0)
                 ->distance(8.0)
                 ->targetMode(AimAssistTargetMode::DISTANCE)
                 ->debug(),
-            AimAssist::clear()
+            CameraAimAssist::clear()
         );
 
         $set = $this->assertRoundTrip($this->sent[0]);
@@ -394,7 +394,7 @@ final class PacketEncodingTest extends PacketTestCase{
             new AimAssistCategoryDefinition("cameraapi_test:animals", entities: ["minecraft:cow" => 60])
         );
         try{
-            $this->session->apply(AimAssistPriority::create()->withActor(
+            $this->session->apply(CameraAimAssistPriority::create()->withActor(
                 DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
                 "cameraapi_test:animals",
                 "minecraft:cow",
@@ -408,7 +408,7 @@ final class PacketEncodingTest extends PacketTestCase{
             self::assertSame(0, $packet->getPriorityData()[0]->getActorIndex());
 
             $this->expectException(\InvalidArgumentException::class);
-            $this->session->apply(AimAssistPriority::create()->withActor(
+            $this->session->apply(CameraAimAssistPriority::create()->withActor(
                 DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
                 "cameraapi_test:animals",
                 "minecraft:pig",

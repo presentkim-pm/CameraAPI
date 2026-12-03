@@ -28,8 +28,8 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
-use kim\present\cameraapi\command\AimAssist;
-use kim\present\cameraapi\command\AimAssistPriority;
+use kim\present\cameraapi\command\CameraAimAssist;
+use kim\present\cameraapi\command\CameraAimAssistPriority;
 use kim\present\cameraapi\command\CameraAttach;
 use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraCommand;
@@ -43,7 +43,7 @@ use kim\present\cameraapi\command\CameraTarget;
 use kim\present\cameraapi\command\DeferredCommand;
 use kim\present\cameraapi\command\RegistryReference;
 use kim\present\cameraapi\command\RegistryKind;
-use kim\present\cameraapi\command\SetHud;
+use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\EaseType;
 use kim\present\cameraapi\type\ShakeType;
@@ -215,11 +215,11 @@ final class CameraCommandTest extends PacketTestCase{
         self::assertFalse($references[0]->isRegistered());
 
         self::assertSame([], CameraFade::create()->getRequirements());
-        self::assertSame(RegistryKind::HUD_PRESET, SetHud::preset("clear")->getRequirements()[0]->getKind());
-        self::assertTrue(SetHud::preset("CLEAR")->getRequirements()[0]->isRegistered());
-        self::assertSame(RegistryKind::AIM_ASSIST_PRESET, AimAssist::preset("x:y")->getRequirements()[0]->getKind());
-        self::assertSame([], AimAssist::clear()->getRequirements());
-        self::assertCount(2, AimAssistPriority::create()->withActor("a:b", "c:d", "e", 1)->getRequirements());
+        self::assertSame(RegistryKind::HUD_PRESET, CameraHud::preset("clear")->getRequirements()[0]->getKind());
+        self::assertTrue(CameraHud::preset("CLEAR")->getRequirements()[0]->isRegistered());
+        self::assertSame(RegistryKind::AIM_ASSIST_PRESET, CameraAimAssist::preset("x:y")->getRequirements()[0]->getKind());
+        self::assertSame([], CameraAimAssist::clear()->getRequirements());
+        self::assertCount(2, CameraAimAssistPriority::create()->withActor("a:b", "c:d", "e", 1)->getRequirements());
     }
 
     public function testDeferredCommandAppliesTheCommandOfTheFactoryToTheSession() : void{
@@ -286,7 +286,7 @@ final class CameraCommandTest extends PacketTestCase{
 
     public function testTargetOffsetNeedsAnEntity() : void{
         $this->expectException(\LogicException::class);
-        CameraTarget::remove()->offset(new Vector3(0, 1, 0));
+        CameraTarget::clear()->offset(new Vector3(0, 1, 0));
     }
 
     /**
@@ -322,12 +322,12 @@ final class CameraCommandTest extends PacketTestCase{
             "infinite shake duration" => [static fn() => CameraShake::start(0.5, INF)],
             "negative shake duration" => [static fn() => CameraShake::start(0.5, -1.0)],
             "empty fog id" => [static fn() => CameraFog::push("")],
-            "empty hud preset" => [static fn() => SetHud::preset("")],
-            "aim assist view angle below the minimum" => [static fn() => AimAssist::clear()->viewAngle(5.0, 50.0)],
-            "aim assist view angle above the maximum" => [static fn() => AimAssist::clear()->viewAngle(50.0, 120.0)],
-            "NaN aim assist view angle" => [static fn() => AimAssist::clear()->viewAngle(NAN, 50.0)],
-            "aim assist distance below the minimum" => [static fn() => AimAssist::clear()->distance(0.5)],
-            "aim assist distance above the maximum" => [static fn() => AimAssist::clear()->distance(17.0)]
+            "empty hud preset" => [static fn() => CameraHud::preset("")],
+            "aim assist view angle below the minimum" => [static fn() => CameraAimAssist::clear()->viewAngle(5.0, 50.0)],
+            "aim assist view angle above the maximum" => [static fn() => CameraAimAssist::clear()->viewAngle(50.0, 120.0)],
+            "NaN aim assist view angle" => [static fn() => CameraAimAssist::clear()->viewAngle(NAN, 50.0)],
+            "aim assist distance below the minimum" => [static fn() => CameraAimAssist::clear()->distance(0.5)],
+            "aim assist distance above the maximum" => [static fn() => CameraAimAssist::clear()->distance(17.0)]
         ];
     }
 
@@ -369,7 +369,7 @@ final class CameraCommandTest extends PacketTestCase{
                 ->progress(1.0, 0.0, EaseType::LINEAR),
             CameraShake::start(0.0, 0.0, ShakeType::ROTATIONAL),
             CameraShake::stop(ShakeType::ROTATIONAL),
-            AimAssist::clear()->viewAngle(10.0, 90.0)->distance(1.0)->distance(16.0)
+            CameraAimAssist::clear()->viewAngle(10.0, 90.0)->distance(1.0)->distance(16.0)
         );
         self::assertCount(6, $this->sent);
     }

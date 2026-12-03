@@ -40,7 +40,7 @@ use pocketmine\network\mcpe\protocol\types\hud\HudVisibility;
  * All elements are hidden first, then the elements that are visible in the preset (or the given list) are shown
  * again. The result is remembered by the session and sent again by {@see CameraSession::reapply()}.
  */
-final readonly class SetHud implements CameraCommand{
+final readonly class CameraHud implements CameraCommand{
 
     /**
      * @param string|null       $preset   Name of a preset of {@see HudPresetRegistry}.
@@ -76,6 +76,17 @@ final readonly class SetHud implements CameraCommand{
      */
     public static function elements(HudElement ...$visible) : self{
         return new self(null, array_values($visible));
+    }
+
+    /**
+     * Creates a command that shows every HUD element again, like the vanilla `/hud @s reset`.
+     *
+     * Unlike {@see CameraHud::preset()} it needs no registry entry, so it cannot fail.
+     *
+     * @return self
+     */
+    public static function reset() : self{
+        return new self(null, HudElement::cases());
     }
 
     /**

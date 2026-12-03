@@ -37,9 +37,9 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActorPriorityDa
  *
  * The positions of the preset, category and actor that the client needs are looked up when the command is applied.
  *
- * Example: `$session->apply(AimAssistPriority::create()->withActor($preset, $category, "minecraft:zombie", 80))`
+ * Example: `$session->apply(CameraAimAssistPriority::create()->withActor($preset, $category, "minecraft:zombie", 80))`
  */
-final readonly class AimAssistPriority implements CameraCommand{
+final readonly class CameraAimAssistPriority implements CameraCommand{
 
     /**
      * @param list<array{string, string, string, int}> $entries [preset, category, actor, priority]

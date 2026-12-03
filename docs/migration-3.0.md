@@ -47,16 +47,16 @@ Camera::of($player)->apply(
 | `->ease(CameraSetInstructionEaseType::X, t)` | `->ease(EaseType::X, t)` |
 | `$s->fade()->in()->stay()->out()->color()->colorRgb()->send()` | `$s->apply(CameraFade::create()->in()->stay()->out()->color()->rgb())` |
 | `$s->fov()->set(f)` / `->value(f)` / `->clear()` | `CameraFov::set(f)` / `CameraFov::clear()` |
-| `$s->target()->entity($e)->offset(v)->send()`, `entityId(null)` | `CameraTarget::entity($e)->offset(v)`, `CameraTarget::remove()` |
-| `$s->attachToEntity($e)` / `detachFromEntity()` | `$s->apply(CameraAttach::entity($e))` / `CameraAttach::detach()` |
+| `$s->target()->entity($e)->offset(v)->send()`, `entityId(null)` | `CameraTarget::entity($e)->offset(v)`, `CameraTarget::clear()` |
+| `$s->attachToEntity($e)` / `detachFromEntity()` | `$s->apply(CameraAttach::entity($e))` / `CameraAttach::clear()` |
 | `$s->fog()->push()->remove()->clear()->send()` | `CameraFog::push()` / `::remove()` / `::clear()` (one command per operation) |
 | `$s->getFogStack()` as `list<array{fogId, userProvidedId}>` | `list<FogLayer>` (`getFogId()`, `getUserProvidedId()`) |
 | `$s->shake(i, d, CameraShakePacket::TYPE_X)` / `stopShake(type)` | `CameraShake::start(i, d, ShakeType::X)` / `CameraShake::stop(ShakeType::X)` |
-| `$s->controlScheme()->cameraRelative()`, `byName()`, `ControlSchemePackets::X()` | `SetControlScheme::of(ControlScheme::CAMERA_RELATIVE)` |
-| `$s->hud($presetOrName)`, `HudPreset::send()` | `SetHud::preset($name)` / `SetHud::elements(HudElement::HEALTH, ...)` |
-| `$s->aimAssist()->preset()->viewAngle()->distance()->targetMode()->debug()->send()` | `AimAssist::preset()->viewAngle()->distance()->targetMode()->debug()` |
-| `$s->aimAssist()->clear()->send()`, `$s->clearAimAssist()` | `AimAssist::clear()` |
-| `$s->aimAssistActorPriority()->add(p, c, a, n)->send()` | `AimAssistPriority::create()->withActor(p, c, a, n)` |
+| `$s->controlScheme()->cameraRelative()`, `byName()`, `ControlSchemePackets::X()` | `CameraControlScheme::of(ControlScheme::CAMERA_RELATIVE)` |
+| `$s->hud($presetOrName)`, `HudPreset::send()` | `CameraHud::preset($name)` / `CameraHud::elements(HudElement::HEALTH, ...)` |
+| `$s->aimAssist()->preset()->viewAngle()->distance()->targetMode()->debug()->send()` | `CameraAimAssist::preset()->viewAngle()->distance()->targetMode()->debug()` |
+| `$s->aimAssist()->clear()->send()`, `$s->clearAimAssist()` | `CameraAimAssist::clear()` |
+| `$s->aimAssistActorPriority()->add(p, c, a, n)->send()` | `CameraAimAssistPriority::create()->withActor(p, c, a, n)` |
 | `$s->spline()->time()->ease()->addPoint()->addRotation()->addProgress()->send()` | `CameraSpline::create()->time()->ease()->point()->rotation()->progress()` (still deprecated; needs 2 points) |
 | `$s->getCurrentSet()`, `getCurrentFov()`, `getCurrentTarget()` | `getCameraPreset()`, `getFov()`, `getTargetEntityId()` |
 | `$s->getCurrentHud()`, `getCurrentControlScheme()`, `getCurrentAimAssist()` | `getHud()` (and `getVisibleHudElements()`), `getControlScheme()`, `getAimAssistPreset()` |
@@ -118,7 +118,7 @@ or a HUD layout (a reload, for example), call `replace()` or check `has()`. If y
 2.x silently changed out-of-range values. 3.0 throws `\InvalidArgumentException` when the command is created:
 
 - `CameraFade::in()`, `stay()`, `out()`: values above 10 seconds were clamped to 10, now an exception (0 to 10 is valid).
-- `AimAssist::viewAngle()`: values outside 10-90 degrees were clamped, now an exception. `distance()` was already checked.
+- `CameraAimAssist::viewAngle()`: values outside 10-90 degrees were clamped, now an exception. `distance()` was already checked.
 - The JSON parser checks the same ranges while parsing, with the step in the message (`steps[2] (fade): ...`).
 
 Fix: pass values in range, or cut them yourself if the value comes from a config file or a player:
@@ -128,7 +128,7 @@ Fix: pass values in range, or cut them yourself if the value comes from a config
 $fade = CameraFade::create()->stay(min(CameraFade::MAX_SECONDS, $seconds));
 
 // 2.x: ->viewAngle(120, 5) silently used 90 and 10
-$aim = AimAssist::preset($name)->viewAngle(max(10.0, min(90.0, $h)), max(10.0, min(90.0, $v)));
+$aim = CameraAimAssist::preset($name)->viewAngle(max(10.0, min(90.0, $h)), max(10.0, min(90.0, $v)));
 ```
 
 ### Closures that calculated a value on every run
@@ -164,7 +164,7 @@ and nothing replaces them for plugins. Use the commands, the registries' `regist
 
 | 2.x | 3.0 |
 |---|---|
-| `AimAssistRegistry::getPresetIndex()`, `getCategoryIndex()` (was `AimAssistPresetRegistry`) | `@internal`: positions in the packet; `AimAssistPriority` looks them up |
+| `AimAssistRegistry::getPresetIndex()`, `getCategoryIndex()` (was `AimAssistPresetRegistry`) | `@internal`: positions in the packet; `CameraAimAssistPriority` looks them up |
 | `AimAssistRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: presets are sent on registration and on join |
 | `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()`, `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: use names |
 | `CameraSession::sendPacket()`, `setFogStack()`, `setHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()`, `setRun()`, `clearRun()` | `@internal`: use `apply()` |
@@ -216,7 +216,7 @@ final class Joined{
 - Relative positions for an offline player: `CameraSet` sends nothing and does not throw (2.x threw from `build()` but
   skipped offline players in `send()`).
 - A JSON `fog` step with several operations sends one fog update per operation; the resulting stack is the same.
-- `SetHud::elements()` leaves `getHud()` `null` and reports the elements in `getVisibleHudElements()`.
+- `CameraHud::elements()` leaves `getHud()` `null` and reports the elements in `getVisibleHudElements()`.
 - The JSON `ease.type` still accepts a name or an ordinal; names are the vanilla ones (`EaseType` values).
 - A JSON `fov` step needs `set` or `clear`. 2.x silently used 70 degrees when both were missing.
 - A looping timeline whose laps take no time (no `wait()`, or no steps) runs one lap and finishes, instead of never

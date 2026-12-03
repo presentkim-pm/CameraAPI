@@ -31,7 +31,7 @@ use kim\present\cameraapi\aimassist\AimAssistCategoryDefinition;
 use kim\present\cameraapi\aimassist\AimAssistPresetDefinition;
 use kim\present\cameraapi\aimassist\AimAssistRegistry;
 use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
-use kim\present\cameraapi\command\AimAssist;
+use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSessionManager;
@@ -163,7 +163,7 @@ final class RegistryRulesTest extends PacketTestCase{
             $packet->getCategories()
         ));
 
-        $this->session->apply(AimAssist::preset("CameraAPI_Test:MIXED"));
+        $this->session->apply(CameraAimAssist::preset("CameraAPI_Test:MIXED"));
         self::assertSame("cameraapi_test:mixed", $this->session->getAimAssistPreset());
         self::assertSame("cameraapi_test:mixed", $this->sentOne(CameraAimAssistPacket::class)->getPresetId());
     }
@@ -172,7 +172,7 @@ final class RegistryRulesTest extends PacketTestCase{
         AimAssistRegistry::registerPreset(new AimAssistPresetDefinition("cameraapi_test:gone"));
         $session = CameraSessionManager::createSession($this->player);
         $this->setOnlinePlayers([$this->player]);
-        $session->apply(AimAssist::preset("cameraapi_test:gone"));
+        $session->apply(CameraAimAssist::preset("cameraapi_test:gone"));
         $this->sent = [];
 
         AimAssistRegistry::registerPreset(new AimAssistPresetDefinition("cameraapi_test:kept"));

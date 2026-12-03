@@ -8,11 +8,15 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 ### ⚠️ Breaking changes
 - Camera, fade, FOV, target, attach, fog, shake, spline, HUD, aim assist and control scheme changes are immutable command
   objects in `kim\present\cameraapi\command` (`CameraSet`, `CameraFade`, `CameraFov`, `CameraTarget`, `CameraAttach`,
-  `CameraFog`, `CameraShake`, `CameraClear`, `AimAssist`, `AimAssistPriority`, `SetHud`, `SetControlScheme`,
+  `CameraFog`, `CameraShake`, `CameraClear`, `CameraAimAssist`, `CameraAimAssistPriority`, `CameraHud`, `CameraControlScheme`,
   `CameraSpline`), sent with `CameraSession::apply(CameraCommand ...)`. The 2.x builder methods of `CameraSession`
   (`set()`, `fade()`, `fov()`, `target()`, `fog()`, `spline()`, `shake()`, `hud()`, `aimAssist()`, ...), the classes in
   `camera\builder`, `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder` and `HudPresetBuilder`
   are removed.
+- Every command class has the `Camera` prefix (`CameraHud`, `CameraControlScheme`, `CameraAimAssist`,
+  `CameraAimAssistPriority`), so none of them is confused with an enum of `type`. The factories that remove a state are all
+  named `clear()`: `CameraTarget::clear()`, `CameraAttach::clear()`, `CameraAimAssist::clear()`, `CameraFov::clear()`.
+  `CameraHud::reset()` shows every HUD element again.
 - The public API no longer exposes BedrockProtocol types. New enums `EaseType`, `ShakeType`, `ControlScheme`,
   `AudioListener`, `HudElement`, `AimAssistTargetMode`, `AimAssistAction` and the value object `FogLayer` live in
   `kim\present\cameraapi\type`. The session getters return them: `getCameraPreset()`, `getFov()`, `getTargetEntityId()`,
@@ -65,10 +69,10 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   from a stop by code.
 - `CameraTimelineParser::registerStepType()` and `unregisterStepType()` let plugins add step types to JSON timelines.
 - `AimAssistRegistry`, `CameraPresetRegistry` and `HudPresetRegistry` gained `replace()` and `has()`; `HudPresetRegistry`
-  gained a duplicate check. `SetHud::elements()` shows a list of elements without registering a preset.
+  gained a duplicate check. `CameraHud::elements()` shows a list of elements without registering a preset.
 
 ### 🐛 Fixes
-- `AimAssistPriority` looks up the positions of the preset, category and actor when it is applied, not when it is built,
+- `CameraAimAssistPriority` looks up the positions of the preset, category and actor when it is applied, not when it is built,
   so unregistering an entry in between can no longer leave it with stale positions.
 - `CameraSession::emitSignal()` goes to the current run only. It no longer keeps a signal on the session for a timeline
   that starts later.

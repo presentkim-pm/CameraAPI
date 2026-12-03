@@ -128,7 +128,7 @@ use kim\present\cameraapi\aimassist\AimAssistCategoryDefinition;
 use kim\present\cameraapi\aimassist\AimAssistPresetDefinition;
 use kim\present\cameraapi\aimassist\AimAssistRegistry;
 use kim\present\cameraapi\Camera;
-use kim\present\cameraapi\command\AimAssist;
+use kim\present\cameraapi\command\CameraAimAssist;
 use pocketmine\plugin\PluginBase;
 use pocketmine\player\Player;
 
@@ -153,14 +153,14 @@ final class BowAssist extends PluginBase{
     }
 
     public function activate(Player $player) : void{
-        Camera::of($player)->apply(AimAssist::preset(self::PRESET)->distance(14.0));
+        Camera::of($player)->apply(CameraAimAssist::preset(self::PRESET)->distance(14.0));
     }
 }
 ```
 
 - `AimAssistCategoryDefinition` takes `entities`, `blocks`, `blockTags` and `entityTypeFamilies` (all
   `array<string, int>`: identifier => priority) and `defaultEntityPriority` / `defaultBlockPriority`. The order of
-  `entities` is the order `AimAssistPriority` refers to.
+  `entities` is the order `CameraAimAssistPriority` refers to.
 - `AimAssistPresetDefinition` takes `exclusionBlocks`, `exclusionEntities`, `exclusionBlockTags`,
   `exclusionEntityTypeFamilies`, `liquidTargetingList` (lists of identifiers), `itemSettings` (item => category),
   `defaultItemSettings` and `defaultHandSettings` (category names).
@@ -179,7 +179,7 @@ HudPreset::create(string $name, HudElement ...$visible)        // shows only the
 HudPreset::createHiding(string $name, HudElement ...$hidden)   // shows everything except these
 ```
 
-`getName()`, `getVisibleElements()` and `isVisible(HudElement)` read it. A preset is read when `SetHud::preset()` is applied,
+`getName()`, `getVisibleElements()` and `isVisible(HudElement)` read it. A preset is read when `CameraHud::preset()` is applied,
 so `replace()` only affects later applications. Presets are not sent to clients.
 
 ```php
@@ -190,7 +190,7 @@ declare(strict_types=1);
 namespace example;
 
 use kim\present\cameraapi\Camera;
-use kim\present\cameraapi\command\SetHud;
+use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\type\HudElement;
@@ -205,11 +205,11 @@ final class MinimalHud{
     }
 
     public static function apply(Player $player) : void{
-        Camera::of($player)->apply(SetHud::preset(self::NAME));
+        Camera::of($player)->apply(CameraHud::preset(self::NAME));
     }
 
     public static function restore(Player $player) : void{
-        Camera::of($player)->apply(SetHud::preset(HudPresetRegistry::PRESET_DEFAULT));
+        Camera::of($player)->apply(CameraHud::preset(HudPresetRegistry::PRESET_DEFAULT));
     }
 }
 ```

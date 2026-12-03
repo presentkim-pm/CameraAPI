@@ -42,9 +42,9 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
  * The state is remembered by the session, sent again by {@see CameraSession::reapply()} and cleared by
  * {@see CameraSession::reset()}.
  *
- * Example: `$session->apply(AimAssist::preset("myplugin:bosses")->distance(8.0))`
+ * Example: `$session->apply(CameraAimAssist::preset("myplugin:bosses")->distance(8.0))`
  */
-final readonly class AimAssist implements CameraCommand{
+final readonly class CameraAimAssist implements CameraCommand{
 
     /** Smallest view angle in degrees. */
     public const MIN_VIEW_ANGLE = 10.0;

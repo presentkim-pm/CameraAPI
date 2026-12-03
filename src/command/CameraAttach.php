@@ -53,8 +53,10 @@ final readonly class CameraAttach implements CameraCommand{
 
     /**
      * Creates a command that detaches the camera from the entity it is attached to.
+     *
+     * An attachment is only removed by this command: {@see CameraClear} does not detach the camera.
      */
-    public static function detach() : self{
+    public static function clear() : self{
         return new self(null);
     }
 

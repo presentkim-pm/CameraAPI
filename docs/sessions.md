@@ -50,7 +50,7 @@ use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\command\CameraSet;
-use kim\present\cameraapi\command\SetHud;
+use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -61,7 +61,7 @@ final class Spotlight{
         Camera::of($player)->apply(
             CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position($position)->rotation(20.0, 0.0),
             CameraFov::set(50.0),
-            SetHud::preset(HudPresetRegistry::PRESET_CLEAR)
+            CameraHud::preset(HudPresetRegistry::PRESET_CLEAR)
         );
     }
 
@@ -82,7 +82,7 @@ The session remembers what it sent and exposes it with CameraAPI's own types onl
 | `getFov()` | `?float` |
 | `getTargetEntityId()` | `?int`: runtime ID of the tracked entity |
 | `getAttachedEntityId()` | `?int` |
-| `getHud()` | `?string`: name of the applied HUD preset (`null` when the HUD was set with `SetHud::elements()`) |
+| `getHud()` | `?string`: name of the applied HUD preset (`null` when the HUD was set with `CameraHud::elements()`) |
 | `getVisibleHudElements()` | `?list<HudElement>`: `null` if the HUD was never changed through this session |
 | `getControlScheme()` | `?ControlScheme` |
 | `getAimAssistPreset()` | `?string` |

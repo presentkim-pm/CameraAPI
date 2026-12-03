@@ -236,7 +236,7 @@ final class AimAssistRegistry{
      * Removes an aim assist category and sends the updated lists to all online players.
      *
      * Categories after the removed one move up in the list, which changes the positions that
-     * {@see \kim\present\cameraapi\command\AimAssistPriority} resolves when it is applied.
+     * {@see \kim\present\cameraapi\command\CameraAimAssistPriority} resolves when it is applied.
      *
      * @param string $name Case-insensitive category name.
      *
@@ -358,7 +358,7 @@ final class AimAssistRegistry{
      * Removes an aim assist preset and sends the updated lists to all online players.
      *
      * Presets after the removed one move up in the list, which changes the positions that
-     * {@see \kim\present\cameraapi\command\AimAssistPriority} resolves when it is applied.
+     * {@see \kim\present\cameraapi\command\CameraAimAssistPriority} resolves when it is applied.
      *
      * Sessions whose current aim assist uses the removed preset get it cleared.
      *

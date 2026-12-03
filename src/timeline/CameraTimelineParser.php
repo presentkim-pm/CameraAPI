@@ -27,7 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\timeline;
 
-use kim\present\cameraapi\command\AimAssist;
+use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAttach;
 use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraFade;
@@ -36,8 +36,8 @@ use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\command\CameraShake;
 use kim\present\cameraapi\command\CameraTarget;
-use kim\present\cameraapi\command\SetControlScheme;
-use kim\present\cameraapi\command\SetHud;
+use kim\present\cameraapi\command\CameraControlScheme;
+use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\type\AimAssistTargetMode;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\EaseType;
@@ -206,15 +206,15 @@ final class CameraTimelineParser{
             "fov" => $timeline->step(self::parseFov($step)),
             "fog" => $timeline->step(...self::parseFog($step)),
             "controlScheme" => $timeline->step(
-                SetControlScheme::of(ControlScheme::fromName(self::requireString($step, "scheme")))
+                CameraControlScheme::of(ControlScheme::fromName(self::requireString($step, "scheme")))
             ),
             "target" => $timeline->step(self::parseTarget($step)),
             "attachToEntity" => $timeline->step(CameraAttach::entity(
                 self::intOrNull($step, "entityId") ?? self::intOrNull($step, "runtimeId")
                     ?? throw new \InvalidArgumentException("'entityId' is required")
             )),
-            "detachFromEntity" => $timeline->step(CameraAttach::detach()),
-            "hud" => $timeline->step(SetHud::preset(self::requireString($step, "preset"))),
+            "detachFromEntity" => $timeline->step(CameraAttach::clear()),
+            "hud" => $timeline->step(CameraHud::preset(self::requireString($step, "preset"))),
             "aimAssist" => $timeline->step(self::parseAimAssist($step)),
             default => self::addCustomStep($timeline, $type, $step)
         };
@@ -294,7 +294,7 @@ final class CameraTimelineParser{
      *
      * @param array<mixed> $step
      */
-    private static function parseAimAssist(array $step) : AimAssist{
+    private static function parseAimAssist(array $step) : CameraAimAssist{
         $targetModeName = self::stringOrNull($step, "targetMode");
         $targetMode = $targetModeName === null ? null : AimAssistTargetMode::fromName($targetModeName);
         $preset = self::stringOrNull($step, "preset");
@@ -303,7 +303,7 @@ final class CameraTimelineParser{
         $distance = self::floatOrNull($step, "distance");
         $debug = self::flag($step, "debug");
 
-        $command = $clear || $preset === null ? AimAssist::clear() : AimAssist::preset($preset);
+        $command = $clear || $preset === null ? CameraAimAssist::clear() : CameraAimAssist::preset($preset);
         if($viewAngle !== null){
             $command = $command->viewAngle($viewAngle[0], $viewAngle[1]);
         }
@@ -399,7 +399,7 @@ final class CameraTimelineParser{
         $entityId = self::intOrNull($step, "entityId");
         $offset = self::vector3($step, "offset");
         if($entityId === null){
-            return CameraTarget::remove();
+            return CameraTarget::clear();
         }
         $command = CameraTarget::entity($entityId);
         return $offset === null ? $command : $command->offset($offset);

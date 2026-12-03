@@ -46,7 +46,7 @@
 Bedrock's Creator Cameras are powerful but hard to use directly: the packets are complex, and presets and timelines
 are verbose to manage. CameraAPI is a **plugin** that wraps them in a small PHP API:
 
-- **Commands** are immutable value objects (`CameraSet`, `CameraFade`, `CameraFov`, `CameraShake`, `SetHud`, ...). You
+- **Commands** are immutable value objects (`CameraSet`, `CameraFade`, `CameraFov`, `CameraShake`, `CameraHud`, ...). You
   create one once and apply it to any number of players.
 - **Sessions** (`Camera::of($player)`) apply commands to a player and remember what the client currently shows.
 - **Timelines** play commands over time (cutscenes), also from JSON files, and can be joined with `include()` and

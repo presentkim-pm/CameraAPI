@@ -51,6 +51,7 @@ use pocketmine\network\mcpe\protocol\types\skin\SkinData;
 use pocketmine\network\mcpe\protocol\types\skin\SkinImage;
 use pocketmine\player\Player;
 use pocketmine\Server;
+use pocketmine\world\Position;
 use pocketmine\world\World;
 use Ramsey\Uuid\Uuid;
 
@@ -378,6 +379,94 @@ final class CameraMarkerTest extends TestCase{
         $marker->close();
         self::assertSame(["register 0,0", "register 1,0", "unregister 0,0", "unregister 1,0"], $calls);
         self::assertSame(0, CameraMarkerRegistry::count());
+    }
+
+    public function testMovingToAnotherWorldRegistersTheNewChunkBeforeReleasingTheOldOne() : void{
+        $server = (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor();
+        /** @var list<string> $calls */
+        $calls = [];
+        $worlds = [];
+        foreach(["first", "second"] as $name){
+            $world = $this->createStub(World::class);
+            $world->method("getServer")->willReturn($server);
+            $world->method("isLoaded")->willReturn(true);
+            $world->method("registerChunkLoader")->willReturnCallback(
+                function($loader, int $chunkX, int $chunkZ) use (&$calls, $name) : void{
+                    $calls[] = "$name register $chunkX,$chunkZ";
+                }
+            );
+            $world->method("unregisterChunkLoader")->willReturnCallback(
+                function($loader, int $chunkX, int $chunkZ) use (&$calls, $name) : void{
+                    $calls[] = "$name unregister $chunkX,$chunkZ";
+                }
+            );
+            $worlds[$name] = $world;
+        }
+        $this->world = $worlds["first"];
+
+        $marker = $this->createEntity(1.5, 1.5);
+        self::assertSame(["first register 0,0"], $calls);
+
+        // The same chunk coordinates in another world are still another chunk: the loader moves to the new world
+        $setPosition = new \ReflectionMethod($marker, "setPosition");
+        $setPosition->invoke($marker, new Position(1.5, 64.0, 1.5, $worlds["second"]));
+        self::assertSame(["first register 0,0", "second register 0,0", "first unregister 0,0"], $calls);
+
+        $marker->close();
+        self::assertSame(
+            ["first register 0,0", "second register 0,0", "first unregister 0,0", "second unregister 0,0"],
+            $calls
+        );
+    }
+
+    public function testRemovedMarkerIsGoneFromTheRegistryAndClosingItAgainChangesNothing() : void{
+        $entity = $this->createEntity();
+        $other = $this->createEntity(8.5, 8.5);
+        $marker = new CameraMarker($entity);
+        self::assertSame(2, CameraMarkerRegistry::count());
+
+        $marker->remove();
+
+        self::assertFalse($marker->isAlive());
+        self::assertSame(1, CameraMarkerRegistry::count());
+        self::assertSame([$other], CameraMarkerRegistry::getAll());
+
+        // The world closes a flagged entity on its next tick
+        $entity->close();
+        self::assertTrue($entity->isClosed());
+        self::assertSame([$other], CameraMarkerRegistry::getAll());
+    }
+
+    public function testClosingAMarkerDropsTheCallbacksAndTheViewersSoNothingKeepsItAlive() : void{
+        gc_disable();
+        try{
+            $entity = $this->createEntity();
+            $marker = new CameraMarker($entity);
+            $viewer = $this->createViewer();
+            $marker->setViewers([$viewer]);
+            $calls = 0;
+            // Both callbacks hold the marker, which holds the entity, which holds the callbacks
+            $marker->setOnAttack(function(CameraMarker $m) use (&$calls) : void{
+                ++$calls;
+                $m->remove();
+            });
+            $marker->setOnClick(function(CameraMarker $m) use (&$calls) : void{
+                ++$calls;
+                $m->remove();
+            });
+            $reference = \WeakReference::create($marker);
+
+            $entity->close();
+            $entity->attack($this->createAttack($this->createPlayer()));
+            self::assertFalse($entity->onInteract($this->createPlayer(), new Vector3(0, 0, 0)));
+            self::assertSame(0, $calls, "no callback runs for a closed marker");
+            self::assertTrue($entity->canBeSeenBy($this->createPlayer()), "the viewer list is dropped too");
+
+            unset($marker, $entity);
+            self::assertNull($reference->get(), "the closed marker is freed without the garbage collector");
+        }finally{
+            gc_enable();
+        }
     }
 
     public function testSetViewersRestrictsWhoCanSeeTheMarker() : void{

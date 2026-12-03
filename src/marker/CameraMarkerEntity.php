@@ -133,6 +133,12 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
     protected function onDispose() : void{
         $this->releaseChunkLoader();
         CameraMarkerRegistry::untrack($this);
+        // The callbacks close over the CameraMarker (and often over the code that spawned it), which holds this entity
+        // again: dropping them here ends that cycle, so a closed marker is freed without waiting for the garbage
+        // collector, and none of the callbacks can run after the marker is gone
+        $this->onAttack = null;
+        $this->onClick = null;
+        $this->viewers = null;
         parent::onDispose();
     }
 

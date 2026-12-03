@@ -220,6 +220,9 @@ final readonly class CameraMarker{
     /**
      * Despawns the marker from the world and frees references.
      *
+     * The marker is gone for {@see CameraMarkerRegistry} at once ({@see self::isAlive()} is false); the entity is
+     * closed by the world on its next tick, which also drops the callbacks and the viewers of the marker.
+     *
      * Does nothing if the marker is already gone.
      */
     public function remove() : void{
@@ -227,6 +230,7 @@ final readonly class CameraMarker{
             return;
         }
         $this->entity->flagForDespawn();
+        CameraMarkerRegistry::untrack($this->entity);
     }
 }
 

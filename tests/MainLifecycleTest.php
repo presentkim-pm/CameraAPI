@@ -30,10 +30,12 @@ namespace kim\present\cameraapi\tests;
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
+use kim\present\cameraapi\Main;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
 use kim\present\cameraapi\marker\CameraMarkerRegistry;
 use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\utils\PluginConfig;
 use pocketmine\entity\Location;
 use pocketmine\entity\Skin;
 use pocketmine\event\EventPriority;
@@ -44,6 +46,8 @@ use pocketmine\event\RegisteredListener;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPresetsPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
+use pocketmine\plugin\PluginBase;
+use pocketmine\plugin\PluginManager;
 use pocketmine\Server;
 use pocketmine\timings\TimingsHandler;
 use pocketmine\world\World;
@@ -71,6 +75,23 @@ final class MainLifecycleTest extends TimelineTestCase{
         self::assertNull(Camera::get($this->player));
 
         $this->main->onPlayerJoin(new PlayerJoinEvent($this->player, ""));
+
+        self::assertNotNull(Camera::get($this->player));
+        self::assertSame(1, $this->countSent(CameraPresetsPacket::class));
+        self::assertSame(1, $this->countSent(CameraAimAssistPresetsPacket::class));
+    }
+
+    public function testEnablingLateGivesPlayersWhoAreAlreadyOnlineASessionAndBothPresetLists() : void{
+        $server = Server::getInstance();
+        (new \ReflectionProperty(Server::class, "pluginManager"))
+            ->setValue($server, $this->createStub(PluginManager::class));
+        (new \ReflectionProperty(PluginBase::class, "server"))->setValue($this->main, $server);
+        (new \ReflectionProperty(Main::class, "pluginConfig"))
+            ->setValue($this->main, PluginConfig::fromConfig(["enable-creator-cameras-experiment" => false]));
+        $this->setOnlinePlayers([$this->player]);
+        self::assertNull(Camera::get($this->player), "an online player without a join event has no session yet");
+
+        (new \ReflectionMethod($this->main, "onEnable"))->invoke($this->main);
 
         self::assertNotNull(Camera::get($this->player));
         self::assertSame(1, $this->countSent(CameraPresetsPacket::class));

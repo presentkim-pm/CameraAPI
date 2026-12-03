@@ -1,5 +1,75 @@
 # Changelog
 
+## Unreleased
+
+3.0 is a breaking release without a compatibility layer. Read the [migration guide](docs/migration-3.0.md): it lists
+every 2.x name with its replacement. Everything that 2.2.0 fixed or validates still applies.
+
+### ⚠️ Breaking changes
+- Camera, fade, FOV, target, attach, fog, shake, spline, HUD, aim assist and control scheme changes are immutable command
+  objects in `kim\present\cameraapi\command` (`CameraSet`, `CameraFade`, `CameraFov`, `CameraTarget`, `CameraAttach`,
+  `CameraFog`, `CameraShake`, `CameraClear`, `AimAssist`, `AimAssistPriority`, `SetHud`, `SetControlScheme`,
+  `CameraSpline`), sent with `CameraSession::apply(CameraCommand ...)`. The 2.x builder methods of `CameraSession`
+  (`set()`, `fade()`, `fov()`, `target()`, `fog()`, `spline()`, `shake()`, `hud()`, `aimAssist()`, ...), the classes in
+  `camera\builder`, `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder` and `HudPresetBuilder`
+  are removed.
+- The public API no longer exposes BedrockProtocol types. New enums `EaseType`, `ShakeType`, `ControlScheme`,
+  `AudioListener`, `HudElement`, `AimAssistTargetMode`, `AimAssistAction` and the value object `FogLayer` live in
+  `kim\present\cameraapi\type`. The session getters return them: `getCameraPreset()`, `getFov()`, `getTargetEntityId()`,
+  `getHud()`, `getControlScheme()`, `getAimAssistPreset()`, `getFogStack()` (`list<FogLayer>`). The `getCurrent*()`
+  getters and `sendPacket()` are removed from the API.
+- The three registries share one shape (`register`, `replace`, `unregister`, `get`, `has`, `getAll`). `register()` throws
+  for a name that is taken (the aim assist and HUD registries used to overwrite), built-in entries cannot be replaced or
+  unregistered, names are lowercase, and numeric preset IDs are no longer public. `AimAssistPresetRegistry` is replaced by
+  `AimAssistRegistry` with `AimAssistPresetDefinition` and `AimAssistCategoryDefinition`. `CameraPresetBuilder` loses the
+  `set` prefix and builds a `CameraPresetDefinition`. `HudPreset` is a named set of `HudElement` created with
+  `create()` / `createHiding()`; the built-in HUD preset names are lowercase (`default`, `clear`).
+- Fade times above 10 seconds and aim assist view angles outside 10-90 degrees throw `\InvalidArgumentException`
+  instead of being clamped.
+- Timelines play as `TimelineRun` objects: `CameraTimeline::play()` returns `?TimelineRun`, and a session has one current
+  run (`CameraSession::getRun()`). `CameraSession::isTimelinePlaying()` and `getWaitingSignal()` are removed.
+- `CameraTimeline::add()` is now `call()` (the closure returns `void`) and `setLoop()` is `loop()`. `step(CameraCommand ...)`
+  replaces the builder-closure step methods and `require*Preset()`.
+- Playing a timeline from a step of another timeline always replaces the running one, also at tick 0. The 2.x special case
+  (the outer timeline kept running) is gone; join timelines with `include()` and `then()`.
+- `CameraTimelinePlayEvent::isReplacingTimeline()` is `getReplacedRun()`. `CameraTimelineStopEvent` and
+  `CameraTimelineFinishEvent` expose `getRun()` instead of `getTimeline()` / `getSession()`.
+- `CameraAimAssistToggleEvent::getActionType()` returns the new `AimAssistAction` enum.
+- `CameraMarker::applyToSession()` is replaced by `CameraMarker::toCommand()`; apply the result with
+  `CameraSession::apply()`.
+- `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only
+  makes public for its own classes. `@internal` code is not covered by semantic versioning.
+
+### ✨ Features
+- Commands can be created once and applied to any number of sessions and timelines. `CameraCommand::getRequirements()`
+  lists the registry entries a command needs (`RegistryReference`), and `CameraTimeline::play()` checks them before
+  anything is shown.
+- `CameraTimeline::include()` writes another timeline in place (waits and signal waits included), `then()` ends the run
+  normally and plays the next timeline as a new run, and `setName()` names a timeline in log messages.
+- `TimelineRun` has `stop()`, `isRunning()`, `getTimeline()`, `getSession()`, `getWaitingSignal()` and `emitSignal()`; each
+  run owns its scheduled steps and its signal latch.
+- `CameraTimelineStopEvent::REASON_QUIT` and `REASON_DISABLED` tell a player leaving and the plugin being disabled apart
+  from a stop by code.
+- `CameraTimelineParser::registerStepType()` and `unregisterStepType()` let plugins add step types to JSON timelines.
+- `AimAssistRegistry`, `CameraPresetRegistry` and `HudPresetRegistry` gained `replace()` and `has()`; `HudPresetRegistry`
+  gained a duplicate check. `SetHud::elements()` shows a list of elements without registering a preset.
+
+### 🐛 Fixes
+- `AimAssistPriority` looks up the positions of the preset, category and actor when it is applied, not when it is built,
+  so unregistering an entry in between can no longer leave it with stale positions.
+- `CameraSession::emitSignal()` goes to the current run only. It no longer keeps a signal on the session for a timeline
+  that starts later.
+- The registries normalize names in the definitions themselves, so a registry key, `getName()` and the name sent to the
+  client always agree.
+
+### 📝 Documentation
+- The README is rewritten: overview, installation, a complete quick start with how to run it and what to expect, core
+  concepts and troubleshooting, including the `Class not found` case and the messages for unknown preset names.
+- New `docs/` pages for [commands](docs/commands.md), [sessions](docs/sessions.md), [timelines](docs/timelines.md)
+  (JSON format and `registerStepType()` included), [presets](docs/presets.md), [markers](docs/markers.md) and
+  [events](docs/events.md), and the [2.x to 3.0 migration guide](docs/migration-3.0.md).
+- All examples are complete classes or marked fragments with typed closures.
+
 ## 2.2.0 (2026-12-03)
 
 ### ✨ Features

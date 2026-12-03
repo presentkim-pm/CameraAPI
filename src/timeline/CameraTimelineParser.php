@@ -65,7 +65,7 @@ final class CameraTimelineParser{
         "attachToEntity", "detachFromEntity", "hud", "aimAssist"
     ];
 
-    /** @var array<string, \Closure(array<string, mixed>, CameraTimeline) : void> */
+    /** @var array<string, \Closure(array<string, mixed>, CameraTimeline) : mixed> */
     private static array $stepTypes = [];
 
     /**
@@ -78,8 +78,10 @@ final class CameraTimelineParser{
      *
      * Example: `CameraTimelineParser::registerStepType("sound", fn(array $data, CameraTimeline $timeline) => ...)`
      *
-     * @param string                                                  $type    The value of `type` in the step data.
-     * @param \Closure(array<string, mixed>, CameraTimeline) : void $handler Adds the steps of one step object.
+     * @param string                                                   $type    The value of `type` in the step data.
+     * @param \Closure(array<string, mixed>, CameraTimeline) : mixed $handler Adds the steps of one step object. Its
+     *                                                                         return value is ignored, so an arrow
+     *                                                                         function that returns the timeline works.
      *
      * @throws \InvalidArgumentException If the type is empty, built in, or registered already.
      */

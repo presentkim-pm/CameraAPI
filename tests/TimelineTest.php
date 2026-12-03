@@ -183,6 +183,20 @@ final class TimelineTest extends TimelineTestCase{
         self::assertCount(1, $this->sent);
     }
 
+    public function testRegisteredStepTypeMayReturnAValue() : void{
+        CameraTimelineParser::registerStepType(
+            "custom",
+            static fn(array $data, CameraTimeline $timeline) : CameraTimeline => $timeline->wait(1.0)
+        );
+
+        $timeline = CameraTimelineParser::fromArray(["steps" => [["type" => "custom"], ["type" => "clear"]]]);
+        $timeline->play($this->session);
+
+        self::assertCount(0, $this->sent, "the clear step comes after the wait of the custom step");
+        $this->tick(20);
+        self::assertCount(1, $this->sent);
+    }
+
     public function testRegisteredStepTypeErrorsNameTheStep() : void{
         CameraTimelineParser::registerStepType("custom", static function(array $data, CameraTimeline $timeline) : void{
             throw new \InvalidArgumentException("bad value");

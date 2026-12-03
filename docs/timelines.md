@@ -270,12 +270,13 @@ Rules:
 ### Custom step types
 
 ```php
-CameraTimelineParser::registerStepType(string $type, \Closure(array<string, mixed>, CameraTimeline) : void $handler)
+CameraTimelineParser::registerStepType(string $type, \Closure(array<string, mixed>, CameraTimeline) : mixed $handler)
 CameraTimelineParser::unregisterStepType(string $type) : bool
 ```
 
 The handler gets all fields of the step object (including `type`) and the timeline to add to. It adds steps with the
-timeline's methods and throws `\InvalidArgumentException` for bad data (the message gets the `steps[i] (type): `
+timeline's methods (its return value is ignored, so `fn(array $data, CameraTimeline $timeline) => $timeline->wait(1.0)`
+works) and throws `\InvalidArgumentException` for bad data (the message gets the `steps[i] (type): `
 prefix). Built-in types and types that are registered already cannot be registered again.
 
 ```php

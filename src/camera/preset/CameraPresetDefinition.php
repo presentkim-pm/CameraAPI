@@ -124,6 +124,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * X position of the camera, relative to the target.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getX() : ?float{
         return $this->x;
@@ -131,6 +133,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Y position of the camera, relative to the target.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getY() : ?float{
         return $this->y;
@@ -138,6 +142,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Z position of the camera, relative to the target.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getZ() : ?float{
         return $this->z;
@@ -145,6 +151,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Vertical rotation of the camera.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getPitch() : ?float{
         return $this->pitch;
@@ -152,6 +160,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Horizontal rotation of the camera.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getYaw() : ?float{
         return $this->yaw;
@@ -159,6 +169,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Rotation speed of the camera.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getRotationSpeed() : ?float{
         return $this->rotationSpeed;
@@ -166,6 +178,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Whether the camera snaps to the target entity.
+     *
+     * @return ?bool The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getSnapToTarget() : ?bool{
         return $this->snapToTarget;
@@ -173,6 +187,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * (min, max) horizontal rotation limit.
+     *
+     * @return ?Vector2 The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getHorizontalRotationLimit() : ?Vector2{
         return $this->horizontalRotationLimit;
@@ -180,6 +196,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * (min, max) vertical rotation limit.
+     *
+     * @return ?Vector2 The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getVerticalRotationLimit() : ?Vector2{
         return $this->verticalRotationLimit;
@@ -187,6 +205,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Whether the camera keeps targeting the entity.
+     *
+     * @return ?bool The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getContinueTargeting() : ?bool{
         return $this->continueTargeting;
@@ -194,6 +214,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Radius for checking block collisions.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getBlockListeningRadius() : ?float{
         return $this->blockListeningRadius;
@@ -201,6 +223,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Offset from the center of the screen.
+     *
+     * @return ?Vector2 The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getViewOffset() : ?Vector2{
         return $this->viewOffset;
@@ -208,6 +232,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Offset from the position of the entity.
+     *
+     * @return ?Vector3 The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getEntityOffset() : ?Vector3{
         return $this->entityOffset;
@@ -215,6 +241,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Distance of the camera from its pivot.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getRadius() : ?float{
         return $this->radius;
@@ -222,6 +250,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Minimum yaw.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getYawLimitMin() : ?float{
         return $this->yawLimitMin;
@@ -229,6 +259,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Maximum yaw.
+     *
+     * @return ?float The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getYawLimitMax() : ?float{
         return $this->yawLimitMax;
@@ -236,6 +268,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Where sounds are heard from.
+     *
+     * @return ?AudioListener The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getAudioListener() : ?AudioListener{
         return $this->audioListener;
@@ -243,6 +277,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Whether player effects are rendered.
+     *
+     * @return ?bool The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getPlayerEffects() : ?bool{
         return $this->playerEffects;
@@ -250,6 +286,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Aim assist settings.
+     *
+     * @return ?PresetAimAssist The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getAimAssist() : ?PresetAimAssist{
         return $this->aimAssist;
@@ -257,6 +295,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Control scheme.
+     *
+     * @return ?ControlScheme The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getControlScheme() : ?ControlScheme{
         return $this->controlScheme;
@@ -271,6 +311,8 @@ final readonly class CameraPresetDefinition{
 
     /**
      * Starting rotation as (pitch, yaw) (Bedrock 1.26.60+).
+     *
+     * @return ?Vector2 The value, or null if it is not set (it is then inherited from the parent preset).
      */
     public function getStartingRotation() : ?Vector2{
         return $this->startingRotation;

@@ -66,6 +66,8 @@ final readonly class CameraFov implements CameraCommand{
 
     /**
      * Creates a command that resets the field of view to the default of the client.
+     *
+     * @return self A command that clears the FOV.
      */
     public static function clear() : self{
         return new self(70.0, EaseType::LINEAR, 0.0, true);

@@ -172,7 +172,7 @@ final readonly class CameraSet implements CameraCommand{
     }
 
     /**
-     * Sets the rotation of the camera. Replaces {@see rotationTo()}.
+     * Sets the rotation of the camera. A later {@see rotationTo()} replaces it, and the other way round.
      *
      * A rotation and a facing position exclude each other, like `[pos | rot | facing]` of the vanilla command.
      *
@@ -203,7 +203,7 @@ final readonly class CameraSet implements CameraCommand{
     }
 
     /**
-     * Makes the camera rotate to look at a point. Replaces {@see rotation()}.
+     * Makes the camera rotate to look at a point. A later {@see rotation()} replaces it, and the other way round.
      *
      * The pitch and yaw are calculated when the command is applied, from the camera position, so the position has to
      * be set first with {@see position()}, {@see positionOffset()} or {@see positionLocal()}. A rotation and a

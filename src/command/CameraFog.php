@@ -82,6 +82,8 @@ final readonly class CameraFog implements CameraCommand{
 
     /**
      * Creates a command that removes every fog layer.
+     *
+     * @return self A command that removes every fog layer.
      */
     public static function clear() : self{
         return new self(self::CLEAR, "", "");

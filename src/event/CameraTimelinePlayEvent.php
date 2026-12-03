@@ -56,17 +56,29 @@ final class CameraTimelinePlayEvent extends PlayerEvent implements Cancellable{
         $this->player = $player;
     }
 
-    /** The camera session the timeline is about to play on. */
+    /**
+     * The camera session the timeline is about to play on.
+     *
+     * @return CameraSession The session that plays the timeline.
+     */
     public function getSession() : CameraSession{
         return $this->session;
     }
 
-    /** The timeline that is about to be played. */
+    /**
+     * The timeline that is about to be played.
+     *
+     * @return CameraTimeline The timeline that is about to be played.
+     */
     public function getTimeline() : CameraTimeline{
         return $this->timeline;
     }
 
-    /** The run that is going on in the session and will be ended as replaced, or null if there is none. */
+    /**
+     * The run that is going on in the session and will be ended as replaced, or null if there is none.
+     *
+     * @return ?TimelineRun The run that will be ended as replaced, or null if no run is going on.
+     */
     public function getReplacedRun() : ?TimelineRun{
         return $this->replacedRun;
     }

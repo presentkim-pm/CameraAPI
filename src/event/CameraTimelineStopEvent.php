@@ -63,7 +63,11 @@ final class CameraTimelineStopEvent extends PlayerEvent{
         $this->player = $player;
     }
 
-    /** The run that ended. It is not running anymore. */
+    /**
+     * The run that ended. It is not running anymore.
+     *
+     * @return TimelineRun The run that was stopped.
+     */
     public function getRun() : TimelineRun{
         return $this->run;
     }

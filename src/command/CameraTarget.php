@@ -58,6 +58,8 @@ final readonly class CameraTarget implements CameraCommand{
 
     /**
      * Creates a command that removes the current target.
+     *
+     * @return self A command that clears the target.
      */
     public static function clear() : self{
         return new self(null, null);

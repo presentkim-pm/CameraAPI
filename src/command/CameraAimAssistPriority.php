@@ -49,6 +49,8 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
 
     /**
      * Creates a command without overrides.
+     *
+     * @return self A command that clears the aim assist priority overrides of the player.
      */
     public static function create() : self{
         return new self([]);

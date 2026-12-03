@@ -60,7 +60,11 @@ final class CameraAimAssistToggleEvent extends PlayerEvent{
         return $this->presetId;
     }
 
-    /** Whether the client set or cleared the preset. */
+    /**
+     * Whether the client set or cleared the preset.
+     *
+     * @return AimAssistAction Whether the client set or cleared the preset.
+     */
     public function getActionType() : AimAssistAction{
         return $this->actionType;
     }

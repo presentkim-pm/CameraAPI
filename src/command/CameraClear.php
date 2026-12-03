@@ -42,6 +42,8 @@ final readonly class CameraClear implements CameraCommand{
 
     /**
      * Creates the command.
+     *
+     * @return self A command that clears the camera.
      */
     public static function create() : self{
         return new self();

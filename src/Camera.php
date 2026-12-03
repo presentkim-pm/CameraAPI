@@ -41,7 +41,7 @@ use pocketmine\world\World;
 /**
  * Main entry point for the CameraAPI plugin.
  *
- * This class provides a static method `of()` to easily access the {@link CameraSession} for a given player.
+ * This class provides a static method `of()` to easily access the {@see CameraSession} for a given player.
  * It simplifies the API usage by abstracting away the session management logic.
  *
  * @see Camera::of()
@@ -111,7 +111,8 @@ final class Camera{
      *
      * @param string $json JSON string describing the timeline.
      *
-     * @return CameraTimeline
+     * @return CameraTimeline The timeline described by the JSON.
+     * @throws \InvalidArgumentException If the JSON is malformed, is not an object or contains an invalid step.
      */
     public static function loadTimeline(string $json) : CameraTimeline{
         return CameraTimelineParser::fromJson($json);
@@ -124,11 +125,11 @@ final class Camera{
      * The marker:
      * - Uses a fake-player representation (no custom resource pack required).
      * - Is static and damage-immune.
-     * - Supports optional interact button and on-attack / on-click callbacks via the returned {@link CameraMarker}.
+     * - Supports optional interact button and on-attack / on-click callbacks via the returned {@see CameraMarker}.
      *
      * @param Location    $location World coordinates (and yaw/pitch) where the marker should appear.
      * @param string|null $label    Optional name tag shown above the marker.
-     * @param Player[]|null $viewers Players that may see the marker; null (default) shows it to everyone.
+     * @param list<Player>|null $viewers Players that may see the marker; null (default) shows it to everyone.
      *
      * @return CameraMarker Wrapper to move, rotate, read the camera pose of, or remove the marker.
      */

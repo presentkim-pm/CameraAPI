@@ -132,6 +132,8 @@ final readonly class AimAssistPresetDefinition{
 
     /**
      * Returns the (lowercase) name of the category of items that are not listed in the item settings.
+     *
+     * @return ?string The default item settings category, or null if it is not set.
      */
     public function getDefaultItemSettings() : ?string{
         return $this->defaultItemSettings;
@@ -139,6 +141,8 @@ final readonly class AimAssistPresetDefinition{
 
     /**
      * Returns the (lowercase) name of the category of the empty hand.
+     *
+     * @return ?string The default hand settings category, or null if it is not set.
      */
     public function getDefaultHandSettings() : ?string{
         return $this->defaultHandSettings;

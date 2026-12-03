@@ -182,7 +182,7 @@ final readonly class CameraMarker{
     /**
      * Restricts which players can see the marker (e.g. only the administrators editing a cutscene).
      *
-     * @param Player[]|null $players The players that may see the marker; null to show it to everyone again.
+     * @param list<Player>|null $players The players that may see the marker; null to show it to everyone again.
      *
      * @return self For chaining.
      *

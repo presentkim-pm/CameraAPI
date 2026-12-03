@@ -43,9 +43,11 @@ final readonly class RegistryReference{
     ){}
 
     /**
+     * Creates a reference to a camera preset of {@see CameraPresetRegistry}.
+     *
      * @param string $name Name of the entry; it is not looked up here.
      *
-     * @return self
+     * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function cameraPreset(string $name) : self{
@@ -53,9 +55,11 @@ final readonly class RegistryReference{
     }
 
     /**
+     * Creates a reference to an aim assist preset of {@see AimAssistPresetRegistry}.
+     *
      * @param string $name Name of the entry; it is not looked up here.
      *
-     * @return self
+     * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function aimAssistPreset(string $name) : self{
@@ -63,9 +67,11 @@ final readonly class RegistryReference{
     }
 
     /**
+     * Creates a reference to an aim assist category of {@see AimAssistCategoryRegistry}.
+     *
      * @param string $name Name of the entry; it is not looked up here.
      *
-     * @return self
+     * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function aimAssistCategory(string $name) : self{
@@ -73,9 +79,11 @@ final readonly class RegistryReference{
     }
 
     /**
+     * Creates a reference to a HUD preset of {@see HudPresetRegistry}.
+     *
      * @param string $name Name of the entry; it is not looked up here.
      *
-     * @return self
+     * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function hudPreset(string $name) : self{
@@ -89,6 +97,11 @@ final readonly class RegistryReference{
         return $name;
     }
 
+    /**
+     * Returns which registry the entry belongs to.
+     *
+     * @return RegistryKind The kind of the registry.
+     */
     public function getKind() : RegistryKind{
         return $this->kind;
     }
@@ -141,6 +154,8 @@ final readonly class RegistryReference{
 
     /**
      * Creates the exception for an entry that is not registered.
+     *
+     * @return \InvalidArgumentException The exception, ready to be thrown by the caller.
      */
     public function createUnknownException() : \InvalidArgumentException{
         return new \InvalidArgumentException("Unknown " . $this->describe());

@@ -82,6 +82,8 @@ final readonly class CameraAimAssist implements CameraCommand{
 
     /**
      * Creates a command that clears the active aim assist.
+     *
+     * @return self A command that clears the aim assist.
      */
     public static function clear() : self{
         return new self(null, new Vector2(90.0, 90.0), 16.0, AimAssistTargetMode::ANGLE, false);

@@ -94,6 +94,8 @@ final class CameraTimeline{
 
     /**
      * Returns the name given with {@see setName()}, or null.
+     *
+     * @return ?string The name of the timeline, or null if it has none.
      */
     public function getName() : ?string{
         return $this->name;

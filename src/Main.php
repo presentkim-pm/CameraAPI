@@ -49,6 +49,14 @@ use pocketmine\plugin\PluginBase;
 use pocketmine\scheduler\ClosureTask;
 use pocketmine\utils\SingletonTrait;
 
+/**
+ * The plugin class of CameraAPI: loads the config and the resources, creates the camera sessions and syncs the presets.
+ *
+ * Plugins use {@see Camera} and the registries instead of this class. {@see SingletonTrait::getInstance()} and the
+ * other methods of the trait are only for CameraAPI itself and its tests.
+ *
+ * @internal
+ */
 final class Main extends PluginBase implements Listener{
     use SingletonTrait;
 

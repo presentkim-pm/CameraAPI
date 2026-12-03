@@ -57,6 +57,8 @@ final readonly class CameraFade implements CameraCommand{
 
     /**
      * Creates a fade with the default times and color.
+     *
+     * @return self A command that starts a fade with default values.
      */
     public static function create() : self{
         return new self(0.5, 0.5, 0.5, null);

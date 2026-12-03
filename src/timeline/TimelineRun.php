@@ -76,6 +76,8 @@ final class TimelineRun{
 
     /**
      * Returns the timeline this run plays.
+     *
+     * @return CameraTimeline The timeline of this run.
      */
     public function getTimeline() : CameraTimeline{
         return $this->timeline;
@@ -83,6 +85,8 @@ final class TimelineRun{
 
     /**
      * Returns the session this run plays on.
+     *
+     * @return CameraSession The session this run belongs to.
      */
     public function getSession() : CameraSession{
         return $this->session;
@@ -98,6 +102,8 @@ final class TimelineRun{
 
     /**
      * Returns the name of the signal the run is waiting for, or null if it is not waiting.
+     *
+     * @return ?string The name of the signal the run is waiting for, or null if it is not waiting for one.
      */
     public function getWaitingSignal() : ?string{
         return $this->waitingSignal;

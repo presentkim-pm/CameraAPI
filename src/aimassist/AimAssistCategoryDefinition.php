@@ -107,6 +107,8 @@ final readonly class AimAssistCategoryDefinition{
 
     /**
      * Priority of entities that are not listed, or null for the default of the client.
+     *
+     * @return ?int The default priority of entities, or null if it is not set.
      */
     public function getDefaultEntityPriority() : ?int{
         return $this->defaultEntityPriority;
@@ -114,6 +116,8 @@ final readonly class AimAssistCategoryDefinition{
 
     /**
      * Priority of blocks that are not listed, or null for the default of the client.
+     *
+     * @return ?int The default priority of blocks, or null if it is not set.
      */
     public function getDefaultBlockPriority() : ?int{
         return $this->defaultBlockPriority;

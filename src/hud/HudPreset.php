@@ -107,6 +107,10 @@ final readonly class HudPreset{
 
     /**
      * Whether this preset shows the given element.
+     *
+     * @param HudElement $element The element to check.
+     *
+     * @return bool True if the element is shown.
      */
     public function isVisible(HudElement $element) : bool{
         return in_array($element, $this->visibleElements, true);

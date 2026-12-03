@@ -49,7 +49,11 @@ final class CameraTimelineFinishEvent extends PlayerEvent{
         $this->player = $player;
     }
 
-    /** The run that finished. */
+    /**
+     * The run that finished.
+     *
+     * @return TimelineRun The run that finished.
+     */
     public function getRun() : TimelineRun{
         return $this->run;
     }

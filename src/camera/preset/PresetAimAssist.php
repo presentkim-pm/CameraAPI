@@ -62,18 +62,38 @@ final readonly class PresetAimAssist{
         }
     }
 
+    /**
+     * The aim assist preset to use.
+     *
+     * @return ?string Identifier of the aim assist preset, or null if it is not set.
+     */
     public function getPresetId() : ?string{
         return $this->presetId;
     }
 
+    /**
+     * How the aim assist chooses its target.
+     *
+     * @return ?AimAssistTargetMode How the target is chosen, or null if it is not set.
+     */
     public function getTargetMode() : ?AimAssistTargetMode{
         return $this->targetMode;
     }
 
+    /**
+     * The view angle of the aim assist.
+     *
+     * @return ?Vector2 The horizontal and vertical view angle in degrees, or null if it is not set.
+     */
     public function getViewAngle() : ?Vector2{
         return $this->viewAngle;
     }
 
+    /**
+     * The distance of the aim assist.
+     *
+     * @return ?float The distance in blocks, or null if it is not set.
+     */
     public function getDistance() : ?float{
         return $this->distance;
     }

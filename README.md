@@ -1042,8 +1042,8 @@ CameraPresetRegistry::unregister("myplugin:topdown");
   that is the parent of another one cannot be removed either (`\LogicException`: unregister the child first). Network IDs
   are positions in the registration order, so **the IDs of later presets shift down**: do not keep
   `CameraPresetData` objects or IDs around, look them up again with `get()` / `getIdByName()`. The camera `set`
-  instruction a session remembers is remapped to the new ID (or forgotten when its preset was removed), so `reapply()`
-  never sends a different preset.
+  instruction a session remembers is remapped to the new ID, so `reapply()` never sends a different preset. A session
+  whose camera `set` used the removed preset gets a `clear()` (the camera instructions are removed on the client).
 - `get(string $name) : ?CameraPresetData`, `getIdByName(string $name) : ?int`, `isRegistered(string $name) : bool`,
   `getAll()`.
 
@@ -1409,7 +1409,8 @@ function registerBowAimAssistPreset() : void{
   sends the lowercase identifier. (Camera presets behave
   differently: `CameraPresetRegistry::register()` throws for a duplicate name.)
 - **Unregistering.** `unregisterPreset(string $identifier) : bool` and `unregisterCategory(string $name) : bool` remove
-  an entry (`false` if it was not registered) and re-send the list. `unregisterCategory()` throws `\LogicException`
+  an entry (`false` if it was not registered) and re-send the list. `unregisterPreset()` also clears the aim assist of
+  sessions that use the removed preset. `unregisterCategory()` throws `\LogicException`
   while a registered preset still refers to the category, and both throw `\InvalidArgumentException` for the built-in
   entries (`DefaultAimAssistPresetIds`). `isPresetRegistered()` and `isCategoryRegistered()` check for
   an entry.

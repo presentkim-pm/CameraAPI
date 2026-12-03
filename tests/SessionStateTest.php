@@ -375,6 +375,29 @@ final class SessionStateTest extends PacketTestCase{
         }
     }
 
+    public function testUnregisteringAnAimAssistPresetClearsSessionsUsingIt() : void{
+        AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:gone");
+        $session = CameraSessionManager::createSession($this->player);
+        $this->setOnlinePlayers([$this->player]);
+        $session->aimAssist()->preset("cameraapi_test:gone")->send();
+        $this->sent = [];
+
+        try{
+            AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:kept");
+            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:kept");
+            self::assertNotNull($session->getCurrentAimAssist(), "an unrelated preset leaves the aim assist alone");
+        }finally{
+            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:kept");
+        }
+
+        $this->sent = [];
+        AimAssistPresetRegistry::unregisterPreset("cameraapi_test:gone");
+        self::assertNull($session->getCurrentAimAssist());
+        $clear = $this->sentOne(CameraAimAssistPacket::class);
+        self::assertInstanceOf(CameraAimAssistPacket::class, $clear);
+        self::assertSame(CameraAimAssistActionType::CLEAR, $clear->getActionType());
+    }
+
     public function testBuiltInAimAssistEntriesCannotBeUnregistered() : void{
         foreach([DefaultAimAssistPresetIds::MINECRAFT_DEFAULT, DefaultAimAssistPresetIds::ENTITY_ONLY] as $id){
             try{

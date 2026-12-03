@@ -7,6 +7,9 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- Unregistering a preset cleans up the clients that use it: `CameraPresetRegistry::unregister()` sends `clear()` to
+  sessions whose camera `set` used the preset, and `AimAssistPresetRegistry::unregisterPreset()` clears the aim assist
+  of sessions that used it. New `CameraSession::clearAimAssist()`.
 - `AimAssistPresetRegistry` normalizes identifiers and category names to lowercase, including the category names
   inside a preset, and stores and sends that copy (like `CameraPresetRegistry`). Before, a mixed-case name was sent as
   is while lookups were case-insensitive. `aimAssist()->preset()` sends the registered identifier.

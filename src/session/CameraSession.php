@@ -401,16 +401,7 @@ final class CameraSession{
         if($this->attachedEntityId !== null){
             $this->detachFromEntity();
         }
-        if($this->currentAimAssist !== null){
-            $this->sendPacket(CameraAimAssistPacket::create(
-                "",
-                $this->currentAimAssist->getViewAngle(),
-                $this->currentAimAssist->getDistance(),
-                $this->currentAimAssist->getTargetMode(),
-                CameraAimAssistActionType::CLEAR,
-                false
-            ));
-        }
+        $this->clearAimAssist();
 
         if($this->fogStack !== []){
             $this->fogStack = [];
@@ -421,6 +412,26 @@ final class CameraSession{
             // Not looked up through HudPresetRegistry, since built-in names can be overwritten there
             $this->hud(new HudPreset());
             $this->currentHud = null;
+        }
+        return $this;
+    }
+
+    /**
+     * Clears the aim assist that was activated through this session. Does nothing if none is active.
+     *
+     * @return self
+     */
+    public function clearAimAssist() : self{
+        $current = $this->currentAimAssist;
+        if($current !== null){
+            $this->sendPacket(CameraAimAssistPacket::create(
+                "",
+                $current->getViewAngle(),
+                $current->getDistance(),
+                $current->getTargetMode(),
+                CameraAimAssistActionType::CLEAR,
+                false
+            ));
         }
         return $this;
     }
@@ -682,7 +693,8 @@ final class CameraSession{
     }
 
     /**
-     * Updates the camera preset ID of the remembered `set` instruction after the preset list was re-indexed.
+     * Updates the camera preset ID of the remembered `set` instruction after the preset list was re-indexed. If the
+     * preset of the instruction was removed, the camera is cleared on the client ({@see self::clear()}).
      *
      * @param array<int, int|null> $idMap old preset ID => new preset ID, or null when the preset was removed
      *
@@ -694,7 +706,13 @@ final class CameraSession{
             return;
         }
         $newId = $idMap[$set->getPreset()];
-        $this->currentSet = $newId === null ? null : new CameraSetInstruction(
+        if($newId === null){
+            // The preset is gone, so the client has to drop the camera instead of keeping a stale preset ID
+            $this->currentSet = null;
+            $this->clear();
+            return;
+        }
+        $this->currentSet = new CameraSetInstruction(
             $newId,
             $set->getEase(),
             $set->getCameraPosition(),

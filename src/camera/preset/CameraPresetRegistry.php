@@ -277,6 +277,8 @@ final class CameraPresetRegistry{
      * shift down by one. Do not keep {@see CameraPresetData} objects (or their IDs) of those presets: look them up
      * again with {@see self::get()}.
      *
+     * Sessions whose current camera `set` uses the removed preset get the camera cleared.
+     *
      * @param string $name The case-insensitive name of the preset.
      *
      * @return bool True if the preset was removed, false if it was not registered.

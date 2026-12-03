@@ -26,6 +26,21 @@ abstract class PacketTestCase extends TestCase{
     protected Player $player;
     protected CameraSession $session;
 
+    protected function tearDown() : void{
+        $this->setOnlinePlayers([]);
+        parent::tearDown();
+    }
+
+    /**
+     * Makes the given players the online players of the server instance, for the registries that broadcast to them.
+     *
+     * @param list<Player> $players
+     */
+    protected function setOnlinePlayers(array $players) : void{
+        (new \ReflectionProperty(Server::class, "playerList"))
+            ->setValue(Server::getInstance(), $players);
+    }
+
     protected function setUp() : void{
         parent::setUp();
 

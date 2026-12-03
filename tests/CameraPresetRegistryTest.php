@@ -7,6 +7,9 @@ namespace kim\present\cameraapi\tests;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\camera\preset\VanillaCameraPresetIds;
+use kim\present\cameraapi\session\CameraSessionManager;
+use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
+use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
 
 /**
  * Covers the preset registry rules: parent validation, name normalization and the network ID bookkeeping of
@@ -133,5 +136,32 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         // the next registration still gets the next free ID
         $this->register("cameraapi_test:after");
         self::assertSame($count, CameraPresetRegistry::getIdByName("cameraapi_test:after"));
+    }
+
+    public function testUnregisterClearsTheCameraOfSessionsUsingThePreset() : void{
+        $this->register("cameraapi_test:shot");
+        $this->register("cameraapi_test:other");
+        $session = CameraSessionManager::createSession($this->player);
+        $this->setOnlinePlayers([$this->player]);
+        $session->set()->preset("cameraapi_test:shot")->send();
+
+        $this->sent = [];
+        CameraPresetRegistry::unregister("cameraapi_test:other");
+        $this->registered = ["cameraapi_test:shot"];
+        $clears = array_filter(
+            $this->sent,
+            static fn($pk) => $pk instanceof CameraInstructionPacket && $pk->getClear() === true
+        );
+        self::assertSame([], $clears, "a session that does not use the preset keeps its camera");
+        self::assertNotNull($session->getCurrentSet());
+
+        $this->sent = [];
+        CameraPresetRegistry::unregister("cameraapi_test:shot");
+        $this->registered = [];
+        self::assertNull($session->getCurrentSet());
+        self::assertInstanceOf(CameraPresetsPacket::class, $this->sent[0]);
+        $clear = $this->sentOne(CameraInstructionPacket::class);
+        self::assertInstanceOf(CameraInstructionPacket::class, $clear);
+        self::assertTrue($clear->getClear());
     }
 }

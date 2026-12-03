@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\Camera;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPresetsPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistCategory;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistCategoryPriorities;
@@ -362,8 +363,10 @@ final class AimAssistPresetRegistry{
      * Removes an aim assist preset and sends the updated lists to all online players.
      *
      * Presets after the removed one move up in the list, which changes the positions used by
-     * {@see AimAssistActorPriorityBuilder}. A client that still has the removed preset active keeps it until the
-     * next aim assist instruction.
+     * {@see AimAssistActorPriorityBuilder}.
+     *
+     * Sessions whose current aim assist uses the removed preset get it cleared
+     * ({@see \kim\present\cameraapi\session\CameraSession::clearAimAssist()}).
      *
      * @param string $identifier Case-insensitive preset identifier.
      *
@@ -382,6 +385,12 @@ final class AimAssistPresetRegistry{
         }
         unset(self::$presets[$key]);
         self::sendIfReady();
+        foreach(Server::getInstance()->getOnlinePlayers() as $player){
+            $session = Camera::get($player);
+            if($session?->getCurrentAimAssist()?->getPresetId() === $key){
+                $session->clearAimAssist();
+            }
+        }
         return true;
     }
 

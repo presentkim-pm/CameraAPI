@@ -23,6 +23,9 @@ final class AimAssistPresetRegistry{
     /** @var array<string, CameraAimAssistPreset> */
     private static array $presets;
 
+    /** Whether the built-in entries are being registered, so that they are sent once at the end. */
+    private static bool $initializing = false;
+
     public static function init() : void{
         self::checkInit();
     }
@@ -36,8 +39,13 @@ final class AimAssistPresetRegistry{
     }
 
     protected static function setup() : void{
-        self::registerVanillaDefaults();
-        self::registerDefaultDefaults();
+        self::$initializing = true;
+        try{
+            self::registerVanillaDefaults();
+            self::registerDefaultDefaults();
+        }finally{
+            self::$initializing = false;
+        }
         self::sendToAll();
     }
 
@@ -141,10 +149,57 @@ final class AimAssistPresetRegistry{
         );
     }
 
+    /**
+     * Registers an aim assist category and sends the updated lists to all online players.
+     *
+     * Names are case-insensitive. Registering again under the same name overwrites the previous category
+     * (including built-in ones) and keeps its position in the list.
+     *
+     * @param CameraAimAssistCategory $category
+     */
     public static function registerCategory(CameraAimAssistCategory $category) : void{
         self::checkInit();
         self::$categories[\strtolower($category->getName())] = $category;
-        self::sendToAll();
+        self::sendIfReady();
+    }
+
+    /**
+     * Removes an aim assist category and sends the updated lists to all online players.
+     *
+     * Categories after the removed one move up in the list, which changes the positions used by
+     * {@see AimAssistActorPriorityBuilder}.
+     *
+     * @param string $name Case-insensitive category name.
+     *
+     * @return bool Whether a category was removed.
+     *
+     * @throws \LogicException If a registered preset still refers to the category.
+     */
+    public static function unregisterCategory(string $name) : bool{
+        self::checkInit();
+        $key = \strtolower($name);
+        if(!isset(self::$categories[$key])){
+            return false;
+        }
+        foreach(self::$presets as $preset){
+            if(\in_array($key, self::getReferencedCategories($preset), true)){
+                throw new \LogicException(
+                    "Aim assist category $name is still used by preset " . $preset->getIdentifier()
+                );
+            }
+        }
+        unset(self::$categories[$key]);
+        self::sendIfReady();
+        return true;
+    }
+
+    /**
+     * Whether a category with the given name is registered.
+     *
+     * @param string $name Case-insensitive category name.
+     */
+    public static function isCategoryRegistered(string $name) : bool{
+        return self::getCategory($name) !== null;
     }
 
     /**
@@ -181,17 +236,93 @@ final class AimAssistPresetRegistry{
     }
 
     /**
-     * @return CameraAimAssistCategory[]
+     * @return list<CameraAimAssistCategory>
      */
     public static function getCategories() : array{
         self::checkInit();
         return \array_values(self::$categories);
     }
 
+    /**
+     * Registers an aim assist preset and sends the updated lists to all online players.
+     *
+     * Identifiers are case-insensitive. Registering again under the same identifier overwrites the previous
+     * preset (including built-in ones) and keeps its position in the list.
+     *
+     * @param CameraAimAssistPreset $preset
+     *
+     * @throws \InvalidArgumentException If the preset refers to a category that is not registered. Register the
+     *                                   categories first.
+     */
     public static function registerPreset(CameraAimAssistPreset $preset) : void{
         self::checkInit();
+        foreach(self::getReferencedCategories($preset) as $category){
+            if(!isset(self::$categories[$category])){
+                throw new \InvalidArgumentException(
+                    "Aim assist preset " . $preset->getIdentifier() . " refers to unregistered category $category"
+                );
+            }
+        }
         self::$presets[\strtolower($preset->getIdentifier())] = $preset;
-        self::sendToAll();
+        self::sendIfReady();
+    }
+
+    /**
+     * Removes an aim assist preset and sends the updated lists to all online players.
+     *
+     * Presets after the removed one move up in the list, which changes the positions used by
+     * {@see AimAssistActorPriorityBuilder}. A client that still has the removed preset active keeps it until the
+     * next aim assist instruction.
+     *
+     * @param string $identifier Case-insensitive preset identifier.
+     *
+     * @return bool Whether a preset was removed.
+     */
+    public static function unregisterPreset(string $identifier) : bool{
+        self::checkInit();
+        $key = \strtolower($identifier);
+        if(!isset(self::$presets[$key])){
+            return false;
+        }
+        unset(self::$presets[$key]);
+        self::sendIfReady();
+        return true;
+    }
+
+    /**
+     * Whether a preset with the given identifier is registered.
+     *
+     * @param string $identifier Case-insensitive preset identifier.
+     */
+    public static function isPresetRegistered(string $identifier) : bool{
+        return self::getPreset($identifier) !== null;
+    }
+
+    /**
+     * Returns the lowercased names of the categories a preset refers to.
+     *
+     * @return list<string>
+     */
+    private static function getReferencedCategories(CameraAimAssistPreset $preset) : array{
+        $names = [];
+        foreach($preset->getItemSettings() as $settings){
+            $names[] = \strtolower($settings->getCategoryName());
+        }
+        foreach([$preset->getDefaultItemSettings(), $preset->getDefaultHandSettings()] as $name){
+            if($name !== null){
+                $names[] = \strtolower($name);
+            }
+        }
+        return $names;
+    }
+
+    /**
+     * Sends the lists to all players, unless the built-in entries are still being registered.
+     */
+    private static function sendIfReady() : void{
+        if(!self::$initializing){
+            self::sendToAll();
+        }
     }
 
     /**
@@ -234,7 +365,7 @@ final class AimAssistPresetRegistry{
     }
 
     /**
-     * @return CameraAimAssistPreset[]
+     * @return list<CameraAimAssistPreset>
      */
     public static function getPresets() : array{
         self::checkInit();
@@ -259,10 +390,16 @@ final class AimAssistPresetRegistry{
         return $index === false ? null : $index;
     }
 
+    /**
+     * @return list<CameraAimAssistCategory>
+     */
     public static function toProtocolCategories() : array{
         return self::getCategories();
     }
 
+    /**
+     * @return list<CameraAimAssistPreset>
+     */
     public static function toProtocolPresets() : array{
         return self::getPresets();
     }

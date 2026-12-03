@@ -73,6 +73,9 @@ enum ControlScheme{
                 return $case;
             }
         }
-        throw new \InvalidArgumentException("Invalid control scheme: \"$name\"");
+        throw new \InvalidArgumentException(
+            "Invalid control scheme: \"$name\". Available: " .
+            implode(", ", array_map(static fn(self $case) : string => strtolower($case->name), self::cases()))
+        );
     }
 }

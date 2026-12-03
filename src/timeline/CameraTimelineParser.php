@@ -228,7 +228,8 @@ final class CameraTimelineParser{
         if($handler === null){
             // Unknown step type: skipped for forwards-compatibility, but reported so typos are noticed.
             TimelineHost::logger()?->warning(
-                "Ignoring timeline step with unknown type " . var_export($step["type"] ?? null, true)
+                "Ignoring timeline step with unknown type " . var_export($step["type"] ?? null, true) .
+                ". Available: " . implode(", ", [...self::BUILT_IN_TYPES, ...array_keys(self::$stepTypes)])
             );
             return;
         }
@@ -349,9 +350,13 @@ final class CameraTimelineParser{
      */
     private static function parseFov(array $step) : CameraFov{
         $set = self::floatOrNull($step, "set");
+        $clear = self::flag($step, "clear");
+        if(!$clear && $set === null){
+            throw new \InvalidArgumentException("A fov step needs 'set' (degrees) or 'clear': true");
+        }
         $ease = self::parseEase($step);
 
-        $command = self::flag($step, "clear") ? CameraFov::clear() : CameraFov::set($set ?? 70.0);
+        $command = $clear || $set === null ? CameraFov::clear() : CameraFov::set($set);
         return $ease === null ? $command : $command->ease($ease[0], $ease[1]);
     }
 
@@ -424,17 +429,26 @@ final class CameraTimelineParser{
             $easeType = $type;
         }elseif(is_string($type) && !is_numeric($type)){
             $easeType = EaseType::tryFrom(strtolower($type))
-                ?? throw new \InvalidArgumentException("Invalid ease type: " . $type);
+                ?? throw new \InvalidArgumentException(self::invalidEase($type));
         }elseif(is_int($type) || is_float($type) || is_string($type)){
             try{
                 $easeType = EaseType::fromOrdinal((int) $type);
             }catch(\InvalidArgumentException){
-                throw new \InvalidArgumentException("Invalid ease type: " . var_export($type, true));
+                throw new \InvalidArgumentException(self::invalidEase($type));
             }
         }else{
-            throw new \InvalidArgumentException("Invalid ease type: " . var_export($type, true));
+            throw new \InvalidArgumentException(self::invalidEase($type));
         }
         return [$easeType, self::nonNegativeOrNull($ease, "duration") ?? 0.0];
+    }
+
+    /**
+     * Builds the message for an ease type that does not exist, listing the valid names and positions.
+     */
+    private static function invalidEase(mixed $type) : string{
+        return "Invalid ease type: " . var_export($type, true) . ". Available: " .
+            implode(", ", array_map(static fn(EaseType $case) : string => $case->value, EaseType::cases())) .
+            " (or a position 0-" . (count(EaseType::cases()) - 1) . ")";
     }
 
     /**
@@ -450,7 +464,9 @@ final class CameraTimelineParser{
         return match($type){
             null, "positional", 0 => ShakeType::POSITIONAL,
             "rotational", 1 => ShakeType::ROTATIONAL,
-            default => throw new \InvalidArgumentException("Invalid shake type: " . var_export($type, true))
+            default => throw new \InvalidArgumentException(
+                "Invalid shake type: " . var_export($type, true) . ". Available: positional (0), rotational (1)"
+            )
         };
     }
 

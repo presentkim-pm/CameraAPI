@@ -49,7 +49,9 @@ enum ShakeType{
         return match(strtolower(trim($name))){
             "positional" => self::POSITIONAL,
             "rotational" => self::ROTATIONAL,
-            default => throw new \InvalidArgumentException("Invalid shake type: \"$name\"")
+            default => throw new \InvalidArgumentException(
+                "Invalid shake type: \"$name\". Available: positional, rotational"
+            )
         };
     }
 }

@@ -76,7 +76,8 @@ enum EaseType : string{
      */
     public static function fromName(string $name) : self{
         return self::tryFrom(strtolower(trim($name))) ?? throw new \InvalidArgumentException(
-            "Invalid ease type: \"$name\""
+            "Invalid ease type: \"$name\". Available: " .
+            implode(", ", array_map(static fn(self $case) : string => $case->value, self::cases()))
         );
     }
 

@@ -49,7 +49,9 @@ enum AimAssistTargetMode{
         return match(strtolower(trim($name))){
             "angle" => self::ANGLE,
             "distance" => self::DISTANCE,
-            default => throw new \InvalidArgumentException("Invalid aim assist target mode: \"$name\"")
+            default => throw new \InvalidArgumentException(
+                "Invalid aim assist target mode: \"$name\". Available: angle, distance"
+            )
         };
     }
 }

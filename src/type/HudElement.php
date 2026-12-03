@@ -61,6 +61,9 @@ enum HudElement{
                 return $case;
             }
         }
-        throw new \InvalidArgumentException("Invalid HUD element: \"$name\"");
+        throw new \InvalidArgumentException(
+            "Invalid HUD element: \"$name\". Available: " .
+            implode(", ", array_map(static fn(self $case) : string => strtolower($case->name), self::cases()))
+        );
     }
 }

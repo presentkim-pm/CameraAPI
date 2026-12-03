@@ -36,4 +36,22 @@ enum AudioListener{
     case CAMERA;
     /** Sounds are heard from the position of the player. */
     case PLAYER;
+
+    /**
+     * Returns the audio listener with the given name (case-insensitive), e.g. "camera".
+     *
+     * @param string $name Name of the case.
+     *
+     * @return self
+     * @throws \InvalidArgumentException If no audio listener has that name.
+     */
+    public static function fromName(string $name) : self{
+        return match(strtolower(trim($name))){
+            "camera" => self::CAMERA,
+            "player" => self::PLAYER,
+            default => throw new \InvalidArgumentException(
+                "Invalid audio listener: \"$name\". Available: camera, player"
+            )
+        };
+    }
 }

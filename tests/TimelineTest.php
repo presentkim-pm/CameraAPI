@@ -108,6 +108,52 @@ final class TimelineTest extends TimelineTestCase{
         ]]);
     }
 
+    public function testInvalidEaseMessageListsTheValidNames() : void{
+        try{
+            CameraTimelineParser::fromArray(["steps" => [
+                ["type" => "fov", "set" => 70.0, "ease" => ["type" => "not_an_ease", "duration" => 1.0]]
+            ]]);
+            self::fail("Expected an InvalidArgumentException");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringContainsString("not_an_ease", $e->getMessage());
+            self::assertStringContainsString("in_out_sine", $e->getMessage());
+        }
+    }
+
+    public function testInvalidShakeTypeMessageListsTheValidNames() : void{
+        try{
+            CameraTimelineParser::fromArray(["steps" => [["type" => "shake", "shakeType" => "wobble"]]]);
+            self::fail("Expected an InvalidArgumentException");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringContainsString("wobble", $e->getMessage());
+            self::assertStringContainsString("rotational", $e->getMessage());
+        }
+    }
+
+    public function testFovStepNeedsSetOrClear() : void{
+        try{
+            CameraTimelineParser::fromArray(["steps" => [["type" => "fov", "ease" => ["duration" => 1.0]]]]);
+            self::fail("Expected an InvalidArgumentException");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringContainsString("fov", $e->getMessage());
+            self::assertStringContainsString("'set'", $e->getMessage());
+            self::assertStringContainsString("'clear'", $e->getMessage());
+        }
+
+        // Either one is enough
+        CameraTimelineParser::fromArray(["steps" => [["type" => "fov", "set" => 70.0]]]);
+        CameraTimelineParser::fromArray(["steps" => [["type" => "fov", "clear" => true]]]);
+        $this->addToAssertionCount(1);
+    }
+
+    public function testUnknownStepTypeWarningListsTheKnownTypes() : void{
+        CameraTimelineParser::fromArray(["steps" => [["type" => "teleport"]]]);
+
+        $warnings = array_filter($this->logged, static fn(string $m) => str_contains($m, "teleport"));
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString("waitUntil", reset($warnings));
+    }
+
     protected function tearDown() : void{
         CameraTimelineParser::unregisterStepType("custom");
         CameraTimelineParser::unregisterStepType("other");

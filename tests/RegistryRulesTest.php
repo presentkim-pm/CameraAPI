@@ -34,6 +34,9 @@ use kim\present\cameraapi\aimassist\AimAssistPresetBuilder;
 use kim\present\cameraapi\aimassist\AimAssistPresetDefinition;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\aimassist\AimAssistSync;
+use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\camera\preset\PresetAimAssist;
 use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAimAssistPriority;
 use kim\present\cameraapi\hud\HudPreset;
@@ -176,6 +179,29 @@ final class RegistryRulesTest extends PacketTestCase{
         $this->session->apply(CameraAimAssist::preset("CameraAPI_Test:MIXED"));
         self::assertSame("cameraapi_test:mixed", $this->session->getAimAssistPreset());
         self::assertSame("cameraapi_test:mixed", $this->sentOne(CameraAimAssistPacket::class)->getPresetId());
+    }
+
+    public function testAimAssistPresetUsedByACameraPresetCannotBeUnregistered() : void{
+        AimAssistPresetRegistry::register(new AimAssistPresetDefinition("cameraapi_test:referenced"));
+        CameraPresetRegistry::register(
+            CameraPresetBuilder::create("cameraapi_test:aiming")
+                ->aimAssist(new PresetAimAssist(" CameraAPI_Test:Referenced "))
+                ->build()
+        );
+        try{
+            try{
+                AimAssistPresetRegistry::unregister("CAMERAAPI_TEST:REFERENCED");
+                self::fail("Expected a LogicException");
+            }catch(\LogicException $e){
+                self::assertStringContainsString("cameraapi_test:referenced", $e->getMessage());
+                self::assertStringContainsString("cameraapi_test:aiming", $e->getMessage());
+            }
+            self::assertTrue(AimAssistPresetRegistry::has("cameraapi_test:referenced"));
+        }finally{
+            CameraPresetRegistry::unregister("cameraapi_test:aiming");
+        }
+
+        self::assertTrue(AimAssistPresetRegistry::unregister("cameraapi_test:referenced"));
     }
 
     public function testUnregisteringAnAimAssistPresetClearsSessionsUsingIt() : void{

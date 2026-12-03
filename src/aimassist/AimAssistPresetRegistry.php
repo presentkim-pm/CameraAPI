@@ -28,6 +28,7 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\aimassist;
 
 use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\Server;
 
@@ -235,6 +236,8 @@ final class AimAssistPresetRegistry{
      *
      * @throws \InvalidArgumentException If the preset is a built-in one ({@see self::PRESET_DEFAULT} or
      *                                   {@see self::PRESET_ENTITY_ONLY}).
+     * @throws \LogicException           If a registered camera preset still refers to the preset in its aim assist
+     *                                   settings ({@see PresetAimAssist}).
      */
     public static function unregister(string $name) : bool{
         self::checkInit();
@@ -244,6 +247,15 @@ final class AimAssistPresetRegistry{
         }
         if(!isset(self::$members[$key])){
             return false;
+        }
+        foreach(CameraPresetRegistry::getAll() as $cameraPreset){
+            $presetId = $cameraPreset->getAimAssist()?->getPresetId();
+            if($presetId !== null && RegistryNames::normalize($presetId) === $key){
+                throw new \LogicException(
+                    "The aim assist preset \"$key\" is still used by the camera preset " .
+                    "\"{$cameraPreset->getName()}\". Replace or unregister the camera preset first"
+                );
+            }
         }
         unset(self::$members[$key]);
         AimAssistSync::sendToAll();

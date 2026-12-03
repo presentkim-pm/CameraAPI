@@ -1,5 +1,120 @@
 # Changelog
 
+## Unreleased
+
+Backward compatible with 2.0.x: no method was removed or changed its signature. Several calls that were silently
+accepted before are stricter now and throw, see "Stricter validation" under Fixes.
+
+### ✨ Features
+- `Camera::get(Player) : ?CameraSession` returns the existing session without creating one.
+- `config.yml` option `enable-creator-cameras-experiment` (default `true`) turns the automatic enabling of the Creator
+  Cameras experiment off, for servers where another plugin enables it or the clients do not need it.
+- Timeline events. `CameraTimelinePlayEvent` is cancellable and is called by `CameraTimeline::play()`
+  (`getSession()`, `getTimeline()`, `isReplacingTimeline()`; not called when a looping timeline restarts itself).
+  `CameraTimelineStopEvent` is called when a timeline is stopped before it finished (`getSession()`, `getTimeline()`,
+  `getReason()` with `REASON_STOPPED` / `REASON_REPLACED` / `REASON_ERROR`); `CameraSession::stop()` calls it with
+  `REASON_STOPPED` while a timeline runs. Plugins can use them to keep cutscenes from interrupting each other.
+- `CameraTimeline::requireCameraPreset()`, `requireAimAssistPreset()` and `requireHudPreset()` declare presets that
+  `play()` must find registered. The JSON parser records the presets of its steps this way.
+- Registries can remove and bulk-register entries: `CameraPresetRegistry::unregister()` (recalculates the network IDs
+  and resyncs players) and `registerAll()` (all or nothing, sends the preset list once),
+  `AimAssistPresetRegistry::unregisterPreset()`, `unregisterCategory()`, `isPresetRegistered()` and
+  `isCategoryRegistered()`, and `HudPresetRegistry::unregister()`.
+- The session tracks the aim assist: `CameraSession::getCurrentAimAssist()`, and `reapply()` / `reset()` include the
+  aim assist and HUD state. `AimAssistBuilder` and `HudPreset::send()` now go through the session (`HudPreset::send()`
+  delegates to `CameraSession::hud()`).
+- Camera builders: `CameraSetBuilder::removeIgnoreStartingValues(bool $remove = true)`, which the README already
+  documented but did not exist, `CameraFadeBuilder::colorRgb(int $r, int $g, int $b)` (rejects channels outside
+  0-255, unlike `new Color()` which wraps them around), and the aliases `CameraFovBuilder::value()` (for `set()`) and
+  `CameraSetBuilder::asDefault()` (for `setDefault()`).
+- `AimAssistBuilder::MIN_VIEW_ANGLE` / `MAX_VIEW_ANGLE` and `HudPreset::getAllElements()`.
+- Camera markers: `CameraMarker::isAlive()` and `CameraMarkerRegistry` (`getAll()`, `count()`, `closeAll()`). Markers
+  keep the chunk they stand in loaded, and `Main::onDisable()` closes all of them.
+- Development: PHPStan level 9 with `phpstan-strict-rules` and `phpstan-phpunit` (`composer analyse`), run by CI before
+  the tests. More PHPUnit tests cover timeline scheduling and signals, the session lifecycle, presets, builders and
+  markers.
+
+### 🐛 Fixes
+- Join order. The join handler overwrote an existing session, so timelines started by other plugins on join became
+  unreachable for `stop()` / `emitSignal()`: `CameraSessionManager::createSession()` now returns the existing session.
+  CameraAPI also creates the session and syncs the camera and aim assist presets at `PlayerJoinEvent` priority
+  `LOWEST`, so camera commands that other plugins send from a normal join handler no longer arrive before the presets
+  they use.
+- `Camera::of()` created and stored sessions for players who already disconnected. It now returns a detached session
+  that sends nothing and is not stored.
+- `CameraSessionManager::close()` kept sessions after resetting them, and finished timeline task handles stayed in
+  the session.
+- `reset()` sent a detach packet and HUD packets even when the camera was never attached and the HUD never changed.
+- Aim assist and HUD: `AimAssistBuilder` and `HudPreset::send()` bypassed the session, so their state was lost on
+  `reapply()` and `reset()`, and the aim assist stayed active after the plugin was disabled.
+- The built-in aim assist presets are sent once after setup instead of after every registration, and the actor priority
+  entries use list indexes.
+- Timeline scheduling. Steps on the same tick now always run in the order they were added (one scheduled task per tick
+  instead of one per step), and a looping timeline restarts after its last tick's steps instead of cancelling them.
+  Seconds are rounded to ticks instead of truncated (`wait(0.7)->wait(0.1)` is 16 ticks, not 15), also for the loop
+  length.
+- An exception inside a timeline step no longer crashes the server tick. It is logged, `CameraTimelineStopEvent` is
+  called with `REASON_ERROR`, and only that player's timeline stops. Only `\Exception` is handled, an `\Error` still
+  surfaces as a bug.
+- `CameraSession` accepts timeline task handles and step closures that return any value.
+- Camera markers. A `TypeError` when something other than a player (zombie, arrow, ...) hit a marker: the attack
+  callback is now only called for players. Markers sank about 1.62 blocks into the ground after being moved or rotated
+  (`getOffsetPosition()` now adds the player eye offset like `Human`), and the marker's `AddPlayerPacket` now carries
+  the base abilities layer like `Human`. A chunk unload no longer closes markers silently, and markers are closed when
+  the plugin is disabled.
+- Relative camera positions (`positionOffset()`, `positionLocal()`, `facingOffset()`, `facingLocal()`) are calculated
+  from the player's pose when the instruction is built, so they work in delayed timeline steps. `rotationTo()` is
+  calculated at the same time, so it no longer has to be called after `position()`.
+- A missing bundled resource fails with a clear `RuntimeException` instead of a type error, and the "unknown camera
+  preset" error lists the registered presets and points to `CameraPresetRegistry::register()`. The missing marker skin
+  error hints at `depend: [CameraAPI]`.
+- Preset names are normalized to lowercase when registered, and the preset sent to the client carries the same name
+  as the registry key (the registry key was lowercase while the packet kept the original case).
+- PHPStan level 9 errors in the session, aim assist, HUD, builder, parser and main classes.
+- Stricter validation. These calls used to be accepted silently (or failed late) and now throw, so check them when
+  you update:
+  - Timeline JSON: a missing required field (`signal` of `waitUntil`, `scheme` of `controlScheme`, `entityId` of
+    `attachToEntity`, `fogId` of a fog `push` entry) or a field of the wrong type (a `position` that is not a list, an
+    `ease` that is not an object, ...) throws `InvalidArgumentException` instead of being skipped. Negative or
+    non-finite `wait` / `fade` / `ease` / `shake` values and `fade.color` channels outside 0-255 are rejected. The top
+    level must be a JSON object, and `JSON_THROW_ON_ERROR` is used. Messages name the step, e.g.
+    `steps[3] (set): 'preset' is required`. `shakeType` accepts `"positional"` / `"rotational"` or `0` / `1`.
+  - `hud` steps with an unregistered preset no longer fail in the parser. Registration is checked for all `set`, `hud`
+    and `aimAssist` steps in `CameraTimeline::play()` instead, which throws `InvalidArgumentException` listing the
+    missing presets and `LogicException` when CameraAPI is not loaded or is disabled.
+  - `CameraTimeline::wait()` rejects negative, NaN and infinite values.
+  - Aim assist view angles outside the documented 10-90 degrees throw `InvalidArgumentException` (any positive value was
+    accepted before). `AimAssistPresetRegistry::registerPreset()` throws when the preset refers to a category that is
+    not registered.
+  - `CameraPresetRegistry::register()` throws when the preset has no name or its parent is not registered (the vanilla
+    presets always are).
+  - The relative position helpers throw `LogicException` from `build()` / `send()` for an offline player (they were
+    ignored silently), and `rotationTo()` without any camera position throws `LogicException`.
+  - Builder values: fade times, fov / set / spline ease durations and spline key frame times must be finite and not
+    negative, fov must be greater than 0 and less than 180, spline progress values must be between 0 and 1.
+  - Using a removed or closed `CameraMarker` (`setPosition()`, `lookAt()`, `applyToSession()`, ...) throws
+    `LogicException` instead of doing nothing.
+
+### 📝 Documentation
+- README: table of contents and a consistent heading hierarchy; a Quick Start that moves the camera; a guide for plugins
+  that use CameraAPI (`depend` / `softdepend`, the bundled resourcepack-register, Composer for development, join
+  handler order); a troubleshooting checklist; a `stop()` / `clear()` / `reset()` comparison; the timeline events,
+  error behavior and JSON validation; the new registry, builder and marker API; the `enable-creator-cameras-experiment`
+  option.
+- README: removed the non-existent `VanillaAimAssistPresetIds` and `AimAssistPresetRegistry::sendPresetToPlayer()`,
+  fixed the contradiction about the client's aim assist toggle packet (it is listened to and calls
+  `CameraAimAssistToggleEvent`), added missing imports and the `CameraMarker` callback argument, and targets
+  axolotl-pm/PocketMine-MP 5.51+ / PHP 8.4+.
+- The `CameraSplineBuilder` / `CameraSession::spline()` deprecation note now says the same everywhere: client
+  disconnects were reported on Bedrock 1.26.0, and it was not verified with a real client on 1.26.60.
+- PHPDoc (`@param` / `@return` / `@throws`) for the timeline, the camera builders, `CameraPresetBuilder` and the marker
+  classes, and the build / `send()` methods of the builders. `CameraSession::__construct()`, `setFogStack()`,
+  `setClientAimAssistAllowed()`, `setCurrentHud()`, `setWaitingSignal()`, `addTimelineTask()`,
+  `cancelTimelineTasks()`, `CameraTimeline::playFromQueue()` and `CameraSessionManager::createSession()` /
+  `removeSession()` are marked `@internal`.
+- Registering a duplicate aim assist preset, aim assist category or HUD preset overwrites the previous one; this is
+  documented now (camera presets throw).
+
 ## 2.0.1 (2026-12-02)
 
 ### 🔧 Changes

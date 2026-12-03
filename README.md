@@ -100,12 +100,15 @@ CameraAPI is a plugin, not a library: the phar on the server provides the classe
   `kim\present\cameraapi\...`. Do not bundle it into your own phar.
 
   ```bash
-  composer require --dev presentkim/cameraapi
+  composer require --dev axolotl-pm/pocketmine-mp:^5.51 presentkim/cameraapi
   ```
 
-  If Composer cannot find the package, add the repository first with
+  Name `axolotl-pm/pocketmine-mp` in the same command. It replaces `pocketmine/pocketmine-mp`, and CameraAPI's
+  dependency `presentkim/resourcepack-register` allows any `pocketmine/pocketmine-mp` `^5.0`, so without it Composer
+  may install the original PocketMine-MP, which does not have the 5.51 API. If your project requires
+  `pocketmine/pocketmine-mp` already, replace that requirement with `axolotl-pm/pocketmine-mp`. If Composer cannot find
+  the package, add the repository first with
   `composer config repositories.cameraapi vcs https://github.com/presentkim-pm/CameraAPI`. The package needs PHP 8.4.
-  Your plugin's own `composer.json` should list PocketMine-MP as a development dependency too, as usual.
 - **Register presets in `onEnable()`.** Presets registered later are sent to the players that are online at that
   time, but a command or timeline that uses a preset before it is registered fails.
 - **Join handlers.** By the time your own (`NORMAL`) `PlayerJoinEvent` handler runs, the session exists and the
@@ -133,7 +136,8 @@ teleport into another world, because the client can lose the camera state there.
 
 ## Quick start
 
-A complete minimal plugin: `/topview` puts your camera 10 blocks above you, looking down at yourself, and
+A complete minimal plugin (every complete example in this README and in `docs/` is a plugin class of its own, so
+copy only the one you need): `/topview` puts your camera 10 blocks above you, looking down at yourself, and
 `/topview off` gives the camera back. You need the CameraAPI phar and a Bedrock `1.26.60` client.
 
 `TopView/plugin.yml`:
@@ -250,6 +254,9 @@ Camera::timeline()
 | **Registry** | `CameraPresetRegistry`, `AimAssistPresetRegistry`, `AimAssistCategoryRegistry`, `HudPresetRegistry`: the same methods (`register`, `registerAll`, `replace`, `unregister`, `get`, `has`, `getAll`) and rules everywhere. | [docs/presets.md](docs/presets.md) |
 | **Marker** | `Camera::spawnMarker()`: an in-world fake player that marks a camera pose and turns into a command with `toCommand()`. | [docs/markers.md](docs/markers.md) |
 
+Name your presets `namespace:name` (for example `myplugin:chase`) so they cannot collide with the presets of other
+plugins; the registries accept any non-empty name, and lowercase it.
+
 Two rules explain most errors. **Value errors** are found when a command is created. **Registry errors** (a preset
 name that is not registered) are found when the command is applied, and for timelines when `play()` is called, before
 anything is shown.
@@ -268,8 +275,8 @@ Work through this list in order:
 3. **Is the experiment flag on?** `enable-creator-cameras-experiment` must be `true`, or another plugin enables
    `experimental_creator_cameras`. It is applied while a player logs in: restart and rejoin after changing it.
 4. **Is the preset registered?** An unknown name throws `\InvalidArgumentException`, see the table below.
-5. **Did a step fail in a timeline?** The server log has `Camera timeline for <player> was stopped because a step
-   failed`; only that run stops.
+5. **Did a step fail in a timeline?** The server log has `Camera timeline "name" for <player> was stopped because a
+   step failed` (`"name"` is left out for a timeline without `setName()`); only that run stops.
 6. **Did another plugin take over?** All plugins share one session per player: another plugin's `clear()`, `reset()` or
    timeline can undo yours. Listen to `CameraTimelinePlayEvent` / `CameraTimelineStopEvent` to find out who.
 

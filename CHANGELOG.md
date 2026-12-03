@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 (2026-12-03)
 
 Backward compatible with 2.0.x: no method was removed or changed its signature. Several calls that were silently
 accepted before are stricter now and throw, see "Stricter validation" under Fixes.

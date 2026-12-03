@@ -15,7 +15,7 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `camera\builder`, `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder` and `HudPresetBuilder`
   are removed. `CameraFadeBuilder::colorRgb()` is `CameraFade::rgb()`.
 - The factories that remove a state are all named `clear()`: `CameraTarget::clear()`, `CameraAttach::clear()`,
-  `CameraAimAssist::clear()`, `CameraFov::clear()`. `CameraHud::reset()` shows every HUD element again.
+  `CameraAimAssist::clear()`, `CameraFov::clear()`. `CameraHud::clear()` shows every HUD element again.
 - Wrong combinations throw `\LogicException` when the command is built: `rotationTo()` needs a position first, a rotation
   (`rotation()`, `rotationTo()`) and a facing position (`facing*()`) exclude each other like `[pos | rot | facing]` of the
   vanilla command (2.x sent both), and `CameraSpline::create(Vector3 $first, Vector3 $second)` takes the two points a

@@ -30,11 +30,13 @@ namespace kim\present\cameraapi\command;
 use kim\present\cameraapi\session\CameraSession;
 
 /**
- * Clears all camera instructions and resets the camera to the default view.
+ * Clears the camera preset and the target ({@see CameraSet}, {@see CameraSpline} and {@see CameraTarget}) and returns
+ * the camera to the default view. The FOV, the attachment to an entity, fog and the HUD are not touched.
  *
  * Like the vanilla `/camera clear`, it leaves the field of view (use {@see CameraFov::clear()}) and the attachment to
  * an entity (use {@see CameraAttach::clear()}) as they are. The session keeps tracking both, so
- * {@see CameraSession::reapply()} and {@see CameraSession::reset()} still restore or take them back.
+ * {@see CameraSession::reapply()} and {@see CameraSession::reset()} still restore or take them back. Fog and the HUD
+ * have their own commands ({@see CameraFog::clear()}, {@see CameraHud::clear()}).
  */
 final readonly class CameraClear implements CameraCommand{
 

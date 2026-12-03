@@ -223,7 +223,7 @@ final class CameraSession{
 
         if($this->hudElements !== null){
             // Not looked up through HudPresetRegistry, since the built-in names cannot be changed there anyway
-            $this->apply(CameraHud::reset());
+            $this->apply(CameraHud::clear());
             $this->hudName = null;
             $this->hudElements = null;
         }

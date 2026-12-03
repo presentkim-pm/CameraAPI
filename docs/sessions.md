@@ -31,7 +31,7 @@ This is the only way to change what the client shows. Commands are applied in or
 |---|---|
 | `clear()` | Applies `CameraClear`: removes the camera set and target. FOV, attach, HUD, fog, aim assist and the control scheme stay. |
 | `stop()` | Stops the current timeline run (`getRun()?->stop()`). The camera stays as the run left it. Does nothing without a run. |
-| `reset()` | `stop()`, then puts back everything that this session changed: camera, FOV, attach, aim assist and its priority overrides, control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`), fog and HUD (`CameraHud::reset()`). Only changed state is touched, so a fresh session sends nothing. |
+| `reset()` | `stop()`, then puts back everything that this session changed: camera, FOV, attach, aim assist and its priority overrides, control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`), fog and HUD (`CameraHud::clear()`). Only changed state is touched, so a fresh session sends nothing. |
 | `reapply()` | Sends the remembered state to the client again, for example after a respawn or a change of world when the client may have lost it: camera, FOV, target, attach, aim assist (with its priority overrides), HUD, control scheme and fog. Eases are dropped, so the state applies at once. Only the last `CameraSet` is remembered, and a spline (and the set before it) is not sent again, so a camera built from several partial sets comes back from the last one only. A fade, a shake and a running timeline are not repeated. |
 | `emitSignal(string $name)` | Gives a signal to the current run (see [timelines.md](timelines.md#signals)). Dropped without a run. |
 

@@ -386,12 +386,13 @@ final class SessionStateTest extends PacketTestCase{
         self::assertSame([HudElement::HEALTH], $this->session->getVisibleHudElements());
     }
 
-    public function testHudResetShowsEveryElementWithoutARegistryEntry() : void{
-        self::assertSame([], CameraHud::reset()->getRequirements());
+    public function testHudClearShowsEveryElementWithoutARegistryEntry() : void{
+        self::assertFalse(method_exists(CameraHud::class, "reset"), "the verb of the HUD is clear(), like the others");
+        self::assertSame([], CameraHud::clear()->getRequirements());
 
         $this->session->apply(CameraHud::preset(HudPresetRegistry::PRESET_CLEAR));
         $this->drain();
-        $this->session->apply(CameraHud::reset());
+        $this->session->apply(CameraHud::clear());
 
         $packets = $this->drain();
         self::assertCount(2, $packets, "hide everything, then show everything again");

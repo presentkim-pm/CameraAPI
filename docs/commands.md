@@ -186,7 +186,7 @@ $session->apply(CameraFog::remove("phase1"));
 `CameraHud::preset(string $name)` applies a preset of `HudPresetRegistry` (looked up when applied; built-in names are
 `HudPresetRegistry::PRESET_DEFAULT` and `PRESET_CLEAR`). `CameraHud::elements(HudElement ...$visible)` shows only the given
 elements without registering a preset. Both hide everything first and then show the visible elements.
-`CameraHud::reset()` shows every element again, like the vanilla `/hud @s reset`.
+`CameraHud::clear()` shows every element again, like the vanilla `/hud @s reset`.
 
 ```php
 $session->apply(CameraHud::preset(HudPresetRegistry::PRESET_CLEAR));

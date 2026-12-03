@@ -507,6 +507,33 @@ final class SessionStateTest extends PacketTestCase{
         self::assertCount(1, $this->drainShakes());
     }
 
+    public function testTheFogStackHoldsAtMostSixteenLayersAndThePushPastItThrowsWhenApplied() : void{
+        self::assertSame(16, CameraFog::MAX_LAYERS);
+        for($i = 1; $i <= 16; ++$i){
+            $this->session->apply(CameraFog::push("minecraft:fog_hell", "layer$i"));
+        }
+        self::assertCount(16, $this->session->getFogStack());
+        $this->drain();
+
+        // The command is valid by itself: only the stack of the session tells that it is full
+        $seventeenth = CameraFog::push("minecraft:fog_hell", "layer17");
+        try{
+            $this->session->apply($seventeenth);
+            self::fail("Expected a LogicException");
+        }catch(\LogicException $e){
+            self::assertStringContainsString("at most 16", $e->getMessage());
+        }
+        self::assertCount(16, $this->session->getFogStack(), "the stack is not changed");
+        self::assertSame([], $this->drain(), "nothing is sent");
+
+        $this->session->apply(CameraFog::remove("layer3"), $seventeenth);
+        self::assertCount(16, $this->session->getFogStack());
+        self::assertSame("layer17", $this->session->getFogStack()[15]->getUserProvidedId());
+
+        $this->session->apply(CameraFog::clear(), CameraFog::push("minecraft:fog_hell"));
+        self::assertCount(1, $this->session->getFogStack());
+    }
+
     public function testResetRestoresTheDefaultControlScheme() : void{
         $this->session->apply(CameraControlScheme::of(ControlScheme::CAMERA_RELATIVE));
         self::assertSame(ControlScheme::CAMERA_RELATIVE, $this->session->getControlScheme());

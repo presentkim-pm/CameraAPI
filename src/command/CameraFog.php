@@ -30,6 +30,7 @@ namespace kim\present\cameraapi\command;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\FogLayer;
 use kim\present\cameraapi\utils\VanillaFogIds;
+use pocketmine\network\mcpe\protocol\ListSizeLimits;
 use pocketmine\network\mcpe\protocol\PlayerFogPacket;
 
 /**
@@ -38,9 +39,16 @@ use pocketmine\network\mcpe\protocol\PlayerFogPacket;
  * The operation is applied to the fog stack of the session at the time the command is applied. For vanilla fog IDs
  * use {@see VanillaFogIds}.
  *
+ * The stack holds at most {@see self::MAX_LAYERS} layers, the limit of the protocol. Pushing another one throws when
+ * the command is applied (the size of the stack is state of the session, so it is not known before): remove a layer
+ * with {@see self::remove()} first. Removing an ID that is not in the stack does nothing.
+ *
  * Example: `$session->apply(CameraFog::push(VanillaFogIds::FOG_HELL, "boss_phase"))`
  */
 final readonly class CameraFog implements CameraCommand{
+
+    /** The most layers that the fog stack of a player can hold (the limit of the protocol). */
+    public const MAX_LAYERS = ListSizeLimits::PLAYER_FOG_LAYERS;
 
     private const PUSH = 0;
     private const REMOVE = 1;
@@ -109,9 +117,17 @@ final readonly class CameraFog implements CameraCommand{
     }
 
     /**
+     * @throws \LogicException If the command pushes a layer onto a stack that holds {@see self::MAX_LAYERS} already.
+     *
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
+        if($this->operation === self::PUSH && count($session->getFogStack()) >= self::MAX_LAYERS){
+            throw new \LogicException(
+                "The fog stack of a player holds at most " . self::MAX_LAYERS . " layers, so \"{$this->fogId}\" " .
+                "cannot be pushed. Remove a layer first with CameraFog::remove()"
+            );
+        }
         $stack = match($this->operation){
             self::PUSH => [...$session->getFogStack(), new FogLayer($this->fogId, $this->userProvidedId)],
             self::REMOVE => array_values(array_filter(

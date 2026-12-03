@@ -27,8 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\event;
 
+use kim\present\cameraapi\type\AimAssistAction;
 use pocketmine\event\player\PlayerEvent;
-use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
 use pocketmine\player\Player;
 
 /**
@@ -41,15 +41,15 @@ use pocketmine\player\Player;
 final class CameraAimAssistToggleEvent extends PlayerEvent{
 
     /**
-     * @param Player                    $player         The player who changed the setting.
-     * @param string                    $presetId       Identifier of the preset the client reported about.
-     * @param CameraAimAssistActionType $actionType     Whether the client set or cleared the preset.
-     * @param bool                      $allowAimAssist Whether the client allows aim assist.
+     * @param Player          $player         The player who changed the setting.
+     * @param string          $presetId       Identifier of the preset the client reported about.
+     * @param AimAssistAction $actionType     Whether the client set or cleared the preset.
+     * @param bool            $allowAimAssist Whether the client allows aim assist.
      */
     public function __construct(
         Player $player,
         private readonly string $presetId,
-        private readonly CameraAimAssistActionType $actionType,
+        private readonly AimAssistAction $actionType,
         private readonly bool $allowAimAssist
     ){
         $this->player = $player;
@@ -61,7 +61,7 @@ final class CameraAimAssistToggleEvent extends PlayerEvent{
     }
 
     /** Whether the client set or cleared the preset. */
-    public function getActionType() : CameraAimAssistActionType{
+    public function getActionType() : AimAssistAction{
         return $this->actionType;
     }
 

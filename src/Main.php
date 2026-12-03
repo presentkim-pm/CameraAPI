@@ -33,6 +33,7 @@ use kim\present\cameraapi\event\CameraAimAssistToggleEvent;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
 use kim\present\cameraapi\marker\CameraMarkerRegistry;
 use kim\present\cameraapi\session\CameraSessionManager;
+use kim\present\cameraapi\type\ProtocolConverter;
 use kim\present\cameraapi\utils\PluginConfig;
 use kim\present\register\resourcepack\ExperimentFlags;
 use pocketmine\entity\Skin;
@@ -143,7 +144,7 @@ final class Main extends PluginBase implements Listener{
         (new CameraAimAssistToggleEvent(
             $player,
             $packet->getPresetId(),
-            $packet->getActionType(),
+            ProtocolConverter::fromAimAssistAction($packet->getActionType()),
             $packet->getAllowAimAssist()
         ))->call();
     }

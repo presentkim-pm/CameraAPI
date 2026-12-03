@@ -28,6 +28,7 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\type;
 
 use pocketmine\network\mcpe\protocol\CameraShakePacket;
+use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistTargetMode;
 use pocketmine\network\mcpe\protocol\types\camera\CameraPreset;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
@@ -152,6 +153,13 @@ final class ProtocolConverter{
         return match($mode){
             CameraAimAssistTargetMode::ANGLE => AimAssistTargetMode::ANGLE,
             CameraAimAssistTargetMode::DISTANCE => AimAssistTargetMode::DISTANCE
+        };
+    }
+
+    public static function fromAimAssistAction(CameraAimAssistActionType $type) : AimAssistAction{
+        return match($type){
+            CameraAimAssistActionType::SET => AimAssistAction::SET,
+            CameraAimAssistActionType::CLEAR => AimAssistAction::CLEAR
         };
     }
 }

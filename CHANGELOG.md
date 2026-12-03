@@ -70,6 +70,14 @@ accepted before are stricter now and throw, see "Stricter validation" under Fixe
   error hints at `depend: [CameraAPI]`.
 - Preset names are normalized to lowercase when registered, and the preset sent to the client carries the same name
   as the registry key (the registry key was lowercase while the packet kept the original case).
+- `CameraPresetRegistry::unregister()` remaps the preset ID of the `set` instruction that online sessions remember (or
+  forgets it when its preset was removed), so `reapply()` no longer sends a different preset.
+- Timeline: when a step stops the session or plays another timeline, the remaining steps of the same tick and the loop
+  restart no longer run. `CameraTimelineStopEvent` is now called after the scheduled steps were cancelled, so calling
+  `stop()` / `reset()` from a listener does not recurse. `REASON_STOPPED` also applies to `reset()`, a player
+  quitting and the plugin being disabled.
+- A camera preset whose parent, or an aim assist preset whose category, is not registered yet is registered with a
+  warning in the log instead of being rejected (the client cannot resolve it until the parent / category exists).
 - PHPStan level 9 errors in the session, aim assist, HUD, builder, parser and main classes.
 - Stricter validation. These calls used to be accepted silently (or failed late) and now throw, so check them when
   you update:
@@ -83,13 +91,12 @@ accepted before are stricter now and throw, see "Stricter validation" under Fixe
     and `aimAssist` steps in `CameraTimeline::play()` instead, which throws `InvalidArgumentException` listing the
     missing presets and `LogicException` when CameraAPI is not loaded or is disabled.
   - `CameraTimeline::wait()` rejects negative, NaN and infinite values.
-  - Aim assist view angles outside the documented 10-90 degrees throw `InvalidArgumentException` (any positive value was
-    accepted before). `AimAssistPresetRegistry::registerPreset()` throws when the preset refers to a category that is
-    not registered.
-  - `CameraPresetRegistry::register()` throws when the preset has no name or its parent is not registered (the vanilla
-    presets always are).
-  - The relative position helpers throw `LogicException` from `build()` / `send()` for an offline player (they were
-    ignored silently), and `rotationTo()` without any camera position throws `LogicException`.
+  - Aim assist view angles that are 0 or less, NaN or infinite throw `InvalidArgumentException`; other values outside
+    the documented 10-90 degrees are clamped into that range (they were passed on unchanged before).
+  - `CameraPresetRegistry::register()` throws when the preset has no name.
+  - `CameraSetBuilder::build()` throws `LogicException` when a relative position helper is used for an offline player
+    (it was ignored silently), and `rotationTo()` without any camera position throws `LogicException`. `send()` sends
+    nothing for an offline player.
   - Builder values: fade times, fov / set / spline ease durations and spline key frame times must be finite and not
     negative, fov must be greater than 0 and less than 180, spline progress values must be between 0 and 1.
   - Using a removed or closed `CameraMarker` (`setPosition()`, `lookAt()`, `applyToSession()`, ...) throws

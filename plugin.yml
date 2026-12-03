@@ -2,7 +2,7 @@
 name: CameraAPI
 main: kim\present\cameraapi\Main
 src-namespace-prefix: kim\present\cameraapi
-version: 2.1.1
+version: 2.2.0
 api: [ 5.51.0 ]
 author: PresentKim
 description: A simple camera API plugin

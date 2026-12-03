@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 (2026-12-03)
 
 ### ✨ Features
 - `CameraTimelineFinishEvent` (`getSession()`, `getTimeline()`, not cancellable) is called when a timeline that does

@@ -30,6 +30,7 @@ namespace kim\present\cameraapi\session;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraCommand;
+use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\timeline\TimelineRun;
 use kim\present\cameraapi\type\ControlScheme;
@@ -234,12 +235,12 @@ final class CameraSession{
      * dropped so the restored state is applied immediately instead of animating again. The `reapply-on-respawn`
      * option of the config does this after a respawn and a change of world.
      *
-     * Limits: the session remembers one `set` instruction, the last one, so a camera that the client built up from
-     * several partial `set` instructions (a position first, a rotation later) is restored from the last one only.
-     * Send the whole pose in one {@see \kim\present\cameraapi\command\CameraSet} when it has to survive a reapply.
-     * A spline is not sent again, and neither is the `set` that came before it: after a spline the camera is left
-     * alone instead of jumping to the default position of the `minecraft:free` preset. A fade and a shake are not
-     * repeated.
+     * Limits: the session remembers the `set` instructions of the same preset as one pose: a position sent first and
+     * a rotation sent later are sent together again, the later value replacing the earlier one (a rotation and a
+     * facing position replace each other). A different preset, a default `set` ({@see CameraSet::asDefault()}) and a
+     * clear start the pose from scratch. A spline is not sent again, and neither is the `set` that came before it:
+     * after a spline the camera is left alone instead of jumping to the default position of the `minecraft:free`
+     * preset. A fade and a shake are not repeated.
      *
      * @return self
      */

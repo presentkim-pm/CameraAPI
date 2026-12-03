@@ -49,6 +49,7 @@ use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\EaseType;
 use kim\present\cameraapi\type\HudElement;
 use kim\present\cameraapi\utils\PluginConfig;
+use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
@@ -58,6 +59,7 @@ use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\PlayerFogPacket;
 use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
+use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
 use pocketmine\network\mcpe\protocol\types\ControlScheme as ProtocolControlScheme;
 
 /**
@@ -304,17 +306,96 @@ final class SessionStateTest extends PacketTestCase{
         self::assertSame([], array_filter($this->drain(), $isSet));
     }
 
-    public function testReapplyOnlyRestoresTheLastSet() : void{
-        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(1, 2, 3)));
-        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->rotation(10.0, 20.0));
+    /**
+     * @return CameraSetInstruction The `set` that a reapply sends, after the commands were applied and drained.
+     */
+    private function reappliedSet() : CameraSetInstruction{
         $this->drain();
-
         $this->session->reapply();
-        $sent = $this->drain();
-        self::assertCount(1, $sent);
-        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
-        self::assertNull($sent[0]->getSet()?->getCameraPosition(), "the earlier position is not restored");
-        self::assertSame(20.0, $sent[0]->getSet()->getRotation()?->getYaw());
+        $sets = array_values(array_filter(
+            array_map(
+                static fn(ClientboundPacket $pk) : ?CameraSetInstruction => $pk instanceof CameraInstructionPacket
+                    ? $pk->getSet()
+                    : null,
+                $this->drain()
+            ),
+            static fn(?CameraSetInstruction $set) : bool => $set !== null
+        ));
+        self::assertCount(1, $sets, "one set is sent again");
+        return $sets[0];
+    }
+
+    public function testReapplyMergesConsecutiveSetsOfTheSamePresetLikeTheClient() : void{
+        $free = CameraPresetRegistry::PRESET_FREE;
+        $this->session->apply(CameraSet::preset($free)->position(new Vector3(1, 2, 3)));
+        $this->session->apply(CameraSet::preset($free)->rotation(10.0, 20.0));
+        $this->session->apply(
+            CameraSet::preset($free)->viewOffset(new Vector2(0.5, 0.25))->ease(EaseType::LINEAR, 1.0)
+        );
+
+        $set = $this->reappliedSet();
+        self::assertEquals(new Vector3(1, 2, 3), $set->getCameraPosition(), "the earlier position is kept");
+        self::assertSame(20.0, $set->getRotation()?->getYaw());
+        self::assertEquals(new Vector2(0.5, 0.25), $set->getViewOffset());
+        self::assertNull($set->getEase(), "a reapply sends no ease");
+
+        // A later value of the same kind replaces the earlier one
+        $this->session->apply(CameraSet::preset($free)->position(new Vector3(7, 8, 9)));
+        self::assertEquals(new Vector3(7, 8, 9), $this->reappliedSet()->getCameraPosition());
+        self::assertSame(20.0, $this->reappliedSet()->getRotation()?->getYaw());
+    }
+
+    public function testAFacingPositionAndARotationReplaceEachOtherWhenMerged() : void{
+        $free = CameraPresetRegistry::PRESET_FREE;
+        $this->session->apply(CameraSet::preset($free)->rotation(10.0, 20.0));
+        $this->session->apply(CameraSet::preset($free)->facing(new Vector3(4, 5, 6)));
+        $set = $this->reappliedSet();
+        self::assertNull($set->getRotation());
+        self::assertEquals(new Vector3(4, 5, 6), $set->getFacingPosition());
+
+        $this->session->apply(CameraSet::preset($free)->rotation(30.0, 40.0));
+        $set = $this->reappliedSet();
+        self::assertNull($set->getFacingPosition());
+        self::assertSame(40.0, $set->getRotation()?->getYaw());
+    }
+
+    public function testASetOfAnotherPresetADefaultSetAndAClearStartFromScratch() : void{
+        $free = CameraPresetRegistry::PRESET_FREE;
+        $orbit = CameraPresetRegistry::PRESET_FOLLOW_ORBIT;
+
+        $this->session->apply(CameraSet::preset($free)->position(new Vector3(1, 2, 3)));
+        $this->session->apply(CameraSet::preset($orbit)->rotation(10.0, 20.0));
+        $set = $this->reappliedSet();
+        self::assertNull($set->getCameraPosition(), "another preset does not take the position over");
+        self::assertSame(CameraPresetRegistry::getNetworkId($orbit), $set->getPreset());
+
+        $this->session->apply(CameraSet::preset($orbit)->asDefault());
+        $set = $this->reappliedSet();
+        self::assertNull($set->getRotation(), "a default set is not merged with what came before");
+        self::assertTrue($set->getDefault());
+
+        $this->session->apply(CameraSet::preset($orbit)->viewOffset(new Vector2(1, 1)));
+        $set = $this->reappliedSet();
+        self::assertNotTrue($set->getDefault(), "a set after a default one starts from scratch");
+        self::assertEquals(new Vector2(1, 1), $set->getViewOffset());
+
+        $this->session->apply(CameraSet::preset($free)->position(new Vector3(1, 2, 3)));
+        $this->session->clear();
+        $this->session->apply(CameraSet::preset($free)->rotation(1.0, 2.0));
+        $set = $this->reappliedSet();
+        self::assertNull($set->getCameraPosition(), "a clear forgets the position");
+
+        $this->session->apply(CameraSet::preset($free)->position(new Vector3(1, 2, 3)));
+        $this->session->apply(CameraSpline::create(new Vector3(0, 0, 0), new Vector3(5, 5, 5)));
+        $this->session->apply(CameraSet::preset($free)->rotation(3.0, 4.0));
+        self::assertNull($this->reappliedSet()->getCameraPosition(), "a spline moved the camera away");
+    }
+
+    public function testTheIgnoreStartingValuesFlagIsKeptWhenSetsAreMerged() : void{
+        $free = CameraPresetRegistry::PRESET_FREE;
+        $this->session->apply(CameraSet::preset($free)->removeIgnoreStartingValues()->position(new Vector3(1, 2, 3)));
+        $this->session->apply(CameraSet::preset($free)->rotation(10.0, 20.0));
+        self::assertTrue($this->reappliedSet()->isIgnoringStartingValuesComponent());
     }
 
     public function testResetRestoresTheDefaultControlScheme() : void{

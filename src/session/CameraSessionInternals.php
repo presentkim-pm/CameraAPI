@@ -121,7 +121,8 @@ final class CameraSessionInternals{
             $this->currentTarget = null;
         }
         if($pk->getSet() !== null){
-            $this->currentSet = $pk->getSet();
+            // A spline moved the camera away from the pose of the earlier instructions
+            $this->currentSet = self::mergeSet($this->setIsFromSpline ? null : $this->currentSet, $pk->getSet());
             $this->setIsFromSpline = false;
         }
         if($pk->getSpline() !== null){
@@ -144,6 +145,41 @@ final class CameraSessionInternals{
         if($pk->getDetachFromEntity() === true){
             $this->attachedEntityId = null;
         }
+    }
+
+    /**
+     * Combines a `set` instruction with the one before it, the way the client does: it keeps the values of the earlier
+     * instruction that the new one does not give, as long as both are for the same preset. A new preset, a default
+     * instruction (before or after) and a clear start from scratch, so what is kept is what the client shows.
+     *
+     * A rotation and a facing position exclude each other: the one that arrives replaces the other.
+     *
+     * @param CameraSetInstruction|null $previous The remembered instruction, if there is one.
+     * @param CameraSetInstruction      $next     The instruction that was just sent.
+     *
+     * @return CameraSetInstruction What the client has built up after both.
+     */
+    private static function mergeSet(
+        ?CameraSetInstruction $previous,
+        CameraSetInstruction $next
+    ) : CameraSetInstruction{
+        if(
+            $previous === null || $previous->getPreset() !== $next->getPreset() ||
+            $previous->getDefault() === true || $next->getDefault() === true
+        ){
+            return $next;
+        }
+        return new CameraSetInstruction(
+            $next->getPreset(),
+            $next->getEase(),
+            $next->getCameraPosition() ?? $previous->getCameraPosition(),
+            $next->getRotation() ?? ($next->getFacingPosition() === null ? $previous->getRotation() : null),
+            $next->getFacingPosition() ?? ($next->getRotation() === null ? $previous->getFacingPosition() : null),
+            $next->getViewOffset() ?? $previous->getViewOffset(),
+            $next->getEntityOffset() ?? $previous->getEntityOffset(),
+            $next->getDefault(),
+            $next->isIgnoringStartingValuesComponent() || $previous->isIgnoringStartingValuesComponent()
+        );
     }
 
     /**

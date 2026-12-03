@@ -74,16 +74,19 @@ final class CameraSessionManager{
     }
 
     /**
-     * Creates a new session for a player.
+     * Creates a session for a player, or returns the existing one.
+     *
+     * An existing session is never replaced, so timelines and client state tracked by it stay reachable.
      *
      * @param Player $player
      *
-     * @return CameraSession
+     * @return CameraSession The session already stored for the player, or the newly created one.
+     *
+     * @internal Sessions are created by the plugin on join; other plugins should use {@see \kim\present\cameraapi\Camera::of()}.
      */
     public static function createSession(Player $player) : CameraSession{
-        $session = new CameraSession($player);
-        self::sessions()[$player] = $session;
-        return $session;
+        $sessions = self::sessions();
+        return $sessions[$player] ??= new CameraSession($player);
     }
 
     /**

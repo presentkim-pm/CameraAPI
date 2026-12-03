@@ -67,9 +67,7 @@ final class Main extends PluginBase implements Listener{
 
         // Players who are already online (e.g. the plugin was enabled after startup) never fire PlayerJoinEvent
         foreach($this->getServer()->getOnlinePlayers() as $player){
-            if(CameraSessionManager::getSession($player) === null){
-                CameraSessionManager::createSession($player);
-            }
+            CameraSessionManager::createSession($player);
         }
     }
 
@@ -80,7 +78,7 @@ final class Main extends PluginBase implements Listener{
     /** @priority MONITOR */
     public function onPlayerJoin(PlayerJoinEvent $event) : void{
         $player = $event->getPlayer();
-        CameraSessionManager::createSession($player);
+        CameraSessionManager::getSession($player) ?? CameraSessionManager::createSession($player);
         AimAssistPresetRegistry::sendTo($player);
         CameraPresetRegistry::sendTo($player);
     }

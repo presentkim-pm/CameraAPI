@@ -68,6 +68,13 @@ final class CameraMarkerTest extends TestCase{
         $serverClass = new \ReflectionClass(Server::class);
         $server = $serverClass->newInstanceWithoutConstructor();
 
+        // The preset registry broadcasts to Server::getInstance()->getOnlinePlayers() when it is created on first use,
+        // so a test that runs alone needs the instance too, not only after another test has set it
+        $instance = $serverClass->getProperty("instance");
+        if($instance->getValue() === null){
+            $instance->setValue(null, $server);
+        }
+
         $this->world = $this->createStub(World::class);
         $this->world->method("getServer")->willReturn($server);
         $this->world->method("isLoaded")->willReturn(true);

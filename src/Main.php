@@ -32,6 +32,7 @@ use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\event\CameraAimAssistToggleEvent;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
 use kim\present\cameraapi\session\CameraSessionManager;
+use kim\present\cameraapi\utils\PluginConfig;
 use kim\present\register\resourcepack\ExperimentFlags;
 use pocketmine\entity\Skin;
 use pocketmine\event\Listener;
@@ -45,22 +46,45 @@ use pocketmine\utils\SingletonTrait;
 final class Main extends PluginBase implements Listener{
     use SingletonTrait;
 
-    /** @throws \JsonException */
+    private PluginConfig $pluginConfig;
+
+    /**
+     * @throws \RuntimeException If a bundled resource cannot be read.
+     */
     protected function onLoad() : void{
         self::setInstance($this);
 
+        $this->saveDefaultConfig();
+        $this->pluginConfig = PluginConfig::fromConfig($this->getConfig()->getAll());
+
         CameraMarkerEntity::setSkin(new Skin(
             skinId: "cameraapi:camera_marker",
-            skinData: file_get_contents($this->getResourceFolder() . "camera_marker.skindata"),
-            geometryName: 'geometry.camera_marker',
-            geometryData: file_get_contents($this->getResourceFolder() . "camera_marker.geo.json"),
+            skinData: $this->readResource("camera_marker.skindata"),
+            geometryName: "geometry.camera_marker",
+            geometryData: $this->readResource("camera_marker.geo.json")
         ));
+    }
+
+    /**
+     * Reads a file bundled in the resources folder.
+     *
+     * @throws \RuntimeException If the file cannot be read.
+     */
+    private function readResource(string $name) : string{
+        $path = $this->getResourceFolder() . $name;
+        $contents = @file_get_contents($path);
+        if($contents === false){
+            throw new \RuntimeException("Cannot read the bundled resource $path");
+        }
+        return $contents;
     }
 
     protected function onEnable() : void{
         $this->getServer()->getPluginManager()->registerEvents($this, $this);
-        // Camera presets and aim assist need the creator cameras experiment on the client
-        ExperimentFlags::enable($this, ExperimentFlags::CREATOR_CAMERAS);
+        // Camera presets and attach-to-entity need the creator cameras experiment on the client
+        if($this->pluginConfig->enableCreatorCamerasExperiment){
+            ExperimentFlags::enable($this, ExperimentFlags::CREATOR_CAMERAS);
+        }
         AimAssistPresetRegistry::init();
         CameraPresetRegistry::init();
         CameraSessionManager::init();

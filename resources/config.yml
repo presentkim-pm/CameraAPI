@@ -1,0 +1,9 @@
+# CameraAPI configuration
+
+# Whether CameraAPI enables the "Creator Cameras" experiment for players who join.
+# The client needs it for the camera presets (fixed_boom, follow_orbit, ...) and attach-to-entity, so leave it
+# on unless another plugin already enables it or your clients no longer need it.
+# Aim assist, spline and attach-to-entity are no longer experimental on Bedrock 1.26.10 and later, but the other
+# camera features have not been confirmed to work without the experiment.
+# [bool: true|false]
+enable-creator-cameras-experiment: true

@@ -39,13 +39,20 @@ use pocketmine\entity\Skin;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\convert\SkinAdapter;
+use pocketmine\network\mcpe\convert\TypeConverter;
+use pocketmine\network\mcpe\EntityEventBroadcaster;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
+use pocketmine\network\mcpe\protocol\types\inventory\ItemStack;
+use pocketmine\network\mcpe\protocol\types\skin\SkinData;
+use pocketmine\network\mcpe\protocol\types\skin\SkinImage;
 use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\world\World;
+use Ramsey\Uuid\Uuid;
 
 /**
  * Covers the marker behaviour that is not about packets: attack callbacks, the player-like position offset, the
@@ -81,6 +88,40 @@ final class CameraMarkerTest extends TestCase{
         $event = $this->createStub(EntityDamageByEntityEvent::class);
         $event->method("getDamager")->willReturn($damager);
         return $event;
+    }
+
+    /**
+     * A player in the world of the markers who has every chunk, with a network session that accepts the packets of a
+     * spawn and a despawn.
+     */
+    private function createViewer() : Player{
+        static $next = 1;
+        $converter = $this->createStub(TypeConverter::class);
+        $converter->method("coreItemStackToNet")->willReturn(ItemStack::null());
+        $converter->method("getSkinAdapter")->willReturn(
+            new class implements SkinAdapter{
+                public function toSkinData(Skin $skin) : SkinData{
+                    return new SkinData("id", "", new SkinImage(1, 1, "\x00\x00\x00\x00"));
+                }
+
+                public function fromSkinData(SkinData $data) : Skin{
+                    return new Skin("id", str_repeat("\x00", 64 * 64 * 4));
+                }
+            }
+        );
+        $networkSession = $this->createStub(NetworkSession::class);
+        $networkSession->method("getTypeConverter")->willReturn($converter);
+        $networkSession->method("getEntityEventBroadcaster")->willReturn(
+            $this->createStub(EntityEventBroadcaster::class)
+        );
+        return ViewerStubPlayer::create($networkSession, Uuid::uuid3(Uuid::NIL, "viewer" . $next++), $this->world);
+    }
+
+    /**
+     * @return list<Player>
+     */
+    private function spawnedTo(CameraMarkerEntity $marker) : array{
+        return array_values($marker->getViewers());
     }
 
     private function createPlayer() : Player{
@@ -293,5 +334,85 @@ final class CameraMarkerTest extends TestCase{
 
         $marker = $this->createEntity(1.5, -3.5);
         $marker->close();
+    }
+
+    public function testMovingAcrossAChunkBorderRegistersTheNewChunkBeforeReleasingTheOldOne() : void{
+        $this->world = $this->createStub(World::class);
+        $server = (new \ReflectionClass(Server::class))->newInstanceWithoutConstructor();
+        $this->world->method("getServer")->willReturn($server);
+        $this->world->method("isLoaded")->willReturn(true);
+
+        /** @var list<string> $calls */
+        $calls = [];
+        $this->world->method("registerChunkLoader")->willReturnCallback(
+            function($loader, int $chunkX, int $chunkZ) use (&$calls) : void{
+                $calls[] = "register $chunkX,$chunkZ";
+            }
+        );
+        $this->world->method("unregisterChunkLoader")->willReturnCallback(
+            function($loader, int $chunkX, int $chunkZ) use (&$calls) : void{
+                $calls[] = "unregister $chunkX,$chunkZ";
+            }
+        );
+
+        $marker = $this->createEntity(1.5, 1.5);
+        self::assertSame(["register 0,0"], $calls);
+
+        $setPosition = new \ReflectionMethod($marker, "setPosition");
+        $setPosition->invoke($marker, new Vector3(15.5, 64.0, 15.5));
+        self::assertSame(["register 0,0"], $calls, "a move inside the chunk changes nothing");
+
+        $setPosition->invoke($marker, new Vector3(16.5, 64.0, 15.5));
+        self::assertSame(["register 0,0", "register 1,0", "unregister 0,0"], $calls);
+
+        $marker->close();
+        self::assertSame(["register 0,0", "register 1,0", "unregister 0,0", "unregister 1,0"], $calls);
+        self::assertSame(0, CameraMarkerRegistry::count());
+    }
+
+    public function testSetViewersRestrictsWhoCanSeeTheMarker() : void{
+        $marker = $this->createEntity();
+        $allowed = $this->createViewer();
+        $other = $this->createViewer();
+
+        self::assertTrue($marker->canBeSeenBy($allowed));
+        self::assertTrue($marker->canBeSeenBy($other));
+
+        $marker->setViewers([$allowed]);
+        self::assertTrue($marker->canBeSeenBy($allowed));
+        self::assertFalse($marker->canBeSeenBy($other));
+
+        $marker->setViewers(null);
+        self::assertTrue($marker->canBeSeenBy($other));
+    }
+
+    public function testSetViewersDespawnsFromPlayersWhoLostAccessAndSpawnsForTheOnesWhoGainedIt() : void{
+        $marker = $this->createEntity();
+        $first = $this->createViewer();
+        $second = $this->createViewer();
+        $this->world->method("getPlayers")->willReturn([$first, $second]);
+        $marker->spawnTo($first);
+        $marker->spawnTo($second);
+        self::assertSame([$first, $second], $this->spawnedTo($marker));
+
+        $marker->setViewers([$first]);
+        self::assertSame([$first], $this->spawnedTo($marker));
+
+        // The player who was removed does not get the marker again, whoever spawnTo() is called for
+        $marker->spawnTo($second);
+        self::assertSame([$first], $this->spawnedTo($marker));
+
+        $marker->setViewers(null);
+        self::assertSame([$first, $second], $this->spawnedTo($marker));
+    }
+
+    public function testSetViewersDoesNothingForAClosedMarker() : void{
+        $marker = $this->createEntity();
+        $viewer = $this->createViewer();
+        $marker->spawnTo($viewer);
+        $marker->close();
+
+        $marker->setViewers([]);
+        self::assertFalse($marker->canBeSeenBy($viewer));
     }
 }

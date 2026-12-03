@@ -209,7 +209,9 @@ final class Main extends PluginBase{
 
 **What you should see.** The camera glides up for a second and then looks straight down at your character from 10
 blocks above. Moving the character keeps the camera where it is (it is positioned once). `/topview off` returns the
-camera to your eyes. If nothing happens, see [Troubleshooting](#troubleshooting).
+camera to your eyes. This is what the commands ask the client to do; it was not checked on a real client for this
+release (the same holds for every behavior of the client in these docs unless it says it was verified). If nothing
+happens, see [Troubleshooting](#troubleshooting).
 
 **Cleaning up.** A camera set stays on the client until it is cleared: `$session->clear()` removes the camera preset
 and the target (FOV, attachment, fog and HUD stay), `$session->reset()` also restores FOV, attachment, HUD, fog, aim
@@ -217,8 +219,8 @@ assist and the control scheme, and stops a camera shake that is still running (a
 calls `reset()` for every session when it is disabled and drops the session when the player quits.
 
 A screen fade needs no camera position and ends by itself. It fades to black (pure black, 0, 0, 0) and each phase
-lasts 0.5 seconds unless you pass a time; the vanilla `/camera fade` command is said to use 1, 0.5 and 1 seconds (not verified). Fragment, needs
-`use kim\present\cameraapi\command\CameraFade;`:
+lasts 0.5 seconds unless you pass a time; the vanilla `/camera fade` command is said to use 1, 0.5 and 1 seconds (not
+verified). Fragment, needs `use kim\present\cameraapi\command\CameraFade;`:
 
 ```php
 Camera::of($player)->apply(

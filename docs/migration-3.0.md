@@ -60,8 +60,8 @@ Camera::of($player)->apply(
 | `$s->aimAssistActorPriority()->add(p, c, a, n)->send()` | `CameraAimAssistPriority::create()->withActor(p, c, a, n)` |
 | `$s->spline()->time()->ease()->addPoint()->addRotation()->addProgress()->send()` | `CameraSpline::create($first, $second)->time()->ease()->point()->rotation()->progress()` (still deprecated). `create()` takes the 2 points a path needs, where 2.x threw `\InvalidArgumentException` from `build()` / `send()` for fewer |
 | `$s->getCurrentSet()`, `getCurrentFov()`, `getCurrentTarget()` | `getCameraPreset()`, `getFov()`, `getTargetEntityId()` |
-| `$s->getCurrentHud()`, `getCurrentControlScheme()`, `getCurrentAimAssist()` | `getHud()` (and `getVisibleHudElements()`), `getControlScheme()`, `getAimAssistPreset()` |
-| `$s->sendPacket($pk)` | no public replacement: send a command with `$s->apply()` (the old method is `@internal` now, see [Methods that became `@internal`](#methods-that-became-internal)) |
+| `$s->getCurrentHud()`, `getCurrentControlScheme()`, `getCurrentAimAssist()` | `getHud()` (and `getVisibleHudElements()`), `getControlScheme()`, `getAimAssistPreset()`. The types change too: `getHud()` returns the preset name (`?string`, 2.x returned a `?HudPreset`) and `getControlScheme()` returns the `?ControlScheme` enum (2.x returned the protocol type) |
+| `$s->sendPacket($pk)` | no public replacement: send a command with `$s->apply()` (the method moved to `CameraSessionInternals`, `@internal`, see [Methods that became `@internal`](#methods-that-became-internal)) |
 | `CameraSessionManager` | `@internal` |
 | classes in `camera\builder` (`CameraSetBuilder`, ...), `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder`, `HudPresetBuilder` | removed; see the command classes |
 | `CameraValueGuard`, `RelativeOffset` (`camera\builder`) | moved to `utils\CameraValueGuard` and `command\RelativeOffset`, both `@internal` |
@@ -145,6 +145,8 @@ In 2.x a step closure ran every time the step ran, so it could build a fresh val
 of an entity) on each lap of a loop. A 3.0 command is built once, so `->step(CameraSet::...->position($random))` repeats
 the first value. Move the calculation to where it is run:
 
+`randomSpot()` stands for your own method that returns a `Vector3`; CameraAPI has no such method.
+
 ```text
 // 2.x
 $timeline->set(fn(CameraSetBuilder $b) => $b->preset(CameraPresetRegistry::PRESET_FREE)->position(self::randomSpot()));
@@ -179,8 +181,9 @@ and nothing replaces them for plugins. Use the commands, the registries' `regist
 | `AimAssistPresetRegistry::getPresetIndex()`, `getCategoryIndex()` | `AimAssistPresetRegistry::getIndex()`, `AimAssistCategoryRegistry::getIndex()`, `@internal`: positions in the packet; `CameraAimAssistPriority` looks them up |
 | `AimAssistPresetRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` | `RegistrySync` (`@internal`): presets are sent on registration and on join |
 | `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()` | `@internal`: use names. `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` and `init()` moved to `RegistrySync` (`@internal`) |
-| `CameraSession::sendPacket()`, `setFogStack()`, `setCurrentHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()`, `trackRun()` and the other internal methods of the session | `CameraSessionInternals` (`@internal`, `CameraSession::internals()`). Nothing replaces them for plugins: a packet is sent by applying a command (`apply()`), the aim assist is cleared with `apply(CameraAimAssist::clear())`, and the commands record the state themselves |
+| `CameraSession::sendPacket()`, `setFogStack()`, `setCurrentHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()`, `trackRun()` and the other internal methods of the session | `CameraSessionInternals` (`@internal`, `CameraSession::internals()`); the setters are renamed to `recordFogStack()`, `recordHud()` and `recordClientAimAssistAllowed()`. Nothing replaces them for plugins: a packet is sent by applying a command (`apply()`), the aim assist is cleared with `apply(CameraAimAssist::clear())`, and the commands record the state themselves |
 | `TimelineRun::end()`, `begin()`; `CameraTimeline::getNext()`, `toTicks()` | `@internal` |
+| `ColorUtils`, `PluginConfig`, `Main` | `@internal`: not API, use `CameraFade::rgb()` / `color()` and the commands |
 | `CameraMarkerRegistry::track()`, `untrack()`, `closeAll()`, `getAll()` (it returns entities; `count()` stays public); `CameraMarkerEntity` | `@internal`: use `CameraMarker` |
 
 ### A nested `play()` at tick 0 no longer lets the outer timeline continue

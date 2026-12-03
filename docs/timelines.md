@@ -24,7 +24,8 @@ Camera::timeline() : CameraTimeline
 
 Fragments on this page assume `$timeline` is a `CameraTimeline` you got from `Camera::timeline()` (or built earlier in
 the same method), `$session` a `CameraSession` and `$player` a `Player`. `call()` ignores what the closure returns, so a
-short arrow function works even though it returns a value:
+short arrow function works even though it returns a value (the fragment needs `use kim\present\cameraapi\command\CameraFade;`
+and `use kim\present\cameraapi\session\CameraSession;`):
 
 ```php
 $timeline->call(fn(CameraSession $session) => $session->apply(CameraFade::create()->in(1.0)));
@@ -262,7 +263,7 @@ final class Main extends PluginBase{
 }
 ```
 
-The format:
+The format. Put the JSON below into the file the code above loads, `resources/cutscenes/boss_intro.json`:
 
 ```json
 {

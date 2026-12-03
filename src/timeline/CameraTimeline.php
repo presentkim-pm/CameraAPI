@@ -393,6 +393,7 @@ final class CameraTimeline{
      */
     public function playFromQueue(CameraSession $session, array &$remainingQueue) : void{
         $scheduler = TimelineHost::plugin()->getScheduler();
+        $generation = $session->getTimelineGeneration();
 
         /** @var array<int, list<\Closure(CameraSession): mixed>> $groups tick => actions in order */
         $groups = [];
@@ -409,7 +410,7 @@ final class CameraTimeline{
 
         $immediate = $groups[0] ?? [];
         unset($groups[0]);
-        if(!$this->runActions($session, $immediate)){
+        if(!$this->runActions($session, $immediate, $generation)){
             return;
         }
 
@@ -422,13 +423,13 @@ final class CameraTimeline{
 
         foreach($groups as $tick => $actions){
             $restart = $tick === $restartTick;
-            $this->schedule($scheduler, $session, $tick, $actions, $restart);
+            $this->schedule($scheduler, $session, $tick, $actions, $restart, $generation);
             if($restart){
                 $restartTick = null;
             }
         }
         if($restartTick !== null){
-            $this->schedule($scheduler, $session, $restartTick, [], true);
+            $this->schedule($scheduler, $session, $restartTick, [], true, $generation);
         }
 
         if($waitingSignal !== null){
@@ -467,6 +468,7 @@ final class CameraTimeline{
         }
 
         if($replacing){
+            $session->cancelTimelineTasks();
             self::callStopEvent($session, self::playing()[$session] ?? null, CameraTimelineStopEvent::REASON_REPLACED);
         }
         $this->start($session);
@@ -490,14 +492,15 @@ final class CameraTimeline{
         CameraSession $session,
         int $tick,
         array $actions,
-        bool $restart
+        bool $restart,
+        int $generation
     ) : void{
-        $task = $scheduler->scheduleDelayedTask(new ClosureTask(function() use ($session, $actions, $restart) : void{
+        $task = $scheduler->scheduleDelayedTask(new ClosureTask(function() use ($session, $actions, $restart, $generation) : void{
             $player = $session->getPlayer();
             if($player === null || !$player->isConnected()){
                 return;
             }
-            if($this->runActions($session, $actions) && $restart){
+            if($this->runActions($session, $actions, $generation) && $restart){
                 $this->start($session);
             }
         }), $tick);
@@ -509,12 +512,18 @@ final class CameraTimeline{
      *
      * Only exceptions are handled: an {@see \Error} is a programming mistake and should stay visible.
      *
-     * @param list<\Closure(CameraSession): mixed> $actions
+     * Stops early, without an error, when an action stopped or replaced the timeline of the session.
      *
-     * @return bool Whether all actions ran without an exception.
+     * @param list<\Closure(CameraSession): mixed> $actions
+     * @param int                                   $generation {@see CameraSession::getTimelineGeneration()} of this run
+     *
+     * @return bool Whether all actions ran and the timeline of this run is still the running one.
      */
-    private function runActions(CameraSession $session, array $actions) : bool{
+    private function runActions(CameraSession $session, array $actions, int $generation) : bool{
         foreach($actions as $action){
+            if($session->getTimelineGeneration() !== $generation){
+                return false;
+            }
             try{
                 $action($session);
             }catch(\Exception $e){
@@ -524,12 +533,12 @@ final class CameraTimeline{
                     " was stopped because a step failed: " . $e->getMessage()
                 );
                 $logger?->logException($e);
-                self::callStopEvent($session, $this, CameraTimelineStopEvent::REASON_ERROR);
                 $session->cancelTimelineTasks();
+                self::callStopEvent($session, $this, CameraTimelineStopEvent::REASON_ERROR);
                 return false;
             }
         }
-        return true;
+        return $session->getTimelineGeneration() === $generation;
     }
 
     /**

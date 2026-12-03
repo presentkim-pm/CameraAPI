@@ -33,8 +33,9 @@ use pocketmine\event\player\PlayerEvent;
 use pocketmine\player\Player;
 
 /**
- * Called when a running timeline is stopped before it finished on its own. It is called right before the session's
- * scheduled steps are cancelled and cannot be cancelled itself.
+ * Called when a running timeline is stopped before it finished on its own. It is called right after the session's
+ * scheduled steps were cancelled, so stopping or resetting the session from a listener does not call it again.
+ * It cannot be cancelled.
  */
 final class CameraTimelineStopEvent extends PlayerEvent{
 

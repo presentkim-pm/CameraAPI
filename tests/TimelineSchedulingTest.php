@@ -100,6 +100,53 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         self::assertCount(7, $this->order);
     }
 
+    public function testStopInsideAStepSkipsTheRestOfTheTickAndTheLoop() : void{
+        $timeline = (new CameraTimeline())
+            ->add($this->mark("start"))
+            ->wait(1.0)
+            ->add(function(CameraSession $session) : void{
+                $this->order[] = "stop";
+                $session->stop();
+            })
+            ->add($this->mark("after-stop"))
+            ->setLoop();
+
+        $timeline->play($this->session);
+        $this->tick(60);
+        self::assertSame(["start", "stop"], $this->order);
+        self::assertFalse($this->session->isTimelinePlaying());
+    }
+
+    public function testPlayingAnotherTimelineFromALoopingStepReplacesTheLoop() : void{
+        $other = (new CameraTimeline())->wait(1.0)->add($this->mark("other"));
+        $timeline = (new CameraTimeline())
+            ->wait(1.0)
+            ->add(function(CameraSession $session) use ($other) : void{
+                $this->order[] = "loop";
+                $other->play($session);
+            })
+            ->setLoop();
+
+        $timeline->play($this->session);
+        $this->tick(60);
+        self::assertSame(["loop", "other"], $this->order);
+    }
+
+    public function testStopListenerCanResetTheSessionWithoutRecursion() : void{
+        $reasons = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+            $event->getSession()->reset();
+        });
+
+        (new CameraTimeline())->wait(5.0)->add($this->mark("never"))->play($this->session);
+        $this->session->stop();
+        $this->tick(120);
+
+        self::assertSame([CameraTimelineStopEvent::REASON_STOPPED], $reasons);
+        self::assertSame([], $this->order);
+    }
+
     public function testLoopWaitsForTrailingWait() : void{
         $timeline = (new CameraTimeline())
             ->add($this->mark("x"))

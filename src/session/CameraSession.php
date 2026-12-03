@@ -83,6 +83,9 @@ final class CameraSession{
 
     // Client state as last sent through this session (see reapply())
     private ?CameraSetInstruction $currentSet = null;
+
+    /** Incremented whenever the running timeline is cancelled, so steps of a cancelled run can tell they are stale. */
+    private int $timelineGeneration = 0;
     private ?CameraFovInstruction $currentFov = null;
     private ?CameraTargetInstruction $currentTarget = null;
     private ?int $attachedEntityId = null;
@@ -620,10 +623,12 @@ final class CameraSession{
      * @return self For chaining.
      */
     public function stop() : self{
-        if($this->isTimelinePlaying()){
+        $wasPlaying = $this->isTimelinePlaying();
+        $this->cancelTimelineTasks();
+        if($wasPlaying){
             CameraTimeline::onSessionStopped($this);
         }
-        return $this->cancelTimelineTasks();
+        return $this;
     }
 
     /**
@@ -634,6 +639,7 @@ final class CameraSession{
      * @internal Called by {@see CameraTimeline}, which calls the stop event with its own reason.
      */
     public function cancelTimelineTasks() : self{
+        $this->timelineGeneration++;
         foreach($this->activeTasks as $task){
             if(!$task->isCancelled()){
                 $task->cancel();
@@ -646,6 +652,15 @@ final class CameraSession{
         $this->pausedTimeline = null;
 
         return $this;
+    }
+
+    /**
+     * Returns a number that changes whenever the running timeline is cancelled.
+     *
+     * @internal Used by {@see CameraTimeline} to skip steps of a timeline run that was stopped or replaced.
+     */
+    public function getTimelineGeneration() : int{
+        return $this->timelineGeneration;
     }
 
     /**

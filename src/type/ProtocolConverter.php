@@ -65,6 +65,19 @@ final class ProtocolConverter{
         };
     }
 
+    /**
+     * @param int $type A CameraShakePacket::TYPE_* constant.
+     *
+     * @throws \InvalidArgumentException If the constant is unknown.
+     */
+    public static function fromShake(int $type) : ShakeType{
+        return match($type){
+            CameraShakePacket::TYPE_POSITIONAL => ShakeType::POSITIONAL,
+            CameraShakePacket::TYPE_ROTATIONAL => ShakeType::ROTATIONAL,
+            default => throw new \InvalidArgumentException("Unknown camera shake type: $type")
+        };
+    }
+
     public static function toControlScheme(ControlScheme $scheme) : ProtocolControlScheme{
         return match($scheme){
             ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE => ProtocolControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE,

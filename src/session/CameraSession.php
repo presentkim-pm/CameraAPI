@@ -143,12 +143,13 @@ final class CameraSession{
 
     /**
      * Stops the current run ({@see stop()}) and restores the client's camera, FOV, aim assist, fog, HUD and control
-     * scheme to their defaults.
+     * scheme to their defaults, and stops a camera shake that is still running (a fade cannot be stopped).
      *
      * Only state that was changed through this session is restored: no clear packet is sent if no camera preset,
      * FOV or target is active, no detach packet if the camera was never attached, no HUD packets if the HUD was
-     * never changed and no control scheme packet if the control scheme was never changed. The control scheme returns
-     * to {@see ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE}, the default of the client.
+     * never changed, no control scheme packet if the control scheme was never changed and no stop packet for a shake
+     * that is over. The control scheme returns to {@see ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE}, the default of
+     * the client.
      *
      * Used when the plugin is disabled, so players are not left with a frozen camera, leftover fog layers or a
      * hidden HUD once nothing is controlling them anymore.

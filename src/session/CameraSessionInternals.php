@@ -32,6 +32,7 @@ use kim\present\cameraapi\command\CameraAttach;
 use kim\present\cameraapi\command\CameraControlScheme;
 use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\command\CameraHud;
+use kim\present\cameraapi\command\CameraShake;
 use kim\present\cameraapi\command\InstructionPackets;
 use kim\present\cameraapi\timeline\TimelineRun;
 use kim\present\cameraapi\type\ControlScheme;
@@ -40,6 +41,7 @@ use kim\present\cameraapi\type\HudElement;
 use kim\present\cameraapi\type\ProtocolConverter;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
+use pocketmine\network\mcpe\protocol\CameraShakePacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\PlayerFogPacket;
@@ -79,6 +81,8 @@ final class CameraSessionInternals{
     private ?ClientboundControlSchemeSetPacket $currentControlScheme = null;
     private ?CameraAimAssistPacket $currentAimAssist = null;
     private ?CameraAimAssistPriority $currentAimAssistPriority = null;
+    /** @var array<int, array{float, float}> CameraShakePacket::TYPE_* => [start time, duration] of its last shake. */
+    private array $shakes = [];
 
     /**
      * @param CameraSession $session The session this belongs to.
@@ -108,6 +112,16 @@ final class CameraSessionInternals{
         }
         if($pk instanceof CameraAimAssistPacket){
             $this->currentAimAssist = $pk->getActionType() === CameraAimAssistActionType::CLEAR ? null : $pk;
+            return;
+        }
+        if($pk instanceof CameraShakePacket){
+            $type = $pk->getShakeType();
+            if($pk->getShakeAction() === CameraShakePacket::ACTION_STOP){
+                unset($this->shakes[$type]);
+            }else{
+                // Only the last shake of a kind counts: the client replaces the running one
+                $this->shakes[$type] = [microtime(true), $pk->getDuration()];
+            }
             return;
         }
         if(!$pk instanceof CameraInstructionPacket){
@@ -411,6 +425,14 @@ final class CameraSessionInternals{
      */
     public function reset() : void{
         $this->session->stop();
+        $now = microtime(true);
+        foreach($this->shakes as $type => [$start, $duration]){
+            // A shake that has run its time is over on the client as well, so only the others need a stop
+            if($start + $duration > $now){
+                $this->session->apply(CameraShake::stop(ProtocolConverter::fromShake($type)));
+            }
+        }
+        $this->shakes = [];
         if($this->currentSet !== null || $this->currentTarget !== null){
             $this->session->clear();
         }

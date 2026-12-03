@@ -48,12 +48,14 @@ use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\EaseType;
 use kim\present\cameraapi\type\HudElement;
+use kim\present\cameraapi\type\ShakeType;
 use kim\present\cameraapi\utils\PluginConfig;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
+use pocketmine\network\mcpe\protocol\CameraShakePacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\PlayerFogPacket;
@@ -441,6 +443,68 @@ final class SessionStateTest extends PacketTestCase{
             static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraInstructionPacket &&
                 ($pk->getDetachFromEntity() === true || $pk->getRemoveTarget() === true)
         ));
+    }
+
+    /**
+     * @return list<CameraShakePacket>
+     */
+    private function drainShakes() : array{
+        return array_values(array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraShakePacket
+        ));
+    }
+
+    public function testResetStopsTheShakesThatAreStillRunning() : void{
+        $this->session->apply(
+            CameraShake::start(0.5, 600.0, ShakeType::POSITIONAL),
+            CameraShake::start(0.5, 600.0, ShakeType::ROTATIONAL)
+        );
+        $this->drain();
+
+        $this->session->reset();
+        $stops = $this->drainShakes();
+        self::assertCount(2, $stops);
+        self::assertSame(
+            [CameraShakePacket::TYPE_POSITIONAL, CameraShakePacket::TYPE_ROTATIONAL],
+            array_map(static fn(CameraShakePacket $pk) : int => $pk->getShakeType(), $stops)
+        );
+        foreach($stops as $stop){
+            self::assertSame(CameraShakePacket::ACTION_STOP, $stop->getShakeAction());
+        }
+
+        $this->session->reset();
+        self::assertSame([], $this->drainShakes(), "the shakes are not tracked any more");
+    }
+
+    public function testResetDoesNotStopAShakeThatIsOverOrWasStopped() : void{
+        $this->session->apply(
+            CameraShake::start(0.5, 0.0, ShakeType::POSITIONAL),
+            CameraShake::start(0.5, 600.0, ShakeType::ROTATIONAL),
+            CameraShake::stop(ShakeType::ROTATIONAL)
+        );
+        $this->drain();
+
+        $this->session->reset();
+        self::assertSame([], $this->drainShakes(), "a finished shake and a stopped shake need no stop");
+    }
+
+    public function testOnlyTheLastShakeOfAKindIsTracked() : void{
+        $this->session->apply(
+            CameraShake::start(0.5, 600.0, ShakeType::POSITIONAL),
+            CameraShake::start(0.5, 0.0, ShakeType::POSITIONAL)
+        );
+        $this->drain();
+        $this->session->reset();
+        self::assertSame([], $this->drainShakes(), "the client replaced the long shake with the one that is over");
+
+        $this->session->apply(
+            CameraShake::start(0.5, 0.0, ShakeType::POSITIONAL),
+            CameraShake::start(0.5, 600.0, ShakeType::POSITIONAL)
+        );
+        $this->drain();
+        $this->session->reset();
+        self::assertCount(1, $this->drainShakes());
     }
 
     public function testResetRestoresTheDefaultControlScheme() : void{

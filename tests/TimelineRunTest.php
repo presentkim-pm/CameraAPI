@@ -30,7 +30,10 @@ namespace kim\present\cameraapi\tests;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraClear;
+use kim\present\cameraapi\command\CameraCommand;
 use kim\present\cameraapi\command\CameraSet;
+use kim\present\cameraapi\command\DeferredCommand;
+use kim\present\cameraapi\command\RegistryReference;
 use kim\present\cameraapi\event\CameraTimelineFinishEvent;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
@@ -40,7 +43,9 @@ use kim\present\cameraapi\timeline\CameraTimeline;
 use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\RegisteredListener;
+use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\timings\TimingsHandler;
 
 /**
@@ -507,5 +512,175 @@ final class TimelineRunTest extends TimelineTestCase{
         self::assertNotNull($outer);
         self::assertFalse($outer->isRunning());
         self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "gone")));
+    }
+
+    public function testTrailingWaitBeforeThenDelaysTheFinishEventAndTheNextRun() : void{
+        $this->listen(CameraTimelineFinishEvent::class, function(CameraTimelineFinishEvent $event) : void{
+            $this->order[] = "finish";
+            self::assertFalse($event->getRun()->isRunning());
+            self::assertNull($this->session->getRun());
+        });
+        $this->listen(CameraTimelinePlayEvent::class, function() : void{
+            $this->order[] = "play-event";
+        });
+        $second = (new CameraTimeline())
+            ->call($this->mark("second-start"))
+            ->wait(0.5)
+            ->call($this->mark("second-end"));
+        $first = (new CameraTimeline())->call($this->mark("first"))->wait(1.0)->then($second);
+
+        $run = $first->play($this->session);
+        self::assertNotNull($run);
+        self::assertSame(["play-event", "first"], $this->order);
+
+        // The last step ran at tick 0, the trailing wait ends at tick 20: neither the event nor the next run before
+        $this->tick(19);
+        self::assertSame(["play-event", "first"], $this->order);
+        self::assertTrue($run->isRunning());
+
+        // At tick 20 the run finishes, then the next run starts in the same tick with its own play event
+        $this->tick(1);
+        self::assertSame(["play-event", "first", "finish", "play-event", "second-start"], $this->order);
+        self::assertFalse($run->isRunning());
+        self::assertNotSame($run, $this->session->getRun());
+
+        // The wait of the next timeline counts from its own start, not from the start of the first run
+        $this->tick(9);
+        self::assertCount(5, $this->order);
+        $this->tick(1);
+        self::assertSame("second-end", $this->order[5]);
+        self::assertNull($this->session->getRun());
+    }
+
+    public function testTrailingWaitBeforeThenIsNotWaitedForWhenTheRunIsStopped() : void{
+        $finished = 0;
+        $this->listen(CameraTimelineFinishEvent::class, function() use (&$finished) : void{
+            ++$finished;
+        });
+        $second = (new CameraTimeline())->call($this->mark("second"));
+        $run = (new CameraTimeline())->call($this->mark("first"))->wait(1.0)->then($second)->play($this->session);
+        self::assertNotNull($run);
+
+        $this->tick(10);
+        $run->stop();
+        $this->tick(40);
+        self::assertSame(["first"], $this->order);
+        self::assertSame(0, $finished);
+    }
+
+    public function testEmptyLoopingTimelineFinishesAtOnceWithoutScheduling() : void{
+        $finished = [];
+        $this->listen(CameraTimelineFinishEvent::class, function(CameraTimelineFinishEvent $event) use (&$finished){
+            $finished[] = $event->getRun();
+        });
+
+        $timeline = (new CameraTimeline())->loop();
+        $run = $timeline->play($this->session);
+
+        self::assertNotNull($run);
+        self::assertFalse($run->isRunning());
+        self::assertNull($this->session->getRun());
+        self::assertSame([$run], $finished);
+        self::assertSame([], (new \ReflectionProperty($run, "tasks"))->getValue($run));
+
+        $this->tick(100);
+        self::assertSame([$run], $finished);
+        self::assertSame([], $this->logged);
+
+        // The same timeline can be played again
+        self::assertNotNull($timeline->play($this->session));
+    }
+
+    public function testLoopWithoutAnyWaitRunsOneLapAndFinishes() : void{
+        $run = (new CameraTimeline())->call($this->mark("lap"))->loop()->play($this->session);
+
+        self::assertNotNull($run);
+        self::assertSame(["lap"], $this->order);
+        self::assertFalse($run->isRunning());
+        $this->tick(100);
+        self::assertSame(["lap"], $this->order);
+    }
+
+    public function testEmptyLoopingTimelineIncludedInsideAnotherOneAddsNothing() : void{
+        $empty = (new CameraTimeline())->loop();
+        $run = (new CameraTimeline())
+            ->call($this->mark("a"))
+            ->include($empty)
+            ->wait(0.5)
+            ->call($this->mark("b"))
+            ->play($this->session);
+
+        self::assertNotNull($run);
+        $this->tick(10);
+        self::assertSame(["a", "b"], $this->order);
+        self::assertFalse($run->isRunning());
+    }
+
+    public function testCallIgnoresTheReturnValueOfTheClosure() : void{
+        $run = (new CameraTimeline())
+            ->call(fn(CameraSession $session) => $session->apply(CameraClear::create()))
+            ->wait(0.5)
+            ->call(fn(CameraSession $session) => 42)
+            ->call($this->mark("after"))
+            ->play($this->session);
+
+        self::assertNotNull($run);
+        self::assertCount(1, $this->sent);
+        $this->tick(10);
+        self::assertSame(["after"], $this->order);
+        self::assertSame([], $this->logged);
+        self::assertFalse($run->isRunning());
+    }
+
+    public function testDeferredCommandIsCreatedAgainOnEveryLap() : void{
+        $calls = 0;
+        $timeline = (new CameraTimeline())
+            ->step(DeferredCommand::of(function(CameraSession $session) use (&$calls) : CameraCommand{
+                return CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(++$calls, 0, 0));
+            }))
+            ->wait(0.5)
+            ->loop();
+
+        $timeline->play($this->session);
+        $this->tick(20);
+
+        self::assertSame(3, $calls);
+        $xs = [];
+        foreach($this->sent as $packet){
+            self::assertInstanceOf(CameraInstructionPacket::class, $packet);
+            $xs[] = $packet->getSet()?->getCameraPosition()?->x;
+        }
+        self::assertEquals([1.0, 2.0, 3.0], $xs);
+        $this->session->stop();
+    }
+
+    public function testDeferredCommandRequirementsAreCheckedWhenPlaying() : void{
+        $timeline = (new CameraTimeline())->step(DeferredCommand::of(
+            static fn(CameraSession $session) : CameraCommand => CameraClear::create(),
+            RegistryReference::cameraPreset("cameraapi_test:deferred_missing")
+        ));
+
+        try{
+            $timeline->play($this->session);
+            self::fail("Expected an InvalidArgumentException");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringContainsString("cameraapi_test:deferred_missing", $e->getMessage());
+        }
+        self::assertSame([], $this->sent);
+        self::assertNull($this->session->getRun());
+    }
+
+    public function testDeferredCommandFactoryFailureEndsTheRunWithAnError() : void{
+        $run = (new CameraTimeline())
+            ->step(DeferredCommand::of(static function(CameraSession $session) : CameraCommand{
+                throw new \RuntimeException("no luck");
+            }))
+            ->call($this->mark("after"))
+            ->play($this->session);
+
+        self::assertNotNull($run);
+        self::assertFalse($run->isRunning());
+        self::assertSame([], $this->order);
+        self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "no luck")));
     }
 }

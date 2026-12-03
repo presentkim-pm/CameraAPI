@@ -7,7 +7,7 @@ the single session of a player, so these events are how plugins notice and contr
 |---|---|---|
 | `CameraTimelinePlayEvent` | yes | Before a timeline starts for a player |
 | `CameraTimelineStopEvent` | no | A run ends before it finished on its own |
-| `CameraTimelineFinishEvent` | no | A run that does not loop has run all of its steps |
+| `CameraTimelineFinishEvent` | no | A run has run all of its steps |
 | `CameraAimAssistToggleEvent` | no | The client switches its own aim assist on or off |
 
 ## CameraTimelinePlayEvent
@@ -73,8 +73,9 @@ not call it again.
 
 ## CameraTimelineFinishEvent
 
-Called when a run that does not loop has run all of its steps (and a trailing wait that is followed by `then()`). It is
-not called for a stopped, replaced or failed run, nor for a looping one. `getRun()` returns the run. When the timeline
+Called when a run has run all of its steps (and a trailing wait that is followed by `then()`). It is not called for a
+stopped, replaced or failed run, nor when a looping timeline restarts. A looping timeline without any `wait()` takes no
+time per lap, so it runs once and finishes. `getRun()` returns the run. When the timeline
 ends with `then()`, the next timeline is played after this event.
 
 ```php

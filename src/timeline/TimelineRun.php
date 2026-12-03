@@ -335,8 +335,7 @@ final class TimelineRun{
     }
 
     /**
-     * Ends a run that ran its last step. {@see CameraTimelineFinishEvent} is called when the timeline does not loop,
-     * then the timeline set with {@see CameraTimeline::then()} is played as a new run.
+     * Ends a run that ran its last step. {@see CameraTimelineFinishEvent} is called, then the timeline set with {@see CameraTimeline::then()} is played as a new run.
      *
      * @param TaskHandler<covariant Task>|null $handler The task that ran the last step, if it was scheduled.
      */
@@ -352,9 +351,11 @@ final class TimelineRun{
         $this->cancelTasks();
         $this->session->clearRun($this);
         $player = $this->session->getPlayer();
-        if($this->loop || $player === null){
+        if($player === null){
             return;
         }
+        // A looping run only gets here when a lap takes no time (no wait), so it would restart in the same tick for
+        // ever. It runs that one lap and finishes instead.
         (new CameraTimelineFinishEvent($player, $this))->call();
 
         $next = $this->timeline->getNext();

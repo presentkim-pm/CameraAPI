@@ -32,8 +32,9 @@ use pocketmine\event\player\PlayerEvent;
 use pocketmine\player\Player;
 
 /**
- * Called when a run of a timeline that does not loop has run all of its steps. It is not called for a run that was
- * stopped, replaced or aborted by a failing step (see {@see CameraTimelineStopEvent}) and not for a looping timeline.
+ * Called when a run has run all of its steps. It is not called for a run that was stopped, replaced or aborted by a
+ * failing step (see {@see CameraTimelineStopEvent}), and not when a looping timeline restarts. A looping timeline
+ * without any wait takes no time per lap, so it runs once and finishes.
  *
  * It is called right after the last step ran, when the run is not running anymore and the session has no current run.
  * A timeline set with {@see \kim\present\cameraapi\timeline\CameraTimeline::then()} is played after this event.

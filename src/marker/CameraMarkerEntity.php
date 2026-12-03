@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\marker;
 
 use pocketmine\entity\Entity;
 use pocketmine\entity\EntitySizeInfo;
+use pocketmine\entity\Human;
 use pocketmine\entity\NeverSavedWithChunkEntity;
 use pocketmine\entity\Skin;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
@@ -39,6 +40,7 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\AddPlayerPacket;
 use pocketmine\network\mcpe\protocol\PlayerListPacket;
 use pocketmine\network\mcpe\protocol\types\AbilitiesData;
+use pocketmine\network\mcpe\protocol\types\AbilitiesLayer;
 use pocketmine\network\mcpe\protocol\types\command\CommandPermissions;
 use pocketmine\network\mcpe\protocol\types\DeviceOS;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
@@ -105,6 +107,20 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
         return new EntitySizeInfo(0.3, 0.3);
     }
 
+    /**
+     * Returns the position the client expects for this fake player: its eye-level, like {@see Human::getOffsetPosition()}.
+     *
+     * The network type is a player, whose position the client reads as the eyes. Without this offset the marker sinks
+     * about 1.62 blocks into the ground as soon as it is moved or rotated.
+     *
+     * @param Vector3 $vector3 The feet position.
+     *
+     * @return Vector3 The position to send in movement packets.
+     */
+    public function getOffsetPosition(Vector3 $vector3) : Vector3{
+        return $vector3->add(0, 1.621, 0);
+    }
+
     protected function getInitialDragMultiplier() : float{
         return 0.0;
     }
@@ -123,7 +139,10 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
      * @param Player $player The player who will see the marker.
      */
     protected function sendSpawnPacket(Player $player) : void{
-        $skin = self::$skin ?? throw new \LogicException("CameraMarkerEntity::setSkin() must be called before spawning markers");
+        $skin = self::$skin ?? throw new \LogicException(
+            "CameraMarkerEntity::setSkin() must be called before spawning markers. " .
+            "Is the CameraAPI plugin enabled? Add `depend: [CameraAPI]` to your plugin.yml"
+        );
         $networkSession = $player->getNetworkSession();
         $typeConverter = $networkSession->getTypeConverter();
 
@@ -153,7 +172,15 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
                 CommandPermissions::NORMAL,
                 PlayerPermissions::VISITOR,
                 $this->getId(),
-                []
+                [
+                    new AbilitiesLayer(
+                        AbilitiesLayer::LAYER_BASE,
+                        array_fill(0, AbilitiesLayer::NUMBER_OF_ABILITIES, false),
+                        0.0,
+                        0.0,
+                        0.0
+                    )
+                ]
             ),
             [],
             null,

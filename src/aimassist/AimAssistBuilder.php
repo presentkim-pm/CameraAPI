@@ -18,6 +18,11 @@ final class AimAssistBuilder{
     private CameraAimAssistTargetMode $targetMode;
     private bool $showDebugRender = false;
 
+    /** Smallest view angle (degrees) accepted by the client. */
+    public const MIN_VIEW_ANGLE = 10.0;
+    /** Largest view angle (degrees) accepted by the client. */
+    public const MAX_VIEW_ANGLE = 90.0;
+
     /** Smallest distance accepted by the client. */
     public const MIN_DISTANCE = 1.0;
     /** Largest distance accepted by the client. */
@@ -61,17 +66,25 @@ final class AimAssistBuilder{
     /**
      * Sets the size of the area in which targets are considered, in degrees.
      *
-     * @param float $horizontal Horizontal angle, must be finite and greater than 0.
-     * @param float $vertical   Vertical angle, must be finite and greater than 0.
+     * Both angles have to be between {@see self::MIN_VIEW_ANGLE} and {@see self::MAX_VIEW_ANGLE}, the range the
+     * official camera system documents for aim assist.
+     *
+     * @param float $horizontal Horizontal angle.
+     * @param float $vertical   Vertical angle.
      *
      * @return self
      *
-     * @throws \InvalidArgumentException If an angle is not a finite number greater than 0.
+     * @throws \InvalidArgumentException If an angle is outside the supported range.
+     *
+     * @link https://learn.microsoft.com/en-us/minecraft/creator/documents/camerasystem/introtoaimassist
      */
     public function viewAngle(float $horizontal, float $vertical) : self{
-        foreach(['horizontal' => $horizontal, 'vertical' => $vertical] as $name => $angle){
-            if(!is_finite($angle) || $angle <= 0.0){
-                throw new \InvalidArgumentException("Aim assist $name view angle must be greater than 0, got $angle");
+        foreach(["horizontal" => $horizontal, "vertical" => $vertical] as $name => $angle){
+            if(!is_finite($angle) || $angle < self::MIN_VIEW_ANGLE || $angle > self::MAX_VIEW_ANGLE){
+                throw new \InvalidArgumentException(
+                    "Aim assist $name view angle must be between " . self::MIN_VIEW_ANGLE . " and " .
+                    self::MAX_VIEW_ANGLE . ", got $angle"
+                );
             }
         }
         $this->viewAngle = new Vector2($horizontal, $vertical);

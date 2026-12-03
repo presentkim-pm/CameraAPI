@@ -226,6 +226,44 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         );
     }
 
+    public function testAParentCycleIsRejectedOnRegister() : void{
+        CameraPresetRegistry::register(
+            CameraPresetBuilder::create("cameraapi_test:cycle_a")->parent("cameraapi_test:cycle_b")->build()
+        );
+        $this->registered[] = "cameraapi_test:cycle_a";
+        try{
+            $this->register("cameraapi_test:cycle_b", "cameraapi_test:cycle_a");
+            self::fail("a cycle was registered");
+        }catch(\LogicException){
+            self::assertFalse(CameraPresetRegistry::has("cameraapi_test:cycle_b"));
+        }
+    }
+
+    public function testAParentCycleIsRejectedOnReplaceAndRegisterAllRollsBack() : void{
+        $this->register("cameraapi_test:r_a");
+        $this->register("cameraapi_test:r_b", "cameraapi_test:r_a");
+        try{
+            CameraPresetRegistry::replace(
+                CameraPresetBuilder::create("cameraapi_test:r_a")->parent("cameraapi_test:r_b")->build()
+            );
+            self::fail("a cycle was accepted by replace()");
+        }catch(\LogicException){
+            self::assertSame("", CameraPresetRegistry::get("cameraapi_test:r_a")?->getParent());
+        }
+
+        try{
+            CameraPresetRegistry::registerAll(
+                CameraPresetBuilder::create("cameraapi_test:r_c")->build(),
+                CameraPresetBuilder::create("cameraapi_test:r_d")->parent("cameraapi_test:r_e")->build(),
+                CameraPresetBuilder::create("cameraapi_test:r_e")->parent("cameraapi_test:r_d")->build()
+            );
+            self::fail("a cycle was accepted by registerAll()");
+        }catch(\LogicException){
+            self::assertFalse(CameraPresetRegistry::has("cameraapi_test:r_c"));
+            self::assertFalse(CameraPresetRegistry::has("cameraapi_test:r_d"));
+        }
+    }
+
     public function testSendToAllSkipsPlayersWithoutASession() : void{
         $this->setOnlinePlayers([$this->player]);
 

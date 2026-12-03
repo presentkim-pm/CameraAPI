@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\utils;
 
+use kim\present\cameraapi\command\CameraSet;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 
@@ -138,6 +139,20 @@ final class CameraValueGuard{
             );
         }
         return $value;
+    }
+
+    /**
+     * Requires a pitch from -90 to 90 degrees, see {@see CameraSet::MAX_PITCH}.
+     *
+     * @param float  $value The pitch in degrees.
+     * @param string $label A short description of the value for the error message.
+     *
+     * @return float The same value.
+     *
+     * @throws \InvalidArgumentException If the value is NaN, infinite or outside of -90 to 90.
+     */
+    public static function pitch(float $value, string $label) : float{
+        return self::range($value, -CameraSet::MAX_PITCH, CameraSet::MAX_PITCH, $label);
     }
 
     /**

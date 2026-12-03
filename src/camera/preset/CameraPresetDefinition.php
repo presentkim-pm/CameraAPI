@@ -77,7 +77,8 @@ final readonly class CameraPresetDefinition{
      *                                             (Bedrock 1.26.60+).
      * @param ?Vector2 $startingRotation Starting rotation as (pitch, yaw) (Bedrock 1.26.60+).
      *
-     * @throws \InvalidArgumentException If the name is empty, a number is NaN or infinite, the pitch is outside of -90
+     * @throws \InvalidArgumentException If the name is empty, the parent is the preset itself, a number is NaN or
+     *                                   infinite, the pitch (also the one of the starting rotation) is outside of -90
      *                                   to 90, or the rotation speed, the radius or the block listening radius is
      *                                   negative.
      *
@@ -111,6 +112,9 @@ final readonly class CameraPresetDefinition{
     ){
         $this->name = RegistryNames::require($name, "camera preset");
         $this->parent = RegistryNames::normalize($parent);
+        if($this->parent === $this->name){
+            throw new \InvalidArgumentException("The camera preset \"{$this->name}\" cannot be its own parent");
+        }
 
         foreach(["x" => $x, "y" => $y, "z" => $z, "yaw" => $yaw, "yaw limit minimum" => $yawLimitMin,
             "yaw limit maximum" => $yawLimitMax] as $label => $value){
@@ -119,13 +123,16 @@ final readonly class CameraPresetDefinition{
             }
         }
         if($pitch !== null){
-            CameraValueGuard::range($pitch, -90.0, 90.0, "Camera preset pitch");
+            CameraValueGuard::pitch($pitch, "Camera preset pitch");
         }
         foreach(["rotation speed" => $rotationSpeed, "block listening radius" => $blockListeningRadius,
             "radius" => $radius] as $label => $value){
             if($value !== null){
                 CameraValueGuard::nonNegative($value, "Camera preset $label");
             }
+        }
+        if($startingRotation !== null){
+            CameraValueGuard::pitch($startingRotation->x, "Camera preset starting rotation pitch");
         }
         foreach(["horizontal rotation limit" => $horizontalRotationLimit,
             "vertical rotation limit" => $verticalRotationLimit, "view offset" => $viewOffset,

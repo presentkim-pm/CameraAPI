@@ -60,6 +60,9 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionRotation;
  */
 final readonly class CameraSet implements CameraCommand{
 
+    /** The largest pitch in degrees: -MAX_PITCH (up) to MAX_PITCH (down) is accepted for a rotation. */
+    public const MAX_PITCH = 90.0;
+
     /**
      * @param string                          $preset
      * @param Vector3|RelativeOffset|null     $position
@@ -201,7 +204,7 @@ final readonly class CameraSet implements CameraCommand{
      *                                   {@see asDefault()}.
      */
     public function rotation(float $pitch, float $yaw) : self{
-        CameraValueGuard::range($pitch, -90.0, 90.0, "Camera pitch");
+        CameraValueGuard::pitch($pitch, "Camera pitch");
         CameraValueGuard::finite($yaw, "Camera yaw");
         $this->assertNotDefault("rotation()");
         $this->assertNoFacing("rotation()");

@@ -30,6 +30,7 @@ namespace kim\present\cameraapi\camera\preset;
 use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\utils\CameraValueGuard;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 
@@ -80,9 +81,10 @@ final class CameraPresetBuilder{
      * @param string $name The unique name for the new preset (e.g., "myplugin:topdown"); case-insensitive.
      *
      * @return self A new builder without any value set.
+     * @throws \InvalidArgumentException If the name is empty.
      */
     public static function create(string $name) : self{
-        return new self($name);
+        return new self(RegistryNames::require($name, "camera preset"));
     }
 
     /**
@@ -166,7 +168,7 @@ final class CameraPresetBuilder{
      * @throws \InvalidArgumentException If the value is outside of -90 to 90, NaN or infinite.
      */
     public function pitch(?float $pitch) : self{
-        $this->pitch = $pitch === null ? null : CameraValueGuard::range($pitch, -90.0, 90.0, "Camera preset pitch");
+        $this->pitch = $pitch === null ? null : CameraValueGuard::pitch($pitch, "Camera preset pitch");
         return $this;
     }
 
@@ -422,11 +424,12 @@ final class CameraPresetBuilder{
      *
      * @return self This builder.
      *
-     * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \InvalidArgumentException If a component is NaN or infinite, or the pitch is outside of -90 to 90.
      */
     public function startingRotation(?Vector2 $startingRotation) : self{
         if($startingRotation !== null){
             self::guardVector($startingRotation, "Camera preset starting rotation");
+            CameraValueGuard::pitch($startingRotation->x, "Camera preset starting rotation pitch");
         }
         $this->startingRotation = $startingRotation;
         return $this;
@@ -452,7 +455,8 @@ final class CameraPresetBuilder{
      * registry checks that the parent is registered.
      *
      * @return CameraPresetDefinition The immutable definition, ready for {@see CameraPresetRegistry::register()}.
-     * @throws \InvalidArgumentException If the name is empty.
+     * @throws \InvalidArgumentException If the parent is the preset itself, or a value of the starting rotation is
+     *                                   out of range.
      */
     public function build() : CameraPresetDefinition{
         return new CameraPresetDefinition(

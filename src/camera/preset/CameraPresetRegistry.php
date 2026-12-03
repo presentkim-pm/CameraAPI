@@ -114,14 +114,36 @@ final class CameraPresetRegistry{
      * A parent that is not registered yet only logs a warning.
      *
      * @throws \InvalidArgumentException If the name is already registered.
+     * @throws \LogicException           If the parent chain leads back to the preset.
      */
     private static function add(CameraPresetDefinition $definition) : void{
         $name = $definition->getName();
         if(isset(self::$members[$name])){
             throw new \InvalidArgumentException("The camera preset \"$name\" is already registered");
         }
+        self::assertNoParentCycle($definition);
         self::warnIfParentIsMissing($definition);
         self::$members[$name] = $definition;
+    }
+
+    /**
+     * Follows the parents of a definition through the registered presets.
+     *
+     * @throws \LogicException If the chain reaches the preset itself, which the client could never resolve.
+     */
+    private static function assertNoParentCycle(CameraPresetDefinition $definition) : void{
+        $name = $definition->getName();
+        $chain = [$name];
+        $current = $definition->getParent();
+        while($current !== ""){
+            $chain[] = $current;
+            if($current === $name){
+                throw new \LogicException(
+                    "The parents of camera preset \"$name\" form a cycle: " . implode(" -> ", $chain)
+                );
+            }
+            $current = isset(self::$members[$current]) ? self::$members[$current]->getParent() : "";
+        }
     }
 
     private static function warnIfParentIsMissing(CameraPresetDefinition $definition) : void{
@@ -146,6 +168,7 @@ final class CameraPresetRegistry{
      * @throws \InvalidArgumentException If the name is already registered. A parent that is not registered yet is
      *                                   not an error: a warning is logged and the client resolves the inheritance
      *                                   once the parent is sent, so register the parent first.
+     * @throws \LogicException           If the parent chain leads back to the preset (a cycle).
      */
     public static function register(CameraPresetDefinition $definition) : void{
         self::checkInit();
@@ -163,6 +186,7 @@ final class CameraPresetRegistry{
      * @param CameraPresetDefinition ...$definitions The presets, typically built via {@see CameraPresetBuilder}.
      *
      * @throws \InvalidArgumentException If a name is already registered (or repeated in the call).
+     * @throws \LogicException           If the parent chain of a preset leads back to the preset (a cycle).
      */
     public static function registerAll(CameraPresetDefinition ...$definitions) : void{
         self::checkInit();
@@ -172,7 +196,7 @@ final class CameraPresetRegistry{
             foreach($definitions as $definition){
                 self::add($definition);
             }
-        }catch(\InvalidArgumentException $e){
+        }catch(\InvalidArgumentException|\LogicException $e){
             self::$members = $before;
             throw $e;
         }
@@ -190,6 +214,7 @@ final class CameraPresetRegistry{
      *
      * @throws \InvalidArgumentException If no preset is registered under that name, or it is a vanilla preset, which
      *                                   cannot be replaced.
+     * @throws \LogicException           If the parent chain leads back to the preset (a cycle).
      */
     public static function replace(CameraPresetDefinition $definition) : void{
         self::checkInit();
@@ -199,6 +224,7 @@ final class CameraPresetRegistry{
             throw new \InvalidArgumentException("The camera preset \"$name\" is not registered, use register()");
         }
         self::assertNotVanilla($name, "replaced");
+        self::assertNoParentCycle($definition);
         self::warnIfParentIsMissing($definition);
         self::$members[$name] = $definition;
         RegistrySync::sendCameraPresetsToAll();

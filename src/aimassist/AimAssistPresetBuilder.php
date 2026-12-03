@@ -28,6 +28,7 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\aimassist;
 
 use kim\present\cameraapi\utils\CameraValueGuard;
+use kim\present\cameraapi\utils\RegistryNames;
 
 /**
  * A fluent builder for {@see AimAssistPresetDefinition}.
@@ -71,9 +72,10 @@ final class AimAssistPresetBuilder{
      * @param string $name Name of the preset, e.g. "myplugin:bosses" (case-insensitive).
      *
      * @return self A new builder.
+     * @throws \InvalidArgumentException If the name is empty.
      */
     public static function create(string $name) : self{
-        return new self($name);
+        return new self(RegistryNames::require($name, "aim assist preset"));
     }
 
     /**

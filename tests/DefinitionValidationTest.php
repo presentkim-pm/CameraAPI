@@ -27,7 +27,9 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
+use kim\present\cameraapi\aimassist\AimAssistCategoryBuilder;
 use kim\present\cameraapi\aimassist\AimAssistCategoryDefinition;
+use kim\present\cameraapi\aimassist\AimAssistPresetBuilder;
 use kim\present\cameraapi\aimassist\AimAssistPresetDefinition;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetDefinition;
@@ -80,6 +82,12 @@ final class DefinitionValidationTest extends TestCase{
             ],
             "camera preset with NaN starting rotation" => [
                 static fn() => new CameraPresetDefinition("a:b", "", startingRotation: new Vector2(NAN, 0))
+            ],
+            "camera preset with itself as the parent" => [
+                static fn() => new CameraPresetDefinition("a:b", " A:B ")
+            ],
+            "camera preset with a starting pitch over 90" => [
+                static fn() => new CameraPresetDefinition("a:b", startingRotation: new Vector2(91, 0))
             ],
             "camera preset aim assist without a name" => [static fn() => new PresetAimAssist(" ")],
             "camera preset aim assist with NaN distance" => [
@@ -172,6 +180,27 @@ final class DefinitionValidationTest extends TestCase{
 
         $category = new AimAssistCategoryDefinition("a:d", ["minecraft:pig" => -2147483648], [], [], [], 2147483647);
         self::assertSame(2147483647, $category->getDefaultEntityPriority());
+    }
+
+    public function testTheBuilderRejectsAStartingRotationPitchOutsideOfMinus90To90() : void{
+        $this->expectException(\InvalidArgumentException::class);
+        CameraPresetBuilder::create("a:b")->startingRotation(new Vector2(-90.5, 10));
+    }
+
+    public function testAStartingRotationPitchOfExactly90IsAccepted() : void{
+        $preset = CameraPresetBuilder::create("a:b")->startingRotation(new Vector2(-90, 400))->build();
+        self::assertSame(-90.0, $preset->getStartingRotation()?->x);
+    }
+
+    public function testTheBuildersRejectAnEmptyNameAtCreate() : void{
+        foreach([CameraPresetBuilder::class, AimAssistPresetBuilder::class, AimAssistCategoryBuilder::class] as $class){
+            try{
+                $class::create(" ");
+                self::fail("$class::create() accepted an empty name");
+            }catch(\InvalidArgumentException){
+                self::addToAssertionCount(1);
+            }
+        }
     }
 
     public function testTheBuilderRejectsAPitchOutsideOfMinus90To90() : void{

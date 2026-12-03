@@ -40,6 +40,11 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraFovInstruction;
  */
 final readonly class CameraFov implements CameraCommand{
 
+    /** The lower bound of the field of view in degrees. It is exclusive: a value must be greater than this. */
+    public const MIN_FOV = 0.0;
+    /** The upper bound of the field of view in degrees. It is exclusive: a value must be less than this. */
+    public const MAX_FOV = 180.0;
+
     private function __construct(
         private float $fov,
         private EaseType $easeType,
@@ -56,7 +61,7 @@ final readonly class CameraFov implements CameraCommand{
      * @throws \InvalidArgumentException If the value is NaN, infinite or outside of the range.
      */
     public static function set(float $fov) : self{
-        if(!is_finite($fov) || $fov <= 0.0 || $fov >= 180.0){
+        if(!is_finite($fov) || $fov <= self::MIN_FOV || $fov >= self::MAX_FOV){
             throw new \InvalidArgumentException(
                 "Field of view must be greater than 0 and less than 180 degrees, got $fov"
             );

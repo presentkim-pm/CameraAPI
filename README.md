@@ -1097,7 +1097,7 @@ and callbacks for left-click (attack) and right-click (interact). Use them for m
     the marker (e.g. remove it). It is only called for players: hits from mobs, arrows or other damage are ignored.
   - `setOnClick(?\Closure $onClick)` – callback `fn(CameraMarker $marker, Player $player)` when a player right-clicks
     the marker (e.g. apply marker to camera and play a timeline).
-  - `applyToSession(CameraSession $session, ?CameraSetInstructionEaseType $easeType = null, ?float $easeDuration = null)` – sets the camera to the marker's position and rotation (vanilla FREE preset). Optionally pass an ease type (e.g. `CameraSetInstructionEaseType::LINEAR`) and duration in seconds for a smooth transition.
+  - `applyToSession(CameraSession $session, ?CameraSetInstructionEaseType $easeType = null, ?float $easeDuration = null)` – sets the camera to the marker's eye level (its location plus about 0.25 blocks, the height `lookAt()` aims from) and rotation (vanilla FREE preset). Optionally pass an ease type (e.g. `CameraSetInstructionEaseType::LINEAR`) and duration in seconds for a smooth transition.
   - `remove()` – despawns the marker. Does nothing if it is already gone.
 
 **Lifecycle**

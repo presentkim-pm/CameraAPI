@@ -7,6 +7,9 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- `CameraMarker::applyToSession()` puts the camera at the marker's eye level, the height `CameraMarkerEntity::lookAt()`
+  aims from, so a marker aimed at a target at that height now looks straight at it. **The camera position is about
+  0.25 blocks higher than before** (the eye height of the marker entity).
 - `CameraPresetRegistry::sendToAll()` and `AimAssistPresetRegistry::sendToAll()` only send to players that have a
   session, so registering a preset while a player is still logging in no longer sends packets before the game started.
   Those players get the lists from the join handler (`LOWEST`), as before. Players who are online when the plugin

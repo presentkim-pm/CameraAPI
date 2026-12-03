@@ -193,8 +193,9 @@ final readonly class CameraMarker{
     /**
      * Applies this marker's pose to a CameraSession.
      *
-     * The camera will be positioned at the marker's location, using its
-     * current yaw / pitch and the vanilla FREE preset. Optionally applies
+     * The camera will be positioned at the marker's eye level (its location plus the eye height of the entity, which
+     * is also the height {@see CameraMarkerEntity::lookAt()} aims from), using its current yaw / pitch and the vanilla
+     * FREE preset. Optionally applies
      * an ease (transition) so the camera moves smoothly to this pose.
      *
      * @param CameraSession $session      The session to apply this marker's position and rotation to.
@@ -218,7 +219,7 @@ final readonly class CameraMarker{
 
         $builder = $session->set()
                            ->preset(CameraPresetRegistry::PRESET_FREE)
-                           ->position($location->asVector3())
+                           ->position($this->entity->getEyePos())
                            ->rotation($location->pitch, $location->yaw);
 
         if($easeType !== null && $easeDuration !== null && $easeDuration > 0.0){

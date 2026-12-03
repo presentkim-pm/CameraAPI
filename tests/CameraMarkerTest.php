@@ -7,6 +7,7 @@ namespace kim\present\cameraapi\tests;
 use kim\present\cameraapi\marker\CameraMarker;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
 use kim\present\cameraapi\marker\CameraMarkerRegistry;
+use kim\present\cameraapi\session\CameraSession;
 use PHPUnit\Framework\TestCase;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
@@ -15,6 +16,8 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
+use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\world\World;
@@ -105,6 +108,32 @@ final class CameraMarkerTest extends TestCase{
         self::assertSame(1.0, $offset->x);
         self::assertEqualsWithDelta(65.621, $offset->y, 0.0001);
         self::assertSame(2.0, $offset->z);
+    }
+
+    public function testApplyToSessionUsesTheEyeLevelThatLookAtAimsFrom() : void{
+        /** @var list<ClientboundPacket> $sent */
+        $sent = [];
+        $networkSession = $this->createStub(NetworkSession::class);
+        $networkSession->method("sendDataPacket")->willReturnCallback(function(ClientboundPacket $pk) use (&$sent) : bool{
+            $sent[] = $pk;
+            return true;
+        });
+        $player = StubPlayer::create($networkSession);
+        $session = new CameraSession($player);
+
+        $entity = $this->createEntity();
+        $marker = new CameraMarker($entity);
+        $eyeY = 64.0 + $entity->getEyeHeight();
+        $marker->lookAt(new Vector3(1.5, $eyeY, 6.5));
+        $marker->applyToSession($session);
+
+        self::assertCount(1, $sent);
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
+        $position = $sent[0]->getSet()?->getCameraPosition();
+        self::assertNotNull($position);
+        self::assertEqualsWithDelta($eyeY, $position->y, 0.0001);
+        self::assertGreaterThan(64.0, $position->y);
+        self::assertEqualsWithDelta(0.0, $entity->getLocation()->pitch, 0.0001, "the target is at camera height");
     }
 
     public function testRemoveAndAliveChecks() : void{

@@ -32,6 +32,10 @@ Camera::spawnMarker(Location $location, ?string $label = null, ?list<Player> $vi
 | `toCommand(?EaseType $easeType = null, ?float $easeDuration = null) : CameraSet` | A command that puts the camera at the marker. |
 | `remove() : void` | Despawn the marker. Does nothing if it is already gone. |
 
+**Hitbox and eyes.** The marker looks like a player (its eyes are 1.62 blocks above its feet, where `toCommand()` puts the
+camera), but its hitbox is only 0.3 x 0.3 blocks at its feet. A click reaches the callbacks only when the player aims
+at that small box, so tell your builders to aim at the marker's feet: a click at its head usually misses.
+
 Every method except `isAlive()` and `remove()` throws `\LogicException` for a marker that is not alive.
 Check `isAlive()` before you use a marker you kept for a long time. The marker entity behind it is not part of the API:
 everything a plugin needs is on `CameraMarker`.
@@ -43,7 +47,9 @@ blocks, the eye height of a player and the height `lookAt()` aims from) with the
 type and a duration above 0 are given, it also eases there.
 
 The command is a **snapshot** of the pose when you call `toCommand()`; it does not follow the marker. Since it is an
-ordinary command, apply it to a session or add it to a timeline:
+ordinary command, apply it to a session or add it to a timeline. In the fragment `$marker` is a `CameraMarker` from
+`Camera::spawnMarker()`, `$session` the `CameraSession` of a player (`Camera::of($player)`) and `$timeline` a
+`CameraTimeline` from `Camera::timeline()`:
 
 ```php
 $session->apply($marker->toCommand(EaseType::IN_OUT_SINE, 1.5));
@@ -52,11 +58,13 @@ $timeline->step($marker->toCommand());
 
 ## Registry and lifecycle
 
-- A marker keeps its chunk loaded (the chunk follows the marker when you move it), so a chunk unload does not
-  silently remove it.
+- A marker keeps its chunk loaded (the chunk follows the marker when you move it, also into another world), so a chunk
+  unload does not silently remove it.
+- A marker that was removed or closed forgets its `setOnAttack()` and `setOnClick()` closures and its viewer list, so a
+  closure that holds your plugin or a player cannot keep them alive, and no callback runs after the marker is gone.
 - `CameraMarkerRegistry` tracks the live markers: `count() : int` is the number of them (`getAll()` returns the
-  `@internal` entity objects). CameraAPI removes every marker when it is disabled (`closeAll()` is `@internal`; to
-  remove a marker yourself call `CameraMarker::remove()`).
+  `@internal` entity objects). `CameraMarker::remove()` takes the marker out of the registry at once, so `count()` is
+  already lower when it returns. CameraAPI removes every marker when it is disabled (`closeAll()` is `@internal`).
 
 ## A complete example
 

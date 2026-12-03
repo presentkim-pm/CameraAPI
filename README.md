@@ -130,7 +130,9 @@ The client needs the `experimental_creator_cameras` experiment for presets such 
 for attaching to entities. Leave it on unless another plugin already enables it. The file is read when the plugin
 loads and the flag is sent while a player logs in, so restart the server and rejoin after changing it.
 `reapply-on-respawn` (off by default) calls `CameraSession::reapply()` one tick after `PlayerRespawnEvent` and after a
-teleport into another world, because the client can lose the camera state there.
+teleport into another world, because the client can lose the camera state there. Whether a client really loses it was
+not verified on Bedrock `1.26.60`, which is why the option is off by default: turn it on if your players report a
+camera that is gone after a respawn.
 
 ---
 
@@ -209,12 +211,14 @@ final class Main extends PluginBase{
 blocks above. Moving the character keeps the camera where it is (it is positioned once). `/topview off` returns the
 camera to your eyes. If nothing happens, see [Troubleshooting](#troubleshooting).
 
-**Cleaning up.** A camera set stays on the client until it is cleared: `$session->clear()` removes camera
-instructions, `$session->reset()` also restores FOV, HUD, fog, aim assist and the control scheme. CameraAPI calls
-`reset()` for every session when it is disabled and drops the session when the player quits.
+**Cleaning up.** A camera set stays on the client until it is cleared: `$session->clear()` removes the camera preset
+and the target (FOV, attachment, fog and HUD stay), `$session->reset()` also restores FOV, attachment, HUD, fog, aim
+assist and the control scheme, and stops a camera shake that is still running (a fade cannot be stopped). CameraAPI
+calls `reset()` for every session when it is disabled and drops the session when the player quits.
 
-A screen fade needs no camera position and ends by itself (fragment, needs
-`use kim\present\cameraapi\command\CameraFade;`):
+A screen fade needs no camera position and ends by itself. It fades to black (pure black, 0, 0, 0) and each phase
+lasts 0.5 seconds unless you pass a time; the vanilla `/camera fade` command uses 1, 0.5 and 1 seconds. Fragment, needs
+`use kim\present\cameraapi\command\CameraFade;`:
 
 ```php
 Camera::of($player)->apply(
@@ -253,6 +257,11 @@ Camera::timeline()
 | **Timeline** | `Camera::timeline()`: steps, waits, signals and your own code. `play()` returns a `TimelineRun`. Join timelines with `include()` and `then()`. | [docs/timelines.md](docs/timelines.md) |
 | **Registry** | `CameraPresetRegistry`, `AimAssistPresetRegistry`, `AimAssistCategoryRegistry`, `HudPresetRegistry`: the same methods (`register`, `registerAll`, `replace`, `unregister`, `get`, `has`, `getAll`) and rules everywhere. | [docs/presets.md](docs/presets.md) |
 | **Marker** | `Camera::spawnMarker()`: an in-world fake player that marks a camera pose and turns into a command with `toCommand()`. | [docs/markers.md](docs/markers.md) |
+
+The factories that undo a state are all called `clear()` and remove what the commands of their own kind did:
+`CameraTarget::clear()`, `CameraAttach::clear()`, `CameraFov::clear()`, `CameraHud::clear()`, `CameraFog::clear()`,
+`CameraAimAssist::clear()` and `CameraClear::create()` (camera preset and target only). Two commands keep their own
+verb: `CameraShake::stop()` goes with `start()`, and `CameraFog::remove($id)` takes one layer instead of all of them.
 
 Name your presets `namespace:name` (for example `myplugin:chase`) so they cannot collide with the presets of other
 plugins; the registries accept any non-empty name, and lowercase it.
@@ -303,6 +312,9 @@ PHP cannot find CameraAPI's classes. Check, in order:
 | `The camera preset "x" is already registered` | `register()` never overwrites. Check `has()` first or use `replace()`. The same message exists for HUD presets and aim assist presets and categories. |
 | `rotationTo() needs a camera position` | Add `position()`, `positionOffset()` or `positionLocal()` to the same `CameraSet`. |
 | `Timeline uses unregistered presets, register them before playing: ...` | Thrown by `play()`; nothing was played. Register the listed presets. |
+| `The fog stack of a player holds at most 16 layers ...` | `\LogicException` when a 17th `CameraFog::push()` is applied. Remove a layer with `CameraFog::remove()` first. |
+| `asDefault() cannot be combined with a position, rotation, ...` | `\LogicException`: a default `CameraSet` carries no pose. Use `asDefault()` alone, or drop it. |
+| `The aim assist preset "x" is still used by the camera preset "y"` | `\LogicException` from `AimAssistPresetRegistry::unregister()`. Replace or unregister the camera preset first. |
 | `steps[3] (set): ...` | A JSON step is invalid; the number counts from 0. |
 
 ---

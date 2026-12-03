@@ -282,6 +282,11 @@ final class CameraCommandTest extends PacketTestCase{
         self::assertSame([], $this->sent);
     }
 
+    public function testTheShakeIntensityOfTheOfficialCommandRangeIsAccepted() : void{
+        $this->session->apply(CameraShake::start(0.0), CameraShake::start(CameraShake::MAX_INTENSITY));
+        self::assertCount(2, $this->sent);
+    }
+
     public function testUnknownPresetMessageListsRegisteredPresets() : void{
         try{
             $this->session->apply(CameraSet::preset("cameraapi_test:missing"));
@@ -499,6 +504,7 @@ final class CameraCommandTest extends PacketTestCase{
                 static fn() => CameraAimAssistPriority::create()->withActor("x:y", "x:z", "", 1)
             ],
             "negative shake intensity" => [static fn() => CameraShake::start(-0.5)],
+            "shake intensity over 4" => [static fn() => CameraShake::start(4.5)],
             "NaN shake intensity" => [static fn() => CameraShake::start(NAN)],
             "infinite shake duration" => [static fn() => CameraShake::start(0.5, INF)],
             "negative shake duration" => [static fn() => CameraShake::start(0.5, -1.0)],

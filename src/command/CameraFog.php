@@ -119,6 +119,8 @@ final readonly class CameraFog implements CameraCommand{
     }
 
     /**
+     * Does nothing, and does not change the stack that the session remembers, when the player is offline.
+     *
      * @throws \LogicException If the command pushes a layer onto a stack that holds {@see self::MAX_LAYERS} already.
      *
      * @internal Use {@see CameraSession::apply()}.
@@ -129,6 +131,11 @@ final readonly class CameraFog implements CameraCommand{
                 "The fog stack of a player holds at most " . self::MAX_LAYERS . " layers, so \"{$this->fogId}\" " .
                 "cannot be pushed. Remove a layer first with CameraFog::remove()"
             );
+        }
+        $player = $session->getPlayer();
+        if($player === null || !$player->isConnected()){
+            // Nothing is sent, so the stack of the client does not change either
+            return;
         }
         $stack = match($this->operation){
             self::PUSH => [...$session->getFogStack(), new FogLayer($this->fogId, $this->userProvidedId)],

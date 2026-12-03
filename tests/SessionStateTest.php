@@ -47,6 +47,7 @@ use kim\present\cameraapi\session\CameraSessionInternals;
 use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\EaseType;
+use kim\present\cameraapi\type\FogLayer;
 use kim\present\cameraapi\type\HudElement;
 use kim\present\cameraapi\type\ShakeType;
 use kim\present\cameraapi\utils\PluginConfig;
@@ -156,6 +157,24 @@ final class SessionStateTest extends PacketTestCase{
         // The player quits after the session exists: the stored session is still returned until it is removed
         $player->setConnected(false);
         self::assertSame($session, Camera::of($player));
+        CameraSessionManager::removeSession($player);
+    }
+
+    public function testFogOfAnOfflinePlayerIsNotRecorded() : void{
+        $player = SwitchableStubPlayer::create($this->createStubNetworkSession());
+        $session = Camera::of($player);
+        $session->apply(CameraFog::push("minecraft:fog_hell", "online"));
+        $this->drain();
+        $player->setConnected(false);
+
+        $session->apply(CameraFog::push("minecraft:fog_hell", "offline"));
+        self::assertSame(["online"], array_map(
+            static fn(FogLayer $layer) : string => $layer->getUserProvidedId(),
+            $session->getFogStack()
+        ));
+        $session->apply(CameraFog::clear());
+        self::assertCount(1, $session->getFogStack(), "the client still has the layer");
+        self::assertSame([], $this->drain());
         CameraSessionManager::removeSession($player);
     }
 

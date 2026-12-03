@@ -38,6 +38,9 @@ use pocketmine\network\mcpe\protocol\CameraShakePacket;
  */
 final readonly class CameraShake implements CameraCommand{
 
+    /** The largest intensity: the official `/camerashake` command accepts 0 to 4. */
+    public const MAX_INTENSITY = 4.0;
+
     private function __construct(
         private float $intensity,
         private float $duration,
@@ -48,12 +51,14 @@ final readonly class CameraShake implements CameraCommand{
     /**
      * Creates a command that starts a shake.
      *
-     * @param float     $intensity Intensity of the shake (0.0 - 1.0 recommended), finite and 0 or more.
+     * @param float     $intensity Intensity of the shake from 0 to {@see self::MAX_INTENSITY} (the range of the
+     *                              official `/camerashake` command, whose default is 0.5).
      * @param float     $duration  Duration in seconds, finite and 0 or more.
      * @param ShakeType $type      Which kind of shake.
      *
      * @return self A new command that starts the shake.
-     * @throws \InvalidArgumentException If the intensity or duration is negative, NaN or infinite.
+     * @throws \InvalidArgumentException If the intensity is outside of 0 to 4, or the duration is negative, NaN or
+     *                                   infinite.
      */
     public static function start(
         float $intensity = 0.5,
@@ -61,7 +66,7 @@ final readonly class CameraShake implements CameraCommand{
         ShakeType $type = ShakeType::POSITIONAL
     ) : self{
         return new self(
-            CameraValueGuard::nonNegative($intensity, "Camera shake intensity"),
+            CameraValueGuard::range($intensity, 0.0, self::MAX_INTENSITY, "Camera shake intensity"),
             CameraValueGuard::nonNegative($duration, "Camera shake duration"),
             $type,
             false

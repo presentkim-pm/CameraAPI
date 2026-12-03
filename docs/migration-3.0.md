@@ -1,0 +1,187 @@
+# Migrating from 2.x to 3.0
+
+3.0 is a breaking release and has **no compatibility layer**: the 2.x names are gone. Everything 2.2.0 fixed (validation,
+same-tick ordering, tick rounding, `waitUntil` latching, step error isolation, clean-up when presets are unregistered,
+`reset()` restoring state, marker eye level) still works, with the same behavior, through the new API.
+
+The changes in short:
+
+1. Camera changes are **immutable command objects** (`kim\present\cameraapi\command`) sent with `CameraSession::apply()`.
+2. The public API contains **no BedrockProtocol types**: new enums and value objects in `kim\present\cameraapi\type`.
+3. The three **registries share one shape** and protect their built-in entries.
+4. Timelines play as **runs** (`TimelineRun`) and are joined with `include()` and `then()`.
+5. Values that used to be clamped now **throw**.
+
+Every example below uses the namespaces `kim\present\cameraapi\command\...`, `...\type\...`, `...\timeline\...`.
+
+## Before and after
+
+2.x:
+
+```php
+Camera::of($player)->set()
+    ->preset(CameraPresetRegistry::PRESET_FREE)
+    ->position(new Vector3(0, 70, 0))
+    ->ease(CameraSetInstructionEaseType::IN_OUT_SINE, 2.0)
+    ->send();
+Camera::of($player)->fade()->in(1.0)->stay(1.0)->out(1.0)->send();
+```
+
+3.0:
+
+```php
+Camera::of($player)->apply(
+    CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
+        ->position(new Vector3(0, 70, 0))
+        ->ease(EaseType::IN_OUT_SINE, 2.0),
+    CameraFade::create()->in(1.0)->stay(1.0)->out(1.0)
+);
+```
+
+## Commands and sessions
+
+| 2.x | 3.0 |
+|---|---|
+| `$s->set()->preset(p)->position(v)->send()` | `$s->apply(CameraSet::preset(p)->position(v))` |
+| `->setDefault()` / `->asDefault()` | `->asDefault()` |
+| `->ease(CameraSetInstructionEaseType::X, t)` | `->ease(EaseType::X, t)` |
+| `$s->fade()->in()->stay()->out()->color()->colorRgb()->send()` | `$s->apply(CameraFade::create()->in()->stay()->out()->color()->rgb())` |
+| `$s->fov()->set(f)` / `->value(f)` / `->clear()` | `CameraFov::set(f)` / `CameraFov::clear()` |
+| `$s->target()->entity($e)->offset(v)->send()`, `entityId(null)` | `CameraTarget::entity($e)->offset(v)`, `CameraTarget::remove()` |
+| `$s->attachToEntity($e)` / `detachFromEntity()` | `$s->apply(CameraAttach::entity($e))` / `CameraAttach::detach()` |
+| `$s->fog()->push()->remove()->clear()->send()` | `CameraFog::push()` / `::remove()` / `::clear()` (one command per operation) |
+| `$s->getFogStack()` as `list<array{fogId, userProvidedId}>` | `list<FogLayer>` (`getFogId()`, `getUserProvidedId()`) |
+| `$s->shake(i, d, CameraShakePacket::TYPE_X)` / `stopShake(type)` | `CameraShake::start(i, d, ShakeType::X)` / `CameraShake::stop(ShakeType::X)` |
+| `$s->controlScheme()->cameraRelative()`, `byName()`, `ControlSchemePackets::X()` | `SetControlScheme::of(ControlScheme::CAMERA_RELATIVE)` |
+| `$s->hud($presetOrName)`, `HudPreset::send()` | `SetHud::preset($name)` / `SetHud::elements(HudElement::HEALTH, ...)` |
+| `$s->aimAssist()->preset()->viewAngle()->distance()->targetMode()->debug()->send()` | `AimAssist::preset()->viewAngle()->distance()->targetMode()->debug()` |
+| `$s->aimAssist()->clear()->send()`, `$s->clearAimAssist()` | `AimAssist::clear()` |
+| `$s->aimAssistActorPriority()->add(p, c, a, n)->send()` | `AimAssistPriority::create()->withActor(p, c, a, n)` |
+| `$s->spline()->time()->ease()->addPoint()->addRotation()->addProgress()->send()` | `CameraSpline::create()->time()->ease()->point()->rotation()->progress()` (still deprecated; needs 2 points) |
+| `$s->getCurrentSet()`, `getCurrentFov()`, `getCurrentTarget()` | `getCameraPreset()`, `getFov()`, `getTargetEntityId()` |
+| `$s->getCurrentHud()`, `getCurrentControlScheme()`, `getCurrentAimAssist()` | `getHud()` (and `getVisibleHudElements()`), `getControlScheme()`, `getAimAssistPreset()` |
+| `$s->sendPacket($pk)` | removed from the API (`@internal`): use `apply()` |
+| `CameraSessionManager` | `@internal` |
+| classes in `camera\builder` (`CameraSetBuilder`, ...), `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder`, `HudPresetBuilder` | removed; see the command classes |
+| `CameraValueGuard`, `RelativeOffset` (`camera\builder`) | moved to `utils\CameraValueGuard` and `command\RelativeOffset`, both `@internal` |
+
+## Registries and presets
+
+| 2.x | 3.0 |
+|---|---|
+| `CameraPresetBuilder::setX()`, `setPos()`, `setParent()`, ... | `x()`, `position()`, `parent()`, ... (no `set` prefix) |
+| `setAudioListenerType(int)` | `audioListener(AudioListener)` |
+| `setControlScheme(<protocol type>)` | `controlScheme(ControlScheme)` |
+| `CameraPresetBuilder::build()` returns a protocol `CameraPreset`, `createDirect()` | `build()` returns `CameraPresetDefinition`; `createDirect()` removed |
+| `CameraPresetRegistry::register(CameraPreset) : CameraPresetData` | `register(CameraPresetDefinition) : void` |
+| `CameraPresetRegistry::isRegistered()` | `has()` |
+| `getAll()` as a list of `CameraPresetData` | `getAll() : array<string, CameraPresetDefinition>` |
+| `getIdByName()`, `CameraPresetData::getId()`, `VanillaCameraPresetIds` | removed: IDs are internal, use names |
+| `CameraPresetRegistry::createUnknownPresetMessage()` | removed: `RegistryReference::describe()` / `createUnknownException()` |
+| `AimAssistPresetRegistry`: `registerPreset(CameraAimAssistPreset)`, `registerPresetDirect()`, `registerCategoryDirect()`, `isPresetRegistered()`, overwrote on register | `AimAssistRegistry`: `registerPreset(AimAssistPresetDefinition)`, `replacePreset()`, `hasPreset()`, ...; built-ins are protected; `register*` throws on duplicates |
+| `HudPresetRegistry::register($name, $preset)` (overwrote) | `register(HudPreset)` throws on duplicates; `replace()`; `isRegistered()` is `has()` |
+| `new HudPreset(health: false, ...)`, `HudPreset::fromVisibleElements()`, `HudPresetBuilder` | `HudPreset::create($name, ...$visible)` / `HudPreset::createHiding($name, ...$hidden)`, then register |
+| built-in HUD names `DEFAULT`, `CLEAR` (uppercase) | `default`, `clear` (lowercase; the constants `PRESET_DEFAULT`, `PRESET_CLEAR` keep their names) |
+
+Duplicate names are now an error for all three registries. If your plugin relied on `register()` overwriting a preset
+or a HUD layout (a reload, for example), call `replace()` or check `has()`. If you passed protocol DTOs
+(`CameraAimAssistCategory`, `CameraAimAssistPreset`, ...) to the aim assist registry, build
+`AimAssistCategoryDefinition` and `AimAssistPresetDefinition` instead; see [presets.md](presets.md).
+
+## Timelines and events
+
+| 2.x | 3.0 |
+|---|---|
+| `CameraTimeline::add(\Closure)` | `call(\Closure(CameraSession) : void)` (the closure returns `void`) |
+| `CameraTimeline::setLoop(bool)` | `loop(bool = true)`, `isLoop()` |
+| `set()`, `fade()`, `target()`, `fov()`, `fog()`, `spline()`, `shake()`, `stopShake()`, `controlScheme()`, `attachToEntity()`, `detachFromEntity()`, `clear()` with a builder closure | `step(CameraCommand ...)` |
+| `requireCameraPreset()`, `requireAimAssistPreset()`, `requireHudPreset()` | removed: `step()` records what its commands need and `play()` checks it |
+| (none) | `include($timeline)`, `then($timeline)`, `setName()` |
+| `CameraTimeline::play() : void` | `play() : ?TimelineRun` (`null` when the play event was cancelled or the player is offline) |
+| `CameraTimeline::playFromQueue()`, `onSessionStopped()` | removed (run internals) |
+| `CameraSession::isTimelinePlaying()` | `$session->getRun() !== null` or `$run->isRunning()` |
+| `CameraSession::getWaitingSignal()` | `$session->getRun()?->getWaitingSignal()` |
+| `CameraSession::stop()` | still exists, now `getRun()?->stop()`; `TimelineRun::stop()` stops one run |
+| `cancelTimelineTasks()`, `addTimelineTask()`, `setWaitingSignal()`, `reachSignal()`, `releaseTimelineTask()`, `isTimelineFinishing()`, `setTimelineFinishing()`, `getStopCount()`, `getTimelineGeneration()` | removed: the state lives in `TimelineRun` |
+| `CameraTimelinePlayEvent::isReplacingTimeline()` | `getReplacedRun() !== null` |
+| `CameraTimelineStopEvent::getTimeline()` / `getSession()` | `getRun()->getTimeline()` / `getRun()->getSession()` |
+| `CameraTimelineFinishEvent::getTimeline()` / `getSession()` | `getRun()->getTimeline()` / `getRun()->getSession()` |
+| stop reasons `STOPPED`, `REPLACED`, `ERROR` | plus `REASON_QUIT` (player left) and `REASON_DISABLED` (plugin disabled), which used to be `STOPPED` |
+| `CameraAimAssistToggleEvent::getActionType()` returns the protocol `CameraAimAssistActionType` | returns `AimAssistAction` (`SET`, `CLEAR`) |
+| `CameraMarker::applyToSession($session, ?CameraSetInstructionEaseType, ?float)` | `$session->apply($marker->toCommand(?EaseType, ?float))` |
+| `CameraTimelineParser::fromJson()`, `fromArray()` | unchanged; plus `registerStepType()` / `unregisterStepType()` |
+
+## Changed behavior
+
+### Values that were clamped now throw
+
+2.x silently changed out-of-range values. 3.0 throws `\InvalidArgumentException` when the command is created:
+
+- `CameraFade::in()`, `stay()`, `out()`: values above 10 seconds were clamped to 10, now an exception (0 to 10 is valid).
+- `AimAssist::viewAngle()`: values outside 10-90 degrees were clamped, now an exception. `distance()` was already checked.
+- The JSON parser checks the same ranges while parsing, with the step in the message (`steps[2] (fade): ...`).
+
+Fix: pass values in range, or clamp them yourself (`min(10.0, $seconds)`) if the value comes from a config file.
+
+### A nested `play()` at tick 0 no longer lets the outer timeline continue
+
+In 2.x, a step that played another timeline at **tick 0** of the outer timeline (before its first `wait()`) was a special
+case: the outer timeline kept running. In every later tick the outer timeline was replaced. 3.0 removes the special case: **playing a timeline from a step always replaces the current run**
+(`CameraTimelineStopEvent::REASON_REPLACED`), whatever the tick.
+
+To join timelines, say so explicitly:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace example;
+
+use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\command\CameraFade;
+use kim\present\cameraapi\timeline\CameraTimeline;
+use kim\present\cameraapi\timeline\TimelineRun;
+use pocketmine\player\Player;
+
+final class Joined{
+
+    public static function play(Player $player, CameraTimeline $loop) : ?TimelineRun{
+        $init = Camera::timeline()->step(CameraFade::create()->in(0.5)->stay(0.5)->out(0.5));
+
+        // 2.x: ->add(fn($s) => $loop->play($s)) at the start of the timeline
+        // 3.0: write $init's steps first, wait, then continue with $loop as a new run
+        return Camera::timeline()->include($init)->wait(3.0)->then($loop)->play($player);
+    }
+}
+```
+
+- `include($timeline)` puts the steps of another timeline in place (as if written there).
+- `then($timeline)` ends this run normally (`CameraTimelineFinishEvent`) and plays the next timeline as a new run. In 2.x
+  the only way was to play the next timeline from the last step, which was not reported as a replacement and could not be
+  recognized in the events.
+
+### Other behavior
+
+- `CameraSession::emitSignal()` goes to the current run. Without a run the signal is dropped (2.x remembered it on the session
+  until the next timeline started, then dropped it).
+- Relative positions for an offline player: `CameraSet` sends nothing and does not throw (2.x threw from `build()` but
+  skipped offline players in `send()`).
+- A JSON `fog` step with several operations sends one fog update per operation; the resulting stack is the same.
+- `SetHud::elements()` leaves `getHud()` `null` and reports the elements in `getVisibleHudElements()`.
+- The JSON `ease.type` still accepts a name or an ordinal; names are the vanilla ones (`EaseType` values).
+
+## Migration checklist
+
+1. Replace `->send()` chains with `$session->apply(Command::...)`. Search for `->set()`, `->fade()`, `->fov()`, `->target()`,
+   `->fog()`, `->shake(`, `->hud(`, `->aimAssist()`, `->controlScheme()`.
+2. Replace protocol types in your code (`CameraSetInstructionEaseType`, `CameraShakePacket::TYPE_*`, the control scheme and
+   target mode types, `HudElement` of the protocol) with `EaseType`, `ShakeType`, `ControlScheme`, `AimAssistTargetMode`
+   and `HudElement` from `kim\present\cameraapi\type`.
+3. Rewrite registry code: builders without `set`, `*Definition` classes, `has()` instead of `isRegistered()`, `replace()`
+   where you relied on overwriting.
+4. Timelines: `add()` to `call()`, `setLoop()` to `loop()`, builder-closure steps to `step()`, remove `require*Preset()`,
+   check nested `play()` calls for `include()` / `then()`.
+5. Events: `getRun()` instead of `getTimeline()` / `getSession()`, `getReplacedRun()`, `AimAssistAction`.
+6. Markers: `applyToSession()` to `apply($marker->toCommand())`.
+7. Run PHPStan against 3.0: the removed names show up as errors.

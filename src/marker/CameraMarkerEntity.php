@@ -71,6 +71,9 @@ use Ramsey\Uuid\UuidInterface;
  */
 final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEntity, ChunkLoader{
 
+    /** Height of the eyes above the feet, like a player. The camera of a marker and its lookAt() use it. */
+    public const EYE_HEIGHT = 1.62;
+
     private static ?Skin $skin = null;
 
     /**
@@ -191,6 +194,15 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
      */
     public function getOffsetPosition(Vector3 $vector3) : Vector3{
         return $vector3->add(0, 1.621, 0);
+    }
+
+    /**
+     * Returns the eye height of a player instead of the one of the small hitbox, so the camera that
+     * {@see CameraMarker::toCommand()} puts at the marker, {@see self::lookAt()} and the position the client draws the
+     * fake player at agree.
+     */
+    public function getEyeHeight() : float{
+        return self::EYE_HEIGHT;
     }
 
     protected function getInitialDragMultiplier() : float{

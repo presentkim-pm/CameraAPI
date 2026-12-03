@@ -197,8 +197,8 @@ final readonly class CameraMarker{
     /**
      * Returns a command that puts the camera at this marker's pose.
      *
-     * The camera is positioned at the marker's eye level (its location plus the eye height of the entity, which is
-     * also the height {@see CameraMarkerEntity::lookAt()} aims from), using its current yaw / pitch and the vanilla
+     * The camera is positioned at the marker's eye level (its location plus 1.62 blocks, like a player, which is
+     * also the height {@see self::lookAt()} aims from), using its current yaw / pitch and the vanilla
      * FREE preset. Optionally adds an ease (transition) so the camera moves smoothly to this pose.
      *
      * The pose is read when this method is called, the returned command does not follow the marker. Apply it with

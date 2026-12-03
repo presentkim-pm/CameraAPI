@@ -135,6 +135,23 @@ final class CameraMarkerTest extends TestCase{
         self::assertSame(2.0, $offset->z);
     }
 
+    public function testTheEyesAreAtPlayerHeightLikeTheFakePlayerTheClientDraws() : void{
+        $entity = $this->createEntity();
+
+        self::assertSame(1.62, $entity->getEyeHeight());
+        self::assertSame(1.62, CameraMarkerEntity::EYE_HEIGHT);
+        self::assertEqualsWithDelta(65.62, $entity->getEyePos()->y, 0.0001);
+        // The position the client gets for the fake player is its eyes as well (a player's feet + 1.621)
+        self::assertEqualsWithDelta(1.62, $entity->getOffsetPosition(new Vector3(0, 0, 0))->y, 0.01);
+
+        $marker = new CameraMarker($entity);
+        $marker->lookAt(new Vector3(1.5, 64.0 + 1.62 - 4.0, 0.5));
+        self::assertEqualsWithDelta(45.0, $entity->getLocation()->pitch, 0.0001, "4 blocks below the eyes, 4 away");
+
+        $marker->lookAt(new Vector3(1.5, 64.0 + 1.62, 20.0));
+        self::assertEqualsWithDelta(0.0, $entity->getLocation()->pitch, 0.0001, "a target at 1.62 is straight ahead");
+    }
+
     public function testToCommandUsesTheEyeLevelThatLookAtAimsFrom() : void{
         /** @var list<ClientboundPacket> $sent */
         $sent = [];

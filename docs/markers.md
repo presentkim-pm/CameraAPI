@@ -37,8 +37,8 @@ Check `isAlive()` before you use a marker you kept for a long time.
 
 ## toCommand()
 
-`toCommand()` returns a `CameraSet` for the `minecraft:free` preset at the marker's **eye level** (its position plus the
-eye height of the marker entity, the height `lookAt()` aims from) with the marker's pitch and yaw. When both an ease
+`toCommand()` returns a `CameraSet` for the `minecraft:free` preset at the marker's **eye level** (its position plus 1.62
+blocks, the eye height of a player and the height `lookAt()` aims from) with the marker's pitch and yaw. When both an ease
 type and a duration above 0 are given, it also eases there.
 
 The command is a **snapshot** of the pose when you call `toCommand()`; it does not follow the marker. Since it is an

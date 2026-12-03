@@ -80,6 +80,9 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   gained a duplicate check. `CameraHud::elements()` shows a list of elements without registering a preset.
 
 ### 🐛 Fixes
+- The eye height of a marker is 1.62 blocks like a player, for `CameraMarker::toCommand()` and `lookAt()` alike. Both used
+  the 0.25 blocks of the small hitbox, so the camera sat at the feet of the fake player that the client draws with eyes
+  1.62 blocks up. **`toCommand()` puts the camera about 1.37 blocks higher than 2.2.0.**
 - `CameraSession::reapply()` does not send the `minecraft:free` camera after a spline any more, which put the camera at
   the default position 0, 0, 0. Its PHPDoc lists the limits: one remembered `set`, no spline, fade or shake.
 - `CameraClear` keeps the FOV in the session state, like the vanilla `/camera clear` keeps it on the client. The session

@@ -27,24 +27,13 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\timeline;
 
-use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\Camera;
-use kim\present\cameraapi\camera\builder\CameraFadeBuilder;
-use kim\present\cameraapi\camera\builder\CameraFogBuilder;
-use kim\present\cameraapi\camera\builder\CameraFovBuilder;
-use kim\present\cameraapi\camera\builder\CameraSetBuilder;
-use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
-use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
-use kim\present\cameraapi\camera\builder\CameraValueGuard;
-use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\command\CameraCommand;
+use kim\present\cameraapi\command\RegistryReference;
 use kim\present\cameraapi\event\CameraTimelineFinishEvent;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
-use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
-use pocketmine\entity\Entity;
-use pocketmine\network\mcpe\protocol\CameraShakePacket;
-use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\player\Player;
 use pocketmine\scheduler\ClosureTask;
 use pocketmine\scheduler\Task;
@@ -55,18 +44,17 @@ use pocketmine\scheduler\TaskScheduler;
  * A reusable timeline for sequencing camera instructions.
  *
  * This class allows you to create complex camera scenes (cutscenes) by queuing
- * various instructions (set, fade, spline, wait, etc.) and playing them back
- * for a specific player.
+ * commands ({@see step()}) and waits, and playing them back for a specific player.
  *
  * Example:
  * ```php
  * $timeline = new CameraTimeline();
  * $timeline
- *     ->fade(fn($b) => $b->in(0.5))
+ *     ->step(CameraFade::create()->in(0.5))
  *     ->wait(0.5)
- *     ->set(fn($b) => $b->preset("minecraft:free")->position($pos))
+ *     ->step(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position($pos))
  *     ->wait(5.0)
- *     ->clear();
+ *     ->step(CameraClear::create());
  *
  * $timeline->play($player);
  * ```
@@ -85,12 +73,8 @@ final class CameraTimeline{
      * @var array<int, array{float, (\Closure(CameraSession): mixed)|string}>
      */
     private array $queue = [];
-    /** @var array<string, string> lowercase name => name of camera presets that must be registered on play() */
-    private array $requiredCameraPresets = [];
-    /** @var array<string, string> lowercase name => name of aim assist presets that must be registered on play() */
-    private array $requiredAimAssistPresets = [];
-    /** @var array<string, string> lowercase name => name of HUD presets that must be registered on play() */
-    private array $requiredHudPresets = [];
+    /** @var array<string, RegistryReference> registry entries that must be registered on play() */
+    private array $requirements = [];
     /**
      * Total logical timeline length in seconds (sum of all explicit waits).
      *
@@ -175,226 +159,26 @@ final class CameraTimeline{
     }
 
     /**
-     * Adds a 'Camera Set' instruction to the timeline.
+     * Adds a step that applies commands to the session at the current time offset.
      *
-     * @param \Closure(CameraSetBuilder): mixed $setup Callback to configure the builder.
+     * The commands are applied in the given order, within the same tick. The registry entries they need (see
+     * {@see CameraCommand::getRequirements()}) are checked by {@see play()}, so they may still be registered after
+     * the timeline has been built.
      *
-     * @return self
+     * @param CameraCommand ...$commands The commands to apply.
+     *
+     * @return self For chaining.
      */
-    public function set(\Closure $setup) : self{
-        return $this->add(function(CameraSession $session) use ($setup){
-            $builder = new CameraSetBuilder($session);
-            $setup($builder);
-            $builder->send();
+    public function step(CameraCommand ...$commands) : self{
+        foreach($commands as $command){
+            foreach($command->getRequirements() as $requirement){
+                $this->requirements[$requirement->getKind()->name . ":" . strtolower($requirement->getName())] =
+                    $requirement;
+            }
+        }
+        return $this->add(static function(CameraSession $session) use ($commands) : void{
+            $session->apply(...$commands);
         });
-    }
-
-    /**
-     * Adds a 'Camera Fade' instruction to the timeline.
-     *
-     * @param \Closure(CameraFadeBuilder): mixed $setup Callback to configure the builder.
-     *
-     * @return self
-     */
-    public function fade(\Closure $setup) : self{
-        return $this->add(function(CameraSession $session) use ($setup){
-            $builder = new CameraFadeBuilder($session);
-            $setup($builder);
-            $builder->send();
-        });
-    }
-
-    /**
-     * Adds a 'Camera Target' instruction to the timeline.
-     *
-     * @param \Closure(CameraTargetBuilder): mixed $setup Callback to configure the builder.
-     *
-     * @return self
-     */
-    public function target(\Closure $setup) : self{
-        return $this->add(function(CameraSession $session) use ($setup){
-            $builder = new CameraTargetBuilder($session);
-            $setup($builder);
-            $builder->send();
-        });
-    }
-
-    /**
-     * Adds a 'Camera FOV' instruction to the timeline.
-     *
-     * @param \Closure(CameraFovBuilder): mixed $setup Callback to configure the builder.
-     *
-     * @return self
-     */
-    public function fov(\Closure $setup) : self{
-        return $this->add(function(CameraSession $session) use ($setup){
-            $builder = new CameraFovBuilder($session);
-            $setup($builder);
-            $builder->send();
-        });
-    }
-
-    /**
-     * Adds a 'Fog' instruction to the timeline.
-     *
-     * @param \Closure(CameraFogBuilder): mixed $setup Callback to configure the builder.
-     *
-     * @return self
-     */
-    public function fog(\Closure $setup) : self{
-        return $this->add(function(CameraSession $session) use ($setup){
-            $builder = new CameraFogBuilder($session);
-            $setup($builder);
-            $builder->send();
-        });
-    }
-
-    /**
-     * Adds a 'Camera Spline' instruction to the timeline.
-     *
-     * @param \Closure(CameraSplineBuilder): mixed $setup Callback to configure the builder.
-     *
-     * @return self
-     */
-    public function spline(\Closure $setup) : self{
-        return $this->add(function(CameraSession $session) use ($setup){
-            $builder = new CameraSplineBuilder($session);
-            $setup($builder);
-            $builder->send();
-        });
-    }
-
-    /**
-     * Adds a camera shake effect to the timeline.
-     *
-     * @param float $intensity Shake intensity, finite and 0 or more.
-     * @param float $duration  Duration in seconds, finite and 0 or more.
-     * @param int   $type      {@see CameraShakePacket::TYPE_POSITIONAL} or {@see CameraShakePacket::TYPE_ROTATIONAL}.
-     *
-     * @return self
-     *
-     * @throws \InvalidArgumentException If the intensity or duration is negative, NaN or infinite, or the type is
-     *                                   unknown.
-     */
-    public function shake(float $intensity = 0.5, float $duration = 1.0, int $type = CameraShakePacket::TYPE_POSITIONAL
-    ) : self{
-        CameraValueGuard::nonNegative($intensity, "Camera shake intensity");
-        CameraValueGuard::nonNegative($duration, "Camera shake duration");
-        CameraValueGuard::shakeType($type);
-        return $this->add(function(CameraSession $session) use ($intensity, $duration, $type){
-            $session->shake($intensity, $duration, $type);
-        });
-    }
-
-    /**
-     * Adds a command to stop camera shake.
-     *
-     * @param int $type {@see CameraShakePacket::TYPE_POSITIONAL} or {@see CameraShakePacket::TYPE_ROTATIONAL}.
-     *
-     * @return self
-     *
-     * @throws \InvalidArgumentException If the type is unknown.
-     */
-    public function stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self{
-        CameraValueGuard::shakeType($type);
-        return $this->add(function(CameraSession $session) use ($type){
-            $session->stopShake($type);
-        });
-    }
-
-    /**
-     * Adds a control scheme instruction to the timeline (sends the packet at this point).
-     * Use packets from {@see ControlSchemePackets}.
-     *
-     * @param ClientboundControlSchemeSetPacket $packet Packet from ControlSchemePackets (e.g.
-     *                                                  ControlSchemePackets::CAMERA_RELATIVE())
-     *
-     * @return self
-     */
-    public function controlScheme(ClientboundControlSchemeSetPacket $packet) : self{
-        return $this->add(function(CameraSession $session) use ($packet) : void{
-            $session->controlScheme()->send($packet);
-        });
-    }
-
-    /**
-     * Adds an instruction to attach the camera to the given entity or runtime ID at this point in the timeline (e.g.
-     * POV spectator). When an entity is passed, it should still exist when this step runs; when an int is passed, it
-     * is used as the runtime ID as-is.
-     *
-     * Note: For the attachment to have visible effect, the active camera preset must support entity attachment,
-     * such as "minecraft:follow_orbit" or "minecraft:fixed_boom".
-     *
-     * @param Entity|int $entityOrRuntimeId The entity to attach to, or the entity runtime ID directly.
-     *
-     * @return self
-     */
-    public function attachToEntity(Entity|int $entityOrRuntimeId) : self{
-        return $this->add(function(CameraSession $session) use ($entityOrRuntimeId) : void{
-            $session->attachToEntity($entityOrRuntimeId);
-        });
-    }
-
-    /**
-     * Adds an instruction to detach the camera from the current entity at this point in the timeline.
-     *
-     * @return self
-     */
-    public function detachFromEntity() : self{
-        return $this->add(function(CameraSession $session) : void{
-            $session->detachFromEntity();
-        });
-    }
-
-    /**
-     * Adds a 'Clear' instruction to reset the camera.
-     *
-     * @return self
-     */
-    public function clear() : self{
-        return $this->add(function(CameraSession $session){
-            $session->clear();
-        });
-    }
-
-    /**
-     * Declares that this timeline needs a camera preset, which is checked by {@see play()}.
-     *
-     * The parser records the presets of its steps this way. It can also be used for presets that are only referenced
-     * inside custom steps. Registration is not checked here, so presets may still be registered after the timeline
-     * has been built.
-     *
-     * @param string $name Name of the preset (case-insensitive).
-     *
-     * @return self
-     */
-    public function requireCameraPreset(string $name) : self{
-        $this->requiredCameraPresets[strtolower($name)] = $name;
-        return $this;
-    }
-
-    /**
-     * Declares that this timeline needs an aim assist preset, which is checked by {@see play()}.
-     *
-     * @param string $identifier Identifier of the preset (case-insensitive).
-     *
-     * @return self
-     */
-    public function requireAimAssistPreset(string $identifier) : self{
-        $this->requiredAimAssistPresets[strtolower($identifier)] = $identifier;
-        return $this;
-    }
-
-    /**
-     * Declares that this timeline needs a HUD preset, which is checked by {@see play()}.
-     *
-     * @param string $name Name of the preset (case-insensitive).
-     *
-     * @return self
-     */
-    public function requireHudPreset(string $name) : self{
-        $this->requiredHudPresets[strtolower($name)] = $name;
-        return $this;
     }
 
     /**
@@ -488,7 +272,7 @@ final class CameraTimeline{
      */
     public function play(Player|CameraSession $player) : void{
         TimelineHost::plugin();
-        $this->assertPresetsRegistered();
+        $this->assertRequirementsRegistered();
 
         $session = $player instanceof CameraSession ? $player : Camera::of($player);
         $target = $session->getPlayer();
@@ -646,27 +430,11 @@ final class CameraTimeline{
         return (int) round($seconds * self::TICKS_PER_SECOND);
     }
 
-    private function assertPresetsRegistered() : void{
+    private function assertRequirementsRegistered() : void{
         $problems = [];
-        foreach($this->requiredCameraPresets as $name){
-            if(!CameraPresetRegistry::isRegistered($name)){
-                $registered = array_map(static fn($data) => $data->getName(), CameraPresetRegistry::getAll());
-                $problems[] = "camera preset '$name' (registered: " . implode(", ", $registered) . ")";
-            }
-        }
-        foreach($this->requiredAimAssistPresets as $identifier){
-            if(AimAssistPresetRegistry::getPreset($identifier) === null){
-                $registered = array_map(
-                    static fn($preset) => $preset->getIdentifier(),
-                    AimAssistPresetRegistry::getPresets()
-                );
-                $problems[] = "aim assist preset '$identifier' (registered: " . implode(", ", $registered) . ")";
-            }
-        }
-        foreach($this->requiredHudPresets as $name){
-            if(!HudPresetRegistry::isRegistered($name)){
-                $problems[] = "HUD preset '$name' (registered: " .
-                    implode(", ", array_keys(HudPresetRegistry::getAll())) . ")";
+        foreach($this->requirements as $requirement){
+            if(!$requirement->isRegistered()){
+                $problems[] = $requirement->describe();
             }
         }
         if($problems !== []){

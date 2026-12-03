@@ -36,7 +36,9 @@ use pocketmine\player\Player;
  * It uses a WeakMap to automatically clean up sessions when Player objects are destroyed,
  * preventing memory leaks.
  *
- * Internal use mostly, but can be accessed via `Camera::of()`.
+ * Sessions are reached through {@see \kim\present\cameraapi\Camera::of()}.
+ *
+ * @internal Not part of the API; may change in any release.
  */
 final class CameraSessionManager{
 

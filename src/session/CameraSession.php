@@ -27,43 +27,42 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\session;
 
-use kim\present\cameraapi\aimassist\AimAssistActorPriorityBuilder;
-use kim\present\cameraapi\aimassist\AimAssistBuilder;
-use kim\present\cameraapi\camera\builder\CameraFadeBuilder;
-use kim\present\cameraapi\camera\builder\CameraFogBuilder;
-use kim\present\cameraapi\camera\builder\CameraFovBuilder;
-use kim\present\cameraapi\camera\builder\CameraSetBuilder;
-use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
-use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
-use kim\present\cameraapi\camera\builder\CameraValueGuard;
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\command\AimAssist;
+use kim\present\cameraapi\command\CameraAttach;
+use kim\present\cameraapi\command\CameraClear;
+use kim\present\cameraapi\command\CameraCommand;
+use kim\present\cameraapi\command\CameraFov;
+use kim\present\cameraapi\command\InstructionPackets;
+use kim\present\cameraapi\command\SetControlScheme;
+use kim\present\cameraapi\command\SetHud;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
-use kim\present\cameraapi\hud\HudPreset;
-use kim\present\cameraapi\hud\HudPresetRegistry;
-use kim\present\cameraapi\utils\ControlSchemePackets;
 use kim\present\cameraapi\timeline\CameraTimeline;
-use pocketmine\entity\Entity;
+use kim\present\cameraapi\type\ControlScheme;
+use kim\present\cameraapi\type\FogLayer;
+use kim\present\cameraapi\type\HudElement;
+use kim\present\cameraapi\type\ProtocolConverter;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
-use pocketmine\network\mcpe\protocol\CameraShakePacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\PlayerFogPacket;
-use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
 use pocketmine\network\mcpe\protocol\types\camera\CameraFovInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraTargetInstruction;
-use pocketmine\network\mcpe\protocol\types\ControlScheme;
-use pocketmine\network\mcpe\protocol\types\hud\HudVisibility;
 use pocketmine\player\Player;
 use pocketmine\scheduler\Task;
 use pocketmine\scheduler\TaskHandler;
 
 /**
- * Manages the camera state and operations for a single player.
+ * The camera state and the way to change it for a single player.
  *
- * This class provides a fluent interface to access various camera builders
- * and execute camera instructions.
+ * Everything is sent through {@see self::apply()} with {@see CameraCommand}s. The session remembers what was sent, so
+ * it can be queried ({@see self::getCameraPreset()} and the other getters), sent again ({@see self::reapply()}) and
+ * undone ({@see self::reset()}).
+ *
+ * Get a session with {@see \kim\present\cameraapi\Camera::of()}.
  */
 final class CameraSession{
 
@@ -84,7 +83,7 @@ final class CameraSession{
      */
     private array $pausedTimelineQueue = [];
     private ?CameraTimeline $pausedTimeline = null;
-    /** @var list<array{fogId: string, userProvidedId: string}> */
+    /** @var list<FogLayer> */
     private array $fogStack = [];
     private ?bool $clientAimAssistAllowed = null;
 
@@ -98,7 +97,9 @@ final class CameraSession{
     private ?CameraFovInstruction $currentFov = null;
     private ?CameraTargetInstruction $currentTarget = null;
     private ?int $attachedEntityId = null;
-    private ?HudPreset $currentHud = null;
+    private ?string $hudName = null;
+    /** @var list<HudElement>|null */
+    private ?array $hudElements = null;
     private ?ClientboundControlSchemeSetPacket $currentControlScheme = null;
     private ?CameraAimAssistPacket $currentAimAssist = null;
 
@@ -121,187 +122,45 @@ final class CameraSession{
     }
 
     /**
-     * Creates a builder for 'Camera Set' instruction.
-     * Used to position and rotate the camera.
+     * Applies commands to this session's player, in the given order. This is the only way to send camera, HUD, aim
+     * assist and control scheme changes.
      *
-     * @return CameraSetBuilder
+     * A command is a value object that can be applied to any number of sessions. Commands do nothing when the player
+     * is offline.
+     *
+     * Example: `$session->apply(CameraFade::create()->in(1.0), CameraShake::start(0.3, 1.0))`
+     *
+     * @param CameraCommand ...$commands The commands to apply.
+     *
+     * @return self
+     *
+     * @throws \InvalidArgumentException If a command refers to a registry entry that is not registered. The commands
+     *                                   before it have been applied.
      */
-    public function set() : CameraSetBuilder{
-        return new CameraSetBuilder($this);
+    public function apply(CameraCommand ...$commands) : self{
+        foreach($commands as $command){
+            $command->applyTo($this);
+        }
+        return $this;
     }
 
     /**
-     * Creates a builder for 'Camera Fade' instruction.
-     * Used to control screen fading (color, time).
+     * Returns the fog stack last sent to the client through {@see \kim\present\cameraapi\command\CameraFog}, the
+     * bottom layer first.
      *
-     * @return CameraFadeBuilder
-     */
-    public function fade() : CameraFadeBuilder{
-        return new CameraFadeBuilder($this);
-    }
-
-    /**
-     * Creates a builder for 'Camera Target' instruction.
-     * Used to make the camera track an entity or position.
-     *
-     * @return CameraTargetBuilder
-     */
-    public function target() : CameraTargetBuilder{
-        return new CameraTargetBuilder($this);
-    }
-
-    /**
-     * Creates a builder for 'Camera FOV' instruction.
-     * Used to change the Field of View.
-     *
-     * @return CameraFovBuilder
-     */
-    public function fov() : CameraFovBuilder{
-        return new CameraFovBuilder($this);
-    }
-
-    /**
-     * Creates a builder for managing client-side Fog effects.
-     * Used to push or remove fog settings.
-     *
-     * @return CameraFogBuilder
-     */
-    public function fog() : CameraFogBuilder{
-        return new CameraFogBuilder($this);
-    }
-
-    /**
-     * Returns the fog stack last sent to the client through {@see CameraFogBuilder::send()}.
-     *
-     * @return list<array{fogId: string, userProvidedId: string}>
+     * @return list<FogLayer>
      */
     public function getFogStack() : array{
         return $this->fogStack;
     }
 
     /**
-     * @param list<array{fogId: string, userProvidedId: string}> $fogStack
+     * @param list<FogLayer> $fogStack
      *
-     * @internal Called by {@see CameraFogBuilder::send()}.
+     * @internal Called by {@see \kim\present\cameraapi\command\CameraFog}.
      */
     public function setFogStack(array $fogStack) : void{
         $this->fogStack = $fogStack;
-    }
-
-    /**
-     * Creates a control scheme builder for this session's player.
-     *
-     * This replaces the older direct packet API and provides a fluent entry point:
-     * `Camera::of($player)->controlScheme()->cameraRelative()`.
-     */
-    public function controlScheme() : ControlSchemeBuilder{
-        return new ControlSchemeBuilder($this);
-    }
-
-    /**
-     * Attaches the camera to the given entity or runtime ID (e.g. POV spectator – see through the entity's eyes).
-     * The client will use the entity's position and rotation for the camera until detached.
-     *
-     * Note: For the attachment to have visible effect, the active camera preset must support entity attachment,
-     * such as "minecraft:follow_orbit" or "minecraft:fixed_boom".
-     *
-     * @param Entity|int $entityOrRuntimeId The entity to attach to (uses its runtime ID), or the entity runtime ID
-     *                                      directly.
-     *
-     * @return self
-     */
-    public function attachToEntity(Entity|int $entityOrRuntimeId) : self{
-        $runtimeId = $entityOrRuntimeId instanceof Entity ? $entityOrRuntimeId->getId() : $entityOrRuntimeId;
-        return $this->sendPacket(CameraInstructionPacket::create(
-            set: null,
-            clear: null,
-            fade: null,
-            target: null,
-            removeTarget: null,
-            fieldOfView: null,
-            spline: null,
-            attachToEntity: $runtimeId,
-            detachFromEntity: null
-        ));
-    }
-
-    /**
-     * Detaches the camera from the currently attached entity and returns to normal control.
-     *
-     * @return self
-     */
-    public function detachFromEntity() : self{
-        return $this->sendPacket(CameraInstructionPacket::create(
-            set: null,
-            clear: null,
-            fade: null,
-            target: null,
-            removeTarget: null,
-            fieldOfView: null,
-            spline: null,
-            attachToEntity: null,
-            detachFromEntity: true
-        ));
-    }
-
-    /**
-     * Applies a HUD preset to this session's player.
-     *
-     * Accepts either a {@see HudPreset} instance or a string name of a preset
-     * registered in {@see HudPresetRegistry}. If a name is given and no preset
-     * is found, throws {@see \InvalidArgumentException}.
-     *
-     * All known HUD elements are hidden first, then the elements enabled in the preset are shown again. The preset
-     * is remembered ({@see self::getCurrentHud()}) and sent again by {@see self::reapply()}. Does nothing if the
-     * player is offline.
-     *
-     * @param HudPreset|string $preset       A preset instance or a registry key (e.g.
-     *                                       {@see HudPresetRegistry::PRESET_CLEAR}).
-     *
-     * @return self
-     *
-     * @throws \InvalidArgumentException When a string name is passed and no preset is registered under that name.
-     */
-    public function hud(HudPreset|string $preset) : self{
-        if(!$preset instanceof HudPreset){
-            $preset = HudPresetRegistry::get($preset) ?? throw new \InvalidArgumentException(
-                "Unknown HUD preset: " . $preset
-            );
-        }
-
-        $player = $this->getPlayer();
-        if($player === null || !$player->isConnected()){
-            return $this;
-        }
-
-        // Hide everything we know about, then re-enable only the elements marked visible in the preset
-        $this->sendPacket(SetHudPacket::create(HudPreset::getAllElements(), HudVisibility::HIDE));
-        $visibleElements = $preset->getVisibleElements();
-        if($visibleElements !== []){
-            $this->sendPacket(SetHudPacket::create($visibleElements, HudVisibility::RESET));
-        }
-        $this->setCurrentHud($preset);
-        return $this;
-    }
-
-    /**
-     * Creates an aim-assist builder that sends {@see CameraAimAssistPacket} to this session's player.
-     *
-     * The aim assist state sent through it is remembered ({@see self::getCurrentAimAssist()}), sent again by
-     * {@see self::reapply()} and cleared by {@see self::reset()}.
-     *
-     * The builder controls activation of a specific aim-assist preset (identifier), along with view angle, distance,
-     * target mode and action type.
-     */
-    public function aimAssist() : AimAssistBuilder{
-        return new AimAssistBuilder($this);
-    }
-
-    /**
-     * Creates a builder that overrides the aim assist priority of individual actors.
-     */
-    public function aimAssistActorPriority() : AimAssistActorPriorityBuilder{
-        return new AimAssistActorPriorityBuilder($this);
     }
 
     /**
@@ -319,88 +178,21 @@ final class CameraSession{
     }
 
     /**
-     * Creates a builder for 'Camera Spline' instruction.
-     * Used to create smooth cinematic camera paths.
-     *
-     * @return CameraSplineBuilder
-     * @deprecated Reported to disconnect the client on Bedrock 1.26.0; not verified with a real client on 1.26.60.
-     *              Do not use until further notice.
-     */
-    public function spline() : CameraSplineBuilder{
-        return new CameraSplineBuilder($this);
-    }
-
-    /**
-     * Sends a camera shake packet to the player.
-     *
-     * @param float $intensity Intensity of the shake (0.0 - 1.0 recommended), finite and 0 or more.
-     * @param float $duration  Duration in seconds, finite and 0 or more.
-     * @param int   $type      {@see CameraShakePacket::TYPE_POSITIONAL} or {@see CameraShakePacket::TYPE_ROTATIONAL}.
-     *
-     * @return self
-     *
-     * @throws \InvalidArgumentException If the intensity or duration is negative, NaN or infinite, or the type is
-     *                                   unknown.
-     */
-    public function shake(
-        float $intensity = 0.5,
-        float $duration = 1.0,
-        int $type = CameraShakePacket::TYPE_POSITIONAL
-    ) : self{
-        CameraValueGuard::nonNegative($intensity, "Camera shake intensity");
-        CameraValueGuard::nonNegative($duration, "Camera shake duration");
-        CameraValueGuard::shakeType($type);
-        return $this->sendPacket(CameraShakePacket::create(
-            $intensity,
-            $duration,
-            $type,
-            CameraShakePacket::ACTION_ADD
-        ));
-    }
-
-    /**
-     * Stops any active camera shake.
-     *
-     * @param int $type {@see CameraShakePacket::TYPE_POSITIONAL} or {@see CameraShakePacket::TYPE_ROTATIONAL}.
-     *
-     * @return self
-     *
-     * @throws \InvalidArgumentException If the type is unknown.
-     */
-    public function stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self{
-        CameraValueGuard::shakeType($type);
-        return $this->sendPacket(CameraShakePacket::create(
-            0.0,
-            0.0,
-            $type,
-            CameraShakePacket::ACTION_STOP
-        ));
-    }
-
-    /**
      * Clears all camera instructions and resets to the default view.
+     *
+     * Shorthand for applying {@see CameraClear}.
      *
      * @return self
      */
     public function clear() : self{
-        return $this->sendPacket(CameraInstructionPacket::create(
-            set: null,
-            clear: true,
-            fade: null,
-            target: null,
-            removeTarget: null,
-            fieldOfView: null,
-            spline: null,
-            attachToEntity: null,
-            detachFromEntity: null
-        ));
+        return $this->apply(CameraClear::create());
     }
 
     /**
      * Stops all timeline tasks and restores the client's camera, FOV, aim assist, fog, HUD and control scheme to
      * their defaults.
      *
-     * Only state that was changed through this session is restored: no clear packet is sent if no camera `set`,
+     * Only state that was changed through this session is restored: no clear packet is sent if no camera preset,
      * FOV or target is active, no detach packet if the camera was never attached, no HUD packets if the HUD was
      * never changed and no control scheme packet if the control scheme was never changed. The control scheme returns
      * to {@see ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE}, the default of the client.
@@ -418,18 +210,18 @@ final class CameraSession{
         }
         if($hadFov){
             // The clear instruction does not reset the FOV on its own
-            $this->fov()->clear()->send();
+            $this->apply(CameraFov::clear());
             $this->currentFov = null;
         }
         if($this->attachedEntityId !== null){
-            $this->detachFromEntity();
+            $this->apply(CameraAttach::detach());
         }
         $this->clearAimAssist();
 
         if($this->currentControlScheme !== null){
-            $default = ControlSchemePackets::LOCKED_PLAYER_RELATIVE_STRAFE();
-            if($this->currentControlScheme->getScheme() !== $default->getScheme()){
-                $this->sendPacket($default);
+            $default = ProtocolConverter::toControlScheme(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE);
+            if($this->currentControlScheme->getScheme() !== $default){
+                $this->apply(SetControlScheme::of(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE));
             }
             $this->currentControlScheme = null;
         }
@@ -439,10 +231,11 @@ final class CameraSession{
             $this->sendPacket(PlayerFogPacket::create([]));
         }
 
-        if($this->currentHud !== null){
-            // Not looked up through HudPresetRegistry, since built-in names can be overwritten there
-            $this->hud(new HudPreset());
-            $this->currentHud = null;
+        if($this->hudElements !== null){
+            // Not looked up through HudPresetRegistry, since the built-in names cannot be changed there anyway
+            $this->apply(SetHud::elements(...HudElement::cases()));
+            $this->hudName = null;
+            $this->hudElements = null;
         }
         return $this;
     }
@@ -451,6 +244,9 @@ final class CameraSession{
      * Clears the aim assist that was activated through this session. Does nothing if none is active.
      *
      * @return self
+     *
+     * @internal Called by {@see \kim\present\cameraapi\aimassist\AimAssistRegistry::unregisterPreset()}; apply
+     *           {@see AimAssist::clear()} instead.
      */
     public function clearAimAssist() : self{
         $current = $this->currentAimAssist;
@@ -468,11 +264,13 @@ final class CameraSession{
     }
 
     /**
-     * Sends a packet to the player if they are online.
+     * Sends a packet to the player if they are online, and remembers the client state it changes.
      *
-     * @param ClientboundPacket $pk The packet to send (e.g. CameraInstructionPacket, CameraShakePacket).
+     * @param ClientboundPacket $pk The packet to send.
      *
      * @return self
+     *
+     * @internal Used by the commands; the packets are protocol types.
      */
     public function sendPacket(ClientboundPacket $pk) : self{
         $player = $this->getPlayer();
@@ -526,25 +324,27 @@ final class CameraSession{
     }
 
     /**
-     * Returns the camera set instruction that is currently active on the client, or null if there is none
-     * (nothing was set yet, or the camera was cleared).
+     * Returns the name of the camera preset the camera is set to, or null if there is none (nothing was set yet, or
+     * the camera was cleared).
      */
-    public function getCurrentSet() : ?CameraSetInstruction{
-        return $this->currentSet;
+    public function getCameraPreset() : ?string{
+        return $this->currentSet === null
+            ? null
+            : CameraPresetRegistry::getNameByNetworkId($this->currentSet->getPreset());
     }
 
     /**
-     * Returns the FOV instruction that is currently active on the client, or null if there is none.
+     * Returns the field of view in degrees that is active on the client, or null if it was not changed.
      */
-    public function getCurrentFov() : ?CameraFovInstruction{
-        return $this->currentFov;
+    public function getFov() : ?float{
+        return $this->currentFov?->getFieldOfView();
     }
 
     /**
-     * Returns the target instruction that is currently active on the client, or null if there is none.
+     * Returns the runtime ID of the entity the camera is targeting, or null if there is no target.
      */
-    public function getCurrentTarget() : ?CameraTargetInstruction{
-        return $this->currentTarget;
+    public function getTargetEntityId() : ?int{
+        return $this->currentTarget?->getActorUniqueId();
     }
 
     /**
@@ -555,32 +355,49 @@ final class CameraSession{
     }
 
     /**
-     * Returns the HUD preset last applied through the plugin, or null if the HUD was never changed.
+     * Returns the name of the HUD preset applied through {@see \kim\present\cameraapi\command\SetHud::preset()},
+     * or null if the HUD was never changed or was set from a list of elements.
      */
-    public function getCurrentHud() : ?HudPreset{
-        return $this->currentHud;
+    public function getHud() : ?string{
+        return $this->hudName;
     }
 
     /**
-     * Returns the control scheme packet last sent through this session, or null if none was sent.
+     * Returns the HUD elements that are visible after the last {@see \kim\present\cameraapi\command\SetHud}, or
+     * null if the HUD was never changed through this session.
+     *
+     * @return list<HudElement>|null
      */
-    public function getCurrentControlScheme() : ?ClientboundControlSchemeSetPacket{
-        return $this->currentControlScheme;
+    public function getVisibleHudElements() : ?array{
+        return $this->hudElements;
     }
 
     /**
-     * Returns the aim assist packet that is currently active on the client, or null if there is none
-     * (nothing was sent yet, or it was cleared).
+     * Returns the control scheme last set through this session, or null if none was set.
      */
-    public function getCurrentAimAssist() : ?CameraAimAssistPacket{
-        return $this->currentAimAssist;
+    public function getControlScheme() : ?ControlScheme{
+        return $this->currentControlScheme === null
+            ? null
+            : ProtocolConverter::fromControlScheme($this->currentControlScheme->getScheme());
     }
 
     /**
-     * @internal Called by {@see self::hud()}.
+     * Returns the name of the aim assist preset that is active on the client, or null if there is none (nothing was
+     * sent yet, or it was cleared).
      */
-    public function setCurrentHud(HudPreset $hud) : void{
-        $this->currentHud = $hud;
+    public function getAimAssistPreset() : ?string{
+        return $this->currentAimAssist?->getPresetId();
+    }
+
+    /**
+     * @param string|null      $name     Name of the applied HUD preset, if it was applied by name.
+     * @param list<HudElement> $elements The visible elements.
+     *
+     * @internal Called by {@see SetHud}.
+     */
+    public function setHud(?string $name, array $elements) : void{
+        $this->hudName = $name;
+        $this->hudElements = $elements;
     }
 
     /**
@@ -595,70 +412,44 @@ final class CameraSession{
     public function reapply() : self{
         if($this->currentSet !== null){
             $set = $this->currentSet;
-            $this->sendPacket(CameraInstructionPacket::create(
-                set: new CameraSetInstruction(
-                    $set->getPreset(),
-                    null,
-                    $set->getCameraPosition(),
-                    $set->getRotation(),
-                    $set->getFacingPosition(),
-                    $set->getViewOffset(),
-                    $set->getEntityOffset(),
-                    $set->getDefault(),
-                    $set->isIgnoringStartingValuesComponent()
-                ),
-                clear: null,
-                fade: null,
-                target: null,
-                removeTarget: null,
-                fieldOfView: null,
-                spline: null,
-                attachToEntity: null,
-                detachFromEntity: null
-            ));
+            $this->sendPacket(InstructionPackets::set(new CameraSetInstruction(
+                $set->getPreset(),
+                null,
+                $set->getCameraPosition(),
+                $set->getRotation(),
+                $set->getFacingPosition(),
+                $set->getViewOffset(),
+                $set->getEntityOffset(),
+                $set->getDefault(),
+                $set->isIgnoringStartingValuesComponent()
+            )));
         }
         if($this->currentFov !== null){
             $fov = $this->currentFov;
-            $this->sendPacket(CameraInstructionPacket::create(
-                set: null,
-                clear: null,
-                fade: null,
-                target: null,
-                removeTarget: null,
-                fieldOfView: new CameraFovInstruction($fov->getFieldOfView(), 0.0, $fov->getEaseType(), false),
-                spline: null,
-                attachToEntity: null,
-                detachFromEntity: null
+            $this->sendPacket(InstructionPackets::fov(
+                new CameraFovInstruction($fov->getFieldOfView(), 0.0, $fov->getEaseType(), false)
             ));
         }
         if($this->currentTarget !== null){
-            $this->sendPacket(CameraInstructionPacket::create(
-                set: null,
-                clear: null,
-                fade: null,
-                target: $this->currentTarget,
-                removeTarget: null,
-                fieldOfView: null,
-                spline: null,
-                attachToEntity: null,
-                detachFromEntity: null
-            ));
+            $this->sendPacket(InstructionPackets::target($this->currentTarget));
         }
         if($this->attachedEntityId !== null){
-            $this->attachToEntity($this->attachedEntityId);
+            $this->apply(CameraAttach::entity($this->attachedEntityId));
         }
         if($this->currentAimAssist !== null){
             $this->sendPacket($this->currentAimAssist);
         }
-        if($this->currentHud !== null){
-            $this->hud($this->currentHud);
+        if($this->hudElements !== null){
+            $name = $this->hudName;
+            $this->apply(SetHud::elements(...$this->hudElements));
+            $this->hudName = $name;
         }
         if($this->currentControlScheme !== null){
             $this->sendPacket($this->currentControlScheme);
         }
         if($this->fogStack !== []){
             $this->sendPacket(PlayerFogPacket::create(array_map(
-                static fn(array $entry) : string => $entry["fogId"],
+                static fn(FogLayer $layer) : string => $layer->getFogId(),
                 $this->fogStack
             )));
         }

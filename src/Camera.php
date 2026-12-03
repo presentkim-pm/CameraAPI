@@ -59,7 +59,7 @@ final class Camera{
      * and is not kept, so it does not leak. Use {@see Camera::get()} to find out whether a session exists.
      *
      * Example usage:
-     * Camera::of($player)->fade()->in(1.0)->send();
+     * Camera::of($player)->apply(CameraFade::create()->in(1.0));
      *
      * @param Player $player The target player.
      *
@@ -88,9 +88,9 @@ final class Camera{
     }
 
     /**
-     * Creates a new empty timeline for sequencing camera instructions.
+     * Creates a new empty timeline for sequencing camera commands.
      *
-     * @return CameraTimeline A new timeline instance (use ->set(), ->fade(), ->wait(), etc. then ->play($player)).
+     * @return CameraTimeline A new timeline instance (add steps with ->step() and ->wait(), then ->play($player)).
      */
     public static function timeline() : CameraTimeline{
         return new CameraTimeline();

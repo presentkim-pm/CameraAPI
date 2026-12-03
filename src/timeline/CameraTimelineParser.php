@@ -27,21 +27,23 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\timeline;
 
-use kim\present\cameraapi\camera\builder\CameraFadeBuilder;
-use kim\present\cameraapi\camera\builder\CameraFogBuilder;
-use kim\present\cameraapi\camera\builder\CameraFovBuilder;
-use kim\present\cameraapi\camera\builder\CameraSetBuilder;
-use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
-use kim\present\cameraapi\hud\HudPresetRegistry;
-use kim\present\cameraapi\session\CameraSession;
-use kim\present\cameraapi\utils\ControlSchemePackets;
-use pocketmine\color\Color;
+use kim\present\cameraapi\command\AimAssist;
+use kim\present\cameraapi\command\CameraAttach;
+use kim\present\cameraapi\command\CameraClear;
+use kim\present\cameraapi\command\CameraFade;
+use kim\present\cameraapi\command\CameraFog;
+use kim\present\cameraapi\command\CameraFov;
+use kim\present\cameraapi\command\CameraSet;
+use kim\present\cameraapi\command\CameraShake;
+use kim\present\cameraapi\command\CameraTarget;
+use kim\present\cameraapi\command\SetControlScheme;
+use kim\present\cameraapi\command\SetHud;
+use kim\present\cameraapi\type\AimAssistTargetMode;
+use kim\present\cameraapi\type\ControlScheme;
+use kim\present\cameraapi\type\EaseType;
+use kim\present\cameraapi\type\ShakeType;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
-use pocketmine\network\mcpe\protocol\CameraShakePacket;
-use pocketmine\network\mcpe\protocol\PacketDecodeException;
-use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistTargetMode;
-use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
 
 /**
  * Utility for constructing {@see CameraTimeline} instances from array / JSON data.
@@ -51,8 +53,9 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
  * or positions without touching code.
  *
  * All values are validated while parsing, and errors name the step they come from (e.g. "steps[3] (set): ...").
- * Presets are not looked up while parsing, because they may be registered later; {@see CameraTimeline::play()}
- * checks that every preset used by the timeline is registered.
+ * Every step becomes a command ({@see \kim\present\cameraapi\command\CameraCommand}), so value errors are found while
+ * parsing. Presets are not looked up while parsing, because they may be registered later;
+ * {@see CameraTimeline::play()} checks that every preset used by the timeline is registered.
  */
 final class CameraTimelineParser{
 
@@ -139,25 +142,28 @@ final class CameraTimelineParser{
         match($type){
             "wait" => $timeline->wait(self::float($step, "seconds", 0.0)),
             "waitUntil" => $timeline->waitUntil(self::requireString($step, "signal")),
-            "shake" => $timeline->shake(
+            "shake" => $timeline->step(CameraShake::start(
                 self::nonNegativeOrNull($step, "intensity") ?? 0.5,
                 self::nonNegativeOrNull($step, "duration") ?? 1.0,
                 self::parseShakeType($step)
+            )),
+            "stopShake" => $timeline->step(CameraShake::stop(self::parseShakeType($step))),
+            "clear" => $timeline->step(CameraClear::create()),
+            "set" => $timeline->step(self::parseSet($step)),
+            "fade" => $timeline->step(self::parseFade($step)),
+            "fov" => $timeline->step(self::parseFov($step)),
+            "fog" => $timeline->step(...self::parseFog($step)),
+            "controlScheme" => $timeline->step(
+                SetControlScheme::of(ControlScheme::fromName(self::requireString($step, "scheme")))
             ),
-            "stopShake" => $timeline->stopShake(self::parseShakeType($step)),
-            "clear" => $timeline->clear(),
-            "set" => self::addSetStep($timeline, $step),
-            "fade" => self::addFadeStep($timeline, $step),
-            "fov" => self::addFovStep($timeline, $step),
-            "fog" => self::addFogStep($timeline, $step),
-            "controlScheme" => $timeline->controlScheme(
-                ControlSchemePackets::get(self::requireString($step, "scheme"))
-            ),
-            "target" => self::addTargetStep($timeline, $step),
-            "attachToEntity" => self::addAttachToEntityStep($timeline, $step),
-            "detachFromEntity" => $timeline->detachFromEntity(),
-            "hud" => self::addHudStep($timeline, $step),
-            "aimAssist" => self::addAimAssistStep($timeline, $step),
+            "target" => $timeline->step(self::parseTarget($step)),
+            "attachToEntity" => $timeline->step(CameraAttach::entity(
+                self::intOrNull($step, "entityId") ?? self::intOrNull($step, "runtimeId")
+                    ?? throw new \InvalidArgumentException("'entityId' is required")
+            )),
+            "detachFromEntity" => $timeline->step(CameraAttach::detach()),
+            "hud" => $timeline->step(SetHud::preset(self::requireString($step, "preset"))),
+            "aimAssist" => $timeline->step(self::parseAimAssist($step)),
             // Unknown step type: skipped for forwards-compatibility, but reported so typos are noticed.
             default => TimelineHost::logger()?->warning(
                 "Ignoring timeline step with unknown type " . var_export($step["type"] ?? null, true)
@@ -166,290 +172,175 @@ final class CameraTimelineParser{
     }
 
     /**
-     * Adds a "set" step to the timeline.
+     * Parses a "set" step.
      *
      * Schema: preset, position, facing, rotation [pitch, yaw], viewOffset [x, y], entityOffset [x, y, z], default,
      * ease: { type, duration }
      *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
+     * @param array<mixed> $step
      */
-    private static function addSetStep(CameraTimeline $timeline, array $step) : void{
-        $preset = self::requireString($step, "preset");
-        $ease = self::parseEase($step);
+    private static function parseSet(array $step) : CameraSet{
+        $command = CameraSet::preset(self::requireString($step, "preset"));
+
         $position = self::vector3($step, "position");
+        if($position !== null){
+            $command = $command->position($position);
+        }
         $facing = self::vector3($step, "facing");
+        if($facing !== null){
+            $command = $command->facing($facing);
+        }
         $rotation = self::floatList($step, "rotation", 2);
+        if($rotation !== null){
+            $command = $command->rotation($rotation[0], $rotation[1]);
+        }
         $viewOffset = self::floatList($step, "viewOffset", 2);
+        if($viewOffset !== null){
+            $command = $command->viewOffset(new Vector2($viewOffset[0], $viewOffset[1]));
+        }
         $entityOffset = self::vector3($step, "entityOffset");
+        if($entityOffset !== null){
+            $command = $command->entityOffset($entityOffset);
+        }
         $default = self::boolOrNull($step, "default");
-
-        $timeline->requireCameraPreset($preset);
-        $timeline->add(
-            function(CameraSession $session) use (
-                $preset, $ease, $position, $facing, $rotation, $viewOffset, $entityOffset, $default
-            ) : void{
-                $builder = new CameraSetBuilder($session);
-
-                $builder->preset($preset);
-                if($position !== null){
-                    $builder->position($position);
-                }
-                if($facing !== null){
-                    $builder->facing($facing);
-                }
-                if($rotation !== null){
-                    $builder->rotation($rotation[0], $rotation[1]);
-                }
-                if($viewOffset !== null){
-                    $builder->viewOffset(new Vector2($viewOffset[0], $viewOffset[1]));
-                }
-                if($entityOffset !== null){
-                    $builder->entityOffset($entityOffset);
-                }
-                if($default !== null){
-                    $builder->setDefault($default);
-                }
-                if($ease !== null){
-                    $builder->ease($ease[0], $ease[1]);
-                }
-
-                $builder->send();
-            }
-        );
+        if($default !== null){
+            $command = $command->asDefault($default);
+        }
+        $ease = self::parseEase($step);
+        if($ease !== null){
+            $command = $command->ease($ease[0], $ease[1]);
+        }
+        return $command;
     }
 
     /**
-     * Adds a "hud" step to the timeline.
-     *
-     * Schema: preset (name of a preset registered in {@see HudPresetRegistry}, e.g. "DEFAULT" or "CLEAR")
-     *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
-     */
-    private static function addHudStep(CameraTimeline $timeline, array $step) : void{
-        $preset = self::requireString($step, "preset");
-
-        $timeline->requireHudPreset($preset);
-        $timeline->add(static function(CameraSession $session) use ($preset) : void{
-            $session->hud($preset);
-        });
-    }
-
-    /**
-     * Adds an "aimAssist" step to the timeline.
+     * Parses an "aimAssist" step.
      *
      * Schema:
-     *  - preset: aim assist preset identifier; omit it (or set `clear: true`) to clear the active aim assist
-     *  - viewAngle: [horizontal, vertical] in degrees
+     *  - preset: aim assist preset name; omit it (or set `clear: true`) to clear the active aim assist
+     *  - viewAngle: [horizontal, vertical] in degrees, 10-90
      *  - distance: 1-16 blocks
      *  - targetMode: "angle" | "distance"
      *  - debug: bool
      *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
+     * @param array<mixed> $step
      */
-    private static function addAimAssistStep(CameraTimeline $timeline, array $step) : void{
-        $targetMode = null;
+    private static function parseAimAssist(array $step) : AimAssist{
         $targetModeName = self::stringOrNull($step, "targetMode");
-        if($targetModeName !== null){
-            $targetMode = match(strtolower($targetModeName)){
-                "angle" => CameraAimAssistTargetMode::ANGLE,
-                "distance" => CameraAimAssistTargetMode::DISTANCE,
-                default => throw new \InvalidArgumentException("Invalid aim assist target mode: '$targetModeName'")
-            };
-        }
+        $targetMode = $targetModeName === null ? null : AimAssistTargetMode::fromName($targetModeName);
         $preset = self::stringOrNull($step, "preset");
         $clear = self::flag($step, "clear") || $preset === null;
         $viewAngle = self::floatList($step, "viewAngle", 2);
         $distance = self::floatOrNull($step, "distance");
         $debug = self::flag($step, "debug");
 
-        if(!$clear && $preset !== null){
-            $timeline->requireAimAssistPreset($preset);
+        $command = $clear || $preset === null ? AimAssist::clear() : AimAssist::preset($preset);
+        if($viewAngle !== null){
+            $command = $command->viewAngle($viewAngle[0], $viewAngle[1]);
         }
-        $timeline->add(
-            static function(CameraSession $session) use ($preset, $clear, $targetMode, $viewAngle, $distance, $debug
-            ) : void{
-                $builder = $session->aimAssist();
-                if($clear || $preset === null){
-                    $builder->clear();
-                }else{
-                    $builder->preset($preset);
-                }
-                if($viewAngle !== null){
-                    $builder->viewAngle($viewAngle[0], $viewAngle[1]);
-                }
-                if($distance !== null){
-                    $builder->distance($distance);
-                }
-                if($targetMode !== null){
-                    $builder->targetMode($targetMode);
-                }
-                if($debug){
-                    $builder->debug();
-                }
-                $builder->send();
-            }
-        );
+        if($distance !== null){
+            $command = $command->distance($distance);
+        }
+        if($targetMode !== null){
+            $command = $command->targetMode($targetMode);
+        }
+        return $debug ? $command->debug() : $command;
     }
 
     /**
-     * Adds a "fade" step to the timeline.
+     * Parses a "fade" step.
      *
-     * Schema: in, stay, out (seconds), color: [r, g, b] (0-255)
+     * Schema: in, stay, out (seconds, 0-10), color: [r, g, b] (0-255)
      *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
+     * @param array<mixed> $step
      */
-    private static function addFadeStep(CameraTimeline $timeline, array $step) : void{
+    private static function parseFade(array $step) : CameraFade{
+        $command = CameraFade::create();
         $in = self::nonNegativeOrNull($step, "in");
+        if($in !== null){
+            $command = $command->in($in);
+        }
         $stay = self::nonNegativeOrNull($step, "stay");
+        if($stay !== null){
+            $command = $command->stay($stay);
+        }
         $out = self::nonNegativeOrNull($step, "out");
+        if($out !== null){
+            $command = $command->out($out);
+        }
         $rgb = self::intList($step, "color", 3, 0, 255);
-
-        $timeline->add(
-            function(CameraSession $session) use ($in, $stay, $out, $rgb) : void{
-                $builder = new CameraFadeBuilder($session);
-
-                if($in !== null){
-                    $builder->in($in);
-                }
-                if($stay !== null){
-                    $builder->stay($stay);
-                }
-                if($out !== null){
-                    $builder->out($out);
-                }
-                if($rgb !== null){
-                    $builder->color(new Color($rgb[0], $rgb[1], $rgb[2]));
-                }
-
-                $builder->send();
-            }
-        );
+        return $rgb === null ? $command : $command->rgb($rgb[0], $rgb[1], $rgb[2]);
     }
 
     /**
-     * Adds a "fov" step to the timeline.
+     * Parses a "fov" step.
      *
      * Schema: set (degrees), clear (bool), ease: { type, duration }
      *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
+     * @param array<mixed> $step
      */
-    private static function addFovStep(CameraTimeline $timeline, array $step) : void{
+    private static function parseFov(array $step) : CameraFov{
         $set = self::floatOrNull($step, "set");
-        $clear = self::flag($step, "clear");
         $ease = self::parseEase($step);
 
-        $timeline->add(
-            function(CameraSession $session) use ($set, $clear, $ease) : void{
-                $builder = new CameraFovBuilder($session);
-
-                if($set !== null){
-                    $builder->set($set);
-                }
-                if($clear){
-                    $builder->clear();
-                }
-                if($ease !== null){
-                    $builder->ease($ease[0], $ease[1]);
-                }
-
-                $builder->send();
-            }
-        );
+        $command = self::flag($step, "clear") ? CameraFov::clear() : CameraFov::set($set ?? 70.0);
+        return $ease === null ? $command : $command->ease($ease[0], $ease[1]);
     }
 
     /**
-     * Adds a "fog" step to the timeline.
+     * Parses a "fog" step into one command for each removal, followed by one for each push.
      *
      * Schema:
      *  - push: array of { fogId: string, userProvidedId?: string } (userProvidedId defaults to fogId)
      *  - remove: array of userProvidedId strings
      *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
+     * @param array<mixed> $step
+     *
+     * @return list<CameraFog>
      */
-    private static function addFogStep(CameraTimeline $timeline, array $step) : void{
-        $remove = [];
+    private static function parseFog(array $step) : array{
+        $commands = [];
         foreach(self::list($step, "remove") as $i => $item){
-            $remove[] = self::scalarString($item, "remove[$i]");
+            $commands[] = CameraFog::remove(self::scalarString($item, "remove[$i]"));
         }
-
-        /** @var list<array{string, ?string}> $push [fogId, userProvidedId] */
-        $push = [];
         foreach(self::list($step, "push") as $i => $item){
             if(!is_array($item)){
                 throw new \InvalidArgumentException("'push[$i]' must be an object, got " . get_debug_type($item));
             }
-            $push[] = [self::requireString($item, "fogId"), self::stringOrNull($item, "userProvidedId")];
+            $commands[] = CameraFog::push(
+                self::requireString($item, "fogId"),
+                self::stringOrNull($item, "userProvidedId")
+            );
         }
-
-        $timeline->add(
-            function(CameraSession $session) use ($push, $remove) : void{
-                $builder = new CameraFogBuilder($session);
-
-                foreach($remove as $userProvidedId){
-                    $builder->remove($userProvidedId);
-                }
-                foreach($push as [$fogId, $userProvidedId]){
-                    $builder->push($fogId, $userProvidedId);
-                }
-
-                $builder->send();
-            }
-        );
+        return $commands;
     }
 
     /**
-     * Adds a "target" step to the timeline.
+     * Parses a "target" step.
      *
      * Schema: entityId (omit to clear the target), offset [x, y, z]
      *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
+     * @param array<mixed> $step
      */
-    private static function addTargetStep(CameraTimeline $timeline, array $step) : void{
+    private static function parseTarget(array $step) : CameraTarget{
         $entityId = self::intOrNull($step, "entityId");
         $offset = self::vector3($step, "offset");
-
-        $timeline->add(
-            function(CameraSession $session) use ($entityId, $offset) : void{
-                $builder = new CameraTargetBuilder($session);
-                $builder->entityId($entityId);
-                if($offset !== null){
-                    $builder->offset($offset);
-                }
-                $builder->send();
-            }
-        );
-    }
-
-    /**
-     * Adds an "attachToEntity" step to the timeline (by runtime ID).
-     *
-     * Schema: entityId (or its alias runtimeId)
-     *
-     * @param CameraTimeline $timeline
-     * @param array<mixed>   $step
-     */
-    private static function addAttachToEntityStep(CameraTimeline $timeline, array $step) : void{
-        $runtimeId = self::intOrNull($step, "entityId") ?? self::intOrNull($step, "runtimeId")
-            ?? throw new \InvalidArgumentException("'entityId' is required");
-        $timeline->attachToEntity($runtimeId);
+        if($entityId === null){
+            return CameraTarget::remove();
+        }
+        $command = CameraTarget::entity($entityId);
+        return $offset === null ? $command : $command->offset($offset);
     }
 
     /**
      * Parses the optional `ease` object `{ "type": int|string, "duration": float }` of a step.
      *
      * The type may be a vanilla name (e.g. "linear", "in_out_sine"; matching the names used by the `/camera` command,
-     * case-insensitive) or the ordinal of the {@see CameraSetInstructionEaseType} case (0 = linear, 1 = spring, ...).
+     * case-insensitive) or the ordinal of the {@see EaseType} case (0 = linear, 1 = spring, ...).
      *
      * @param array<mixed> $step
      *
-     * @return array{CameraSetInstructionEaseType, float}|null [easeType, duration], or null without an `ease` object
+     * @return array{EaseType, float}|null [easeType, duration], or null without an `ease` object
      */
     private static function parseEase(array $step) : ?array{
         $ease = $step["ease"] ?? null;
@@ -460,16 +351,16 @@ final class CameraTimelineParser{
             throw new \InvalidArgumentException("'ease' must be an object, got " . get_debug_type($ease));
         }
 
-        $type = $ease["type"] ?? CameraSetInstructionEaseType::LINEAR;
-        if($type instanceof CameraSetInstructionEaseType){
+        $type = $ease["type"] ?? EaseType::LINEAR->value;
+        if($type instanceof EaseType){
             $easeType = $type;
         }elseif(is_string($type) && !is_numeric($type)){
-            $easeType = CameraSetInstructionEaseType::tryFrom(strtolower($type))
+            $easeType = EaseType::tryFrom(strtolower($type))
                 ?? throw new \InvalidArgumentException("Invalid ease type: " . $type);
         }elseif(is_int($type) || is_float($type) || is_string($type)){
             try{
-                $easeType = CameraSetInstructionEaseType::fromOrdinal((int) $type);
-            }catch(PacketDecodeException){
+                $easeType = EaseType::fromOrdinal((int) $type);
+            }catch(\InvalidArgumentException){
                 throw new \InvalidArgumentException("Invalid ease type: " . var_export($type, true));
             }
         }else{
@@ -483,14 +374,14 @@ final class CameraTimelineParser{
      *
      * @param array<mixed> $step
      */
-    private static function parseShakeType(array $step) : int{
+    private static function parseShakeType(array $step) : ShakeType{
         $type = $step["shakeType"] ?? null;
         if(is_string($type)){
             $type = strtolower($type);
         }
         return match($type){
-            null, "positional", CameraShakePacket::TYPE_POSITIONAL => CameraShakePacket::TYPE_POSITIONAL,
-            "rotational", CameraShakePacket::TYPE_ROTATIONAL => CameraShakePacket::TYPE_ROTATIONAL,
+            null, "positional", 0 => ShakeType::POSITIONAL,
+            "rotational", 1 => ShakeType::ROTATIONAL,
             default => throw new \InvalidArgumentException("Invalid shake type: " . var_export($type, true))
         };
     }

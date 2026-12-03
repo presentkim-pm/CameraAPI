@@ -28,9 +28,10 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\marker;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\type\EaseType;
 use pocketmine\math\Vector3;
-use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\player\Player;
 
@@ -199,9 +200,7 @@ final readonly class CameraMarker{
      * an ease (transition) so the camera moves smoothly to this pose.
      *
      * @param CameraSession $session      The session to apply this marker's position and rotation to.
-     * @param CameraSetInstructionEaseType|null $easeType Easing type (e.g. {@see CameraSetInstructionEaseType::LINEAR});
-     *                                                    null to skip
-     *                                    ease.
+     * @param EaseType|null $easeType     Easing type (e.g. {@see EaseType::LINEAR}); null to skip ease.
      * @param float|null    $easeDuration Duration of the transition in seconds; used only when $easeType is not null.
      *
      * @return CameraSession The same session for chaining.
@@ -210,23 +209,22 @@ final readonly class CameraMarker{
      */
     public function applyToSession(
         CameraSession $session,
-        ?CameraSetInstructionEaseType $easeType = null,
+        ?EaseType $easeType = null,
         ?float $easeDuration = null
     ) : CameraSession{
         $this->assertAlive();
 
         $location = $this->entity->getLocation();
 
-        $builder = $session->set()
-                           ->preset(CameraPresetRegistry::PRESET_FREE)
-                           ->position($this->entity->getEyePos())
-                           ->rotation($location->pitch, $location->yaw);
+        $command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
+            ->position($this->entity->getEyePos())
+            ->rotation($location->pitch, $location->yaw);
 
         if($easeType !== null && $easeDuration !== null && $easeDuration > 0.0){
-            $builder->ease($easeType, $easeDuration);
+            $command = $command->ease($easeType, $easeDuration);
         }
 
-        return $builder->send();
+        return $session->apply($command);
     }
 
     /**

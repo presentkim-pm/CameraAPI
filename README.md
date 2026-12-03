@@ -666,8 +666,11 @@ $timeline->play($player);
 - Seconds are converted to ticks (20 per second) by **rounding**, not truncating: `wait(0.7)->wait(0.1)` is 16 ticks.
 - Steps that fall on the same tick always run in the order they were added.
 - A looping timeline restarts after the steps of its last tick have run.
-- If a step stops the session (`stop()`, `reset()`) or plays another timeline on it, the remaining steps of the same
-  tick and the loop restart do not run.
+- If a scheduled step (after a `wait()`) stops the session (`stop()`, `reset()`) or plays another timeline on it, the
+  remaining steps of the same tick and the loop restart do not run.
+- Steps at the very start (before the first `wait()`) can play another timeline to chain timelines: the rest of the
+  timeline keeps running, so `->add(fn($s) => $intro->play($s))->wait(3.0)->add(fn($s) => $main->play($s))` works.
+  Only `stop()` or a failing step ends it there.
 
 To loop a timeline indefinitely until you clear/stop the camera session:
 

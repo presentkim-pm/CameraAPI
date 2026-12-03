@@ -82,7 +82,7 @@ final readonly class DeferredCommand implements CameraCommand{
      *                                                                 of {@see CameraSession::apply()}.
      * @param RegistryReference                       ...$requirements The registry entries the created commands need.
      *
-     * @return self
+     * @return self A command that creates the real command each time it is applied.
      * @throws \LogicException When the command is applied, if the factory does not return a {@see CameraCommand}.
      */
     public static function of(\Closure $factory, RegistryReference ...$requirements) : self{
@@ -92,7 +92,7 @@ final readonly class DeferredCommand implements CameraCommand{
     /**
      * Returns the entries named in {@see of()}.
      *
-     * @return list<RegistryReference>
+     * @return list<RegistryReference> The references that were passed to {@see of()}.
      */
     public function getRequirements() : array{
         return $this->requirements;

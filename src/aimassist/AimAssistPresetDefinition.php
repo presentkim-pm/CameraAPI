@@ -105,41 +105,53 @@ final readonly class AimAssistPresetDefinition{
     }
 
     /**
-     * @return list<string>
+     * Returns the blocks that are never targeted.
+     *
+     * @return list<string> The block identifiers.
      */
     public function getExclusionBlocks() : array{
         return $this->exclusionBlocks;
     }
 
     /**
-     * @return list<string>
+     * Returns the entities that are never targeted.
+     *
+     * @return list<string> The entity identifiers.
      */
     public function getExclusionEntities() : array{
         return $this->exclusionEntities;
     }
 
     /**
-     * @return list<string>
+     * Returns the block tags that are never targeted.
+     *
+     * @return list<string> The block tags.
      */
     public function getExclusionBlockTags() : array{
         return $this->exclusionBlockTags;
     }
 
     /**
-     * @return list<string>
+     * Returns the entity type families that are never targeted.
+     *
+     * @return list<string> The entity type families.
      */
     public function getExclusionEntityTypeFamilies() : array{
         return $this->exclusionEntityTypeFamilies;
     }
 
     /**
-     * @return list<string>
+     * Returns the items that may target liquids.
+     *
+     * @return list<string> The item identifiers.
      */
     public function getLiquidTargetingList() : array{
         return $this->liquidTargetingList;
     }
 
     /**
+     * Returns the category of each item that has its own setting.
+     *
      * @return array<string, string> Item identifier => (lowercase) category name.
      */
     public function getItemSettings() : array{
@@ -167,7 +179,7 @@ final readonly class AimAssistPresetDefinition{
     /**
      * Returns the names of the categories this preset refers to.
      *
-     * @return list<string>
+     * @return list<string> The category names, one for each item setting and for the two defaults that are set.
      */
     public function getReferencedCategories() : array{
         $names = array_values($this->itemSettings);

@@ -122,7 +122,7 @@ final readonly class RegistryReference{
     /**
      * Returns the names that are registered in the registry of this reference.
      *
-     * @return list<string>
+     * @return list<string> The normalized names, in the order of the registry.
      */
     public function getRegisteredNames() : array{
         return array_keys(match($this->kind){

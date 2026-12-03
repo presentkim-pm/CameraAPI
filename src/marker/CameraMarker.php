@@ -60,7 +60,7 @@ final readonly class CameraMarker{
      * entity is closed by something else (for example its world being unloaded). The other methods of this class
      * throw a LogicException for a marker that is not alive.
      *
-     * @return bool
+     * @return bool True while the marker is in the world.
      */
     public function isAlive() : bool{
         return !$this->entity->isClosed() && !$this->entity->isFlaggedForDespawn();

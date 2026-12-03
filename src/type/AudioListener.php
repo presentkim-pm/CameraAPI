@@ -42,7 +42,7 @@ enum AudioListener{
      *
      * @param string $name Name of the case.
      *
-     * @return self
+     * @return self The audio listener with that name.
      * @throws \InvalidArgumentException If no audio listener has that name.
      */
     public static function fromName(string $name) : self{

@@ -63,7 +63,7 @@ enum ControlScheme{
      *
      * @param string $name Name of the case.
      *
-     * @return self
+     * @return self The control scheme with that name.
      * @throws \InvalidArgumentException If no control scheme has that name.
      */
     public static function fromName(string $name) : self{

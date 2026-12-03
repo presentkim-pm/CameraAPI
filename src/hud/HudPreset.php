@@ -63,7 +63,7 @@ final readonly class HudPreset{
      * @param string     $name       Name of the preset (case-insensitive).
      * @param HudElement ...$visible The elements that are shown; every other element is hidden.
      *
-     * @return self
+     * @return self The new preset.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function create(string $name, HudElement ...$visible) : self{
@@ -76,7 +76,7 @@ final readonly class HudPreset{
      * @param string     $name    Name of the preset (case-insensitive).
      * @param HudElement ...$hidden The elements that are hidden.
      *
-     * @return self
+     * @return self The new preset.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function createHiding(string $name, HudElement ...$hidden) : self{
@@ -96,7 +96,7 @@ final readonly class HudPreset{
     /**
      * Returns the elements this preset shows, in the order of {@see HudElement::cases()}.
      *
-     * @return list<HudElement>
+     * @return list<HudElement> The visible elements, each once.
      */
     public function getVisibleElements() : array{
         return $this->visibleElements;

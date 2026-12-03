@@ -78,7 +78,9 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: the aim assist presets and categories that the overrides name.
+     *
+     * @return list<RegistryReference> One reference per preset and per category of every override.
      */
     public function getRequirements() : array{
         $references = [];

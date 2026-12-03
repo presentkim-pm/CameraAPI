@@ -42,6 +42,8 @@ final readonly class PresetAimAssist{
     private ?string $presetId;
 
     /**
+     * Creates the aim assist settings. A value that is null is not set, so it is inherited from the parent preset.
+     *
      * @param string|null           $presetId   Name of an aim assist preset registered in
      *                                          {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry}
      *                                          (case-insensitive, stored in lowercase).

@@ -85,7 +85,7 @@ final readonly class CameraSet implements CameraCommand{
      * @param string $preset Name of a preset in {@see CameraPresetRegistry}, e.g.
      *                       {@see CameraPresetRegistry::PRESET_FREE}. It is looked up when the command is applied.
      *
-     * @return self
+     * @return self A new command for the preset.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function preset(string $preset) : self{
@@ -373,7 +373,7 @@ final readonly class CameraSet implements CameraCommand{
     /**
      * Sets the view offset relative to the screen center.
      *
-     * @param Vector2 $offset
+     * @param Vector2 $offset The offset as (x, y), relative to the center of the screen.
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
@@ -398,7 +398,7 @@ final readonly class CameraSet implements CameraCommand{
     /**
      * Sets the offset relative to the entity's position.
      *
-     * @param Vector3 $offset
+     * @param Vector3 $offset The offset in blocks from the position of the entity.
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
@@ -524,7 +524,9 @@ final readonly class CameraSet implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: the camera preset it is built with.
+     *
+     * @return list<RegistryReference> One reference to the camera preset.
      */
     public function getRequirements() : array{
         return [RegistryReference::cameraPreset($this->preset)];

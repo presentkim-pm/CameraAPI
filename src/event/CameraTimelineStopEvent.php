@@ -51,6 +51,8 @@ final class CameraTimelineStopEvent extends PlayerEvent{
     public const REASON_DISABLED = "disabled";
 
     /**
+     * Creates the event. A run calls this when it stops early; plugins only listen.
+     *
      * @param Player         $player The player of the run.
      * @param TimelineRun    $run    The run that ended.
      * @param self::REASON_* $reason Why the run ended.
@@ -75,7 +77,7 @@ final class CameraTimelineStopEvent extends PlayerEvent{
     /**
      * One of the REASON_* constants.
      *
-     * @return self::REASON_*
+     * @return self::REASON_* The reason of the stop.
      */
     public function getReason() : string{
         return $this->reason;

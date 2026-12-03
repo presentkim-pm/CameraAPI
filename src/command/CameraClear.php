@@ -52,7 +52,9 @@ final readonly class CameraClear implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

@@ -140,7 +140,7 @@ final readonly class CameraAimAssist implements CameraCommand{
     /**
      * Sets how the target is chosen.
      *
-     * @param AimAssistTargetMode $mode
+     * @param AimAssistTargetMode $mode Whether the target is chosen by the angle or by the distance.
      *
      * @return self A new command; this one is not changed.
      */
@@ -151,7 +151,7 @@ final readonly class CameraAimAssist implements CameraCommand{
     /**
      * Sets whether the client renders the debug view of the aim assist.
      *
-     * @param bool $show
+     * @param bool $show True to show the debug overlay of the aim assist.
      *
      * @return self A new command; this one is not changed.
      */
@@ -160,7 +160,9 @@ final readonly class CameraAimAssist implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: the aim assist preset of {@see preset()}.
+     *
+     * @return list<RegistryReference> One reference, or an empty list for a command that clears the aim assist.
      */
     public function getRequirements() : array{
         return $this->preset === null ? [] : [RegistryReference::aimAssistPreset($this->preset)];

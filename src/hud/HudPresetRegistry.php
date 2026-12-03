@@ -65,7 +65,7 @@ final class HudPresetRegistry{
     /**
      * Registers a HUD preset.
      *
-     * @param HudPreset $preset
+     * @param HudPreset $preset The preset to add; its name must not be registered yet.
      *
      * @throws \InvalidArgumentException If a preset with that name is already registered.
      */

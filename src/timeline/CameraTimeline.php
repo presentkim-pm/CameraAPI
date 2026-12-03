@@ -78,6 +78,7 @@ final class CameraTimeline{
     private ?string $name = null;
     private bool $loop = false;
 
+    /** Creates an empty timeline. {@see \kim\present\cameraapi\Camera::timeline()} does the same. */
     public function __construct(){}
 
     /**

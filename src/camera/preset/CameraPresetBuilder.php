@@ -79,7 +79,7 @@ final class CameraPresetBuilder{
      *
      * @param string $name The unique name for the new preset (e.g., "myplugin:topdown"); case-insensitive.
      *
-     * @return self
+     * @return self A new builder without any value set.
      */
     public static function create(string $name) : self{
         return new self($name);
@@ -90,7 +90,7 @@ final class CameraPresetBuilder{
      *
      * @param string $parent The name of the parent preset to inherit from.
      *
-     * @return self
+     * @return self This builder.
      */
     public function parent(string $parent) : self{
         $this->parent = $parent;
@@ -100,9 +100,9 @@ final class CameraPresetBuilder{
     /**
      * Sets the position of the camera (a shorthand for {@see x()}, {@see y()} and {@see z()}).
      *
-     * @param Vector3 $position
+     * @param Vector3 $position The position; its three components replace x, y and z.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
@@ -117,9 +117,9 @@ final class CameraPresetBuilder{
     /**
      * X coordinate of the camera relative to the target/origin.
      *
-     * @param ?float $x
+     * @param ?float $x The X coordinate, relative to the target or the origin. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
@@ -131,9 +131,9 @@ final class CameraPresetBuilder{
     /**
      * Y coordinate of the camera relative to the target/origin.
      *
-     * @param ?float $y
+     * @param ?float $y The Y coordinate, relative to the target or the origin. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
@@ -145,9 +145,9 @@ final class CameraPresetBuilder{
     /**
      * Z coordinate of the camera relative to the target/origin.
      *
-     * @param ?float $z
+     * @param ?float $z The Z coordinate, relative to the target or the origin. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
@@ -161,7 +161,7 @@ final class CameraPresetBuilder{
      *
      * @param ?float $pitch Degrees from -90 (up) to 90 (down); null to inherit it.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is outside of -90 to 90, NaN or infinite.
      */
@@ -173,9 +173,9 @@ final class CameraPresetBuilder{
     /**
      * Yaw (horizontal rotation) of the camera.
      *
-     * @param ?float $yaw
+     * @param ?float $yaw The yaw in degrees. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
@@ -187,9 +187,9 @@ final class CameraPresetBuilder{
     /**
      * Rotation speed of the camera.
      *
-     * @param ?float $rotationSpeed
+     * @param ?float $rotationSpeed The speed, 0 or more. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
@@ -203,9 +203,9 @@ final class CameraPresetBuilder{
     /**
      * Whether the camera snaps to the target entity.
      *
-     * @param ?bool $snapToTarget
+     * @param ?bool $snapToTarget True to snap the camera to the target entity. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      */
     public function snapToTarget(?bool $snapToTarget) : self{
         $this->snapToTarget = $snapToTarget;
@@ -215,9 +215,9 @@ final class CameraPresetBuilder{
     /**
      * Horizontal rotation limit as (min, max).
      *
-     * @param ?Vector2 $horizontalRotationLimit
+     * @param ?Vector2 $horizontalRotationLimit The (min, max) limit in degrees. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
@@ -232,9 +232,9 @@ final class CameraPresetBuilder{
     /**
      * Vertical rotation limit as (min, max).
      *
-     * @param ?Vector2 $verticalRotationLimit
+     * @param ?Vector2 $verticalRotationLimit The (min, max) limit in degrees. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
@@ -249,9 +249,9 @@ final class CameraPresetBuilder{
     /**
      * Whether the camera keeps targeting the entity.
      *
-     * @param ?bool $continueTargeting
+     * @param ?bool $continueTargeting True to keep targeting the entity. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      */
     public function continueTargeting(?bool $continueTargeting) : self{
         $this->continueTargeting = $continueTargeting;
@@ -261,9 +261,9 @@ final class CameraPresetBuilder{
     /**
      * Radius for checking block collisions (listeners).
      *
-     * @param ?float $blockListeningRadius
+     * @param ?float $blockListeningRadius The radius in blocks, 0 or more. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
@@ -277,9 +277,9 @@ final class CameraPresetBuilder{
     /**
      * View offset from the center of the screen.
      *
-     * @param ?Vector2 $viewOffset
+     * @param ?Vector2 $viewOffset The offset as (x, y). Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
@@ -294,9 +294,9 @@ final class CameraPresetBuilder{
     /**
      * Offset from the entity's position.
      *
-     * @param ?Vector3 $entityOffset
+     * @param ?Vector3 $entityOffset The offset in blocks. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
@@ -311,9 +311,9 @@ final class CameraPresetBuilder{
     /**
      * Camera radius (distance from the pivot).
      *
-     * @param ?float $radius
+     * @param ?float $radius The radius in blocks, 0 or more. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is negative, NaN or infinite.
      */
@@ -325,9 +325,9 @@ final class CameraPresetBuilder{
     /**
      * Minimum yaw limit.
      *
-     * @param ?float $yawLimitMin
+     * @param ?float $yawLimitMin The minimum yaw in degrees. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
@@ -341,9 +341,9 @@ final class CameraPresetBuilder{
     /**
      * Maximum yaw limit.
      *
-     * @param ?float $yawLimitMax
+     * @param ?float $yawLimitMax The maximum yaw in degrees. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If the value is NaN or infinite.
      */
@@ -357,9 +357,10 @@ final class CameraPresetBuilder{
     /**
      * Where sounds are heard from. Not set by default (null), so the preset inherits the value of its parent.
      *
-     * @param ?AudioListener $audioListener
+     * @param ?AudioListener $audioListener Where sounds are heard from, the camera or the player. Null inherits it from
+     *                                      the parent.
      *
-     * @return self
+     * @return self This builder.
      */
     public function audioListener(?AudioListener $audioListener) : self{
         $this->audioListener = $audioListener;
@@ -369,9 +370,9 @@ final class CameraPresetBuilder{
     /**
      * Whether player effects are rendered.
      *
-     * @param ?bool $playerEffects
+     * @param ?bool $playerEffects True to render player effects. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      */
     public function playerEffects(?bool $playerEffects) : self{
         $this->playerEffects = $playerEffects;
@@ -381,9 +382,9 @@ final class CameraPresetBuilder{
     /**
      * Aim assist settings of the preset.
      *
-     * @param ?PresetAimAssist $aimAssist
+     * @param ?PresetAimAssist $aimAssist The aim assist settings. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      */
     public function aimAssist(?PresetAimAssist $aimAssist) : self{
         $this->aimAssist = $aimAssist;
@@ -393,9 +394,9 @@ final class CameraPresetBuilder{
     /**
      * Control scheme (input controls) of the preset.
      *
-     * @param ?ControlScheme $controlScheme
+     * @param ?ControlScheme $controlScheme The control scheme. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      */
     public function controlScheme(?ControlScheme $controlScheme) : self{
         $this->controlScheme = $controlScheme;
@@ -405,9 +406,9 @@ final class CameraPresetBuilder{
     /**
      * Whether the starting rotation is inherited from the previous camera (Bedrock 1.26.60+).
      *
-     * @param bool $applyInheritedStartingRotation
+     * @param bool $applyInheritedStartingRotation True to take the starting rotation over from the previous camera.
      *
-     * @return self
+     * @return self This builder.
      */
     public function applyInheritedStartingRotation(bool $applyInheritedStartingRotation) : self{
         $this->applyInheritedStartingRotation = $applyInheritedStartingRotation;
@@ -417,9 +418,9 @@ final class CameraPresetBuilder{
     /**
      * Starting rotation as (pitch, yaw) (Bedrock 1.26.60+); null to not set it.
      *
-     * @param ?Vector2 $startingRotation
+     * @param ?Vector2 $startingRotation The rotation as (pitch, yaw) in degrees. Null inherits it from the parent.
      *
-     * @return self
+     * @return self This builder.
      *
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
@@ -450,7 +451,7 @@ final class CameraPresetBuilder{
      * Pass the result to {@see CameraPresetRegistry::register()} to make the preset usable by the cameras. The
      * registry checks that the parent is registered.
      *
-     * @return CameraPresetDefinition
+     * @return CameraPresetDefinition The immutable definition, ready for {@see CameraPresetRegistry::register()}.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public function build() : CameraPresetDefinition{

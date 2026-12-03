@@ -70,7 +70,7 @@ final readonly class CameraSpline implements CameraCommand{
      * @param Vector3 $first  The first point of the path.
      * @param Vector3 $second The second point of the path.
      *
-     * @return self
+     * @return self A new command that holds the two points.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
      */
     public static function create(Vector3 $first, Vector3 $second) : self{
@@ -101,7 +101,7 @@ final readonly class CameraSpline implements CameraCommand{
     /**
      * Sets the ease of the whole path.
      *
-     * @param EaseType $type
+     * @param EaseType $type The ease that is used between all points.
      *
      * @return self A new command; this one is not changed.
      */
@@ -112,7 +112,7 @@ final readonly class CameraSpline implements CameraCommand{
     /**
      * Adds a point to the end of the path.
      *
-     * @param Vector3 $point
+     * @param Vector3 $point The point to add, in world coordinates.
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
@@ -166,7 +166,9 @@ final readonly class CameraSpline implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: the `minecraft:free` camera preset that a spline is sent with.
+     *
+     * @return list<RegistryReference> One reference to the `minecraft:free` camera preset.
      */
     public function getRequirements() : array{
         return [RegistryReference::cameraPreset(CameraPresetRegistry::PRESET_FREE)];

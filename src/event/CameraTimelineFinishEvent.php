@@ -42,6 +42,12 @@ use pocketmine\player\Player;
  */
 final class CameraTimelineFinishEvent extends PlayerEvent{
 
+    /**
+     * Creates the event. The session of the run calls this when the run finishes; plugins only listen.
+     *
+     * @param Player $player The player of the run.
+     * @param TimelineRun $run The run that finished.
+     */
     public function __construct(
         Player $player,
         private readonly TimelineRun $run

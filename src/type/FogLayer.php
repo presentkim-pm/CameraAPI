@@ -33,6 +33,8 @@ namespace kim\present\cameraapi\type;
 final readonly class FogLayer{
 
     /**
+     * Creates a fog layer; CameraAPI creates them when a {@see \kim\present\cameraapi\command\CameraFog} is applied.
+     *
      * @param string $fogId          Vanilla or resource pack fog ID, e.g. "minecraft:fog_hell".
      * @param string $userProvidedId ID used to remove the layer again, see
      *                               {@see \kim\present\cameraapi\command\CameraFog::remove()}.

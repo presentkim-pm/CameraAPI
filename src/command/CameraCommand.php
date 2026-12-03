@@ -57,7 +57,7 @@ interface CameraCommand{
      * Returns the registry entries this command needs, so that they can be checked ahead of time (a timeline checks
      * them when it starts playing).
      *
-     * @return list<RegistryReference>
+     * @return list<RegistryReference> One reference per registry entry; empty if the command needs none.
      */
     public function getRequirements() : array;
 

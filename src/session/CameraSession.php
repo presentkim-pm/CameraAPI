@@ -99,7 +99,7 @@ final class CameraSession{
      *
      * @param CameraCommand ...$commands The commands to apply.
      *
-     * @return self
+     * @return self This session, for chaining.
      *
      * @throws \InvalidArgumentException If a command refers to a registry entry that is not registered. The commands
      *                                   before it have been applied.
@@ -115,7 +115,7 @@ final class CameraSession{
      * Returns the fog stack last sent to the client through {@see \kim\present\cameraapi\command\CameraFog}, the
      * bottom layer first.
      *
-     * @return list<FogLayer>
+     * @return list<FogLayer> The layers, bottom first; an empty list when there is no fog.
      */
     public function getFogStack() : array{
         return $this->internals->getFogStack();
@@ -135,7 +135,7 @@ final class CameraSession{
      * {@see \kim\present\cameraapi\command\CameraFov::clear()} and
      * {@see \kim\present\cameraapi\command\CameraAttach::clear()}.
      *
-     * @return self
+     * @return self This session, for chaining.
      */
     public function clear() : self{
         return $this->apply(CameraClear::create());
@@ -154,7 +154,7 @@ final class CameraSession{
      * Used when the plugin is disabled, so players are not left with a frozen camera, leftover fog layers or a
      * hidden HUD once nothing is controlling them anymore.
      *
-     * @return self
+     * @return self This session, for chaining.
      */
     public function reset() : self{
         $this->internals->reset();
@@ -206,7 +206,7 @@ final class CameraSession{
      * Returns the HUD elements that are visible after the last {@see \kim\present\cameraapi\command\CameraHud}, or
      * null if the HUD was never changed through this session.
      *
-     * @return list<HudElement>|null
+     * @return list<HudElement>|null The visible elements, or null if the HUD was never changed.
      */
     public function getVisibleHudElements() : ?array{
         return $this->internals->getHudElements();
@@ -245,7 +245,7 @@ final class CameraSession{
      * the session forgets it. A fade and a shake are not
      * repeated.
      *
-     * @return self
+     * @return self This session, for chaining.
      */
     public function reapply() : self{
         $this->internals->reapply();

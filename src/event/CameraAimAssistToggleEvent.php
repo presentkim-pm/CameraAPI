@@ -41,6 +41,8 @@ use pocketmine\player\Player;
 final class CameraAimAssistToggleEvent extends PlayerEvent{
 
     /**
+     * Creates the event. CameraAPI calls this when the client reports the change; plugins only listen.
+     *
      * @param Player          $player         The player who changed the setting.
      * @param string          $presetId       Identifier of the preset the client reported about.
      * @param AimAssistAction $actionType     Whether the client set or cleared the preset.

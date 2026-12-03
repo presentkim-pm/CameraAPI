@@ -45,7 +45,7 @@ final readonly class CameraAttach implements CameraCommand{
      *
      * @param Entity|int $entity The entity, or its runtime ID. The ID of an entity is read now.
      *
-     * @return self
+     * @return self A new command that attaches the camera to the entity.
      */
     public static function entity(Entity|int $entity) : self{
         return new self($entity instanceof Entity ? $entity->getId() : $entity);
@@ -63,7 +63,9 @@ final readonly class CameraAttach implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

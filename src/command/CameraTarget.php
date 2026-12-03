@@ -50,7 +50,7 @@ final readonly class CameraTarget implements CameraCommand{
      *
      * @param Entity|int $entity The entity, or its runtime ID. The ID of an entity is read now.
      *
-     * @return self
+     * @return self A new command that tracks the entity.
      */
     public static function entity(Entity|int $entity) : self{
         return new self($entity instanceof Entity ? $entity->getId() : $entity, null);
@@ -68,7 +68,7 @@ final readonly class CameraTarget implements CameraCommand{
     /**
      * Sets an offset from the position of the entity.
      *
-     * @param Vector3 $offset
+     * @param Vector3 $offset The offset from the position of the entity, in blocks.
      *
      * @return self A new command; this one is not changed.
      * @throws \LogicException            If the command removes the target.
@@ -82,7 +82,9 @@ final readonly class CameraTarget implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

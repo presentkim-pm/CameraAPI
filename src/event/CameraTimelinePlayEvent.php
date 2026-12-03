@@ -47,6 +47,14 @@ use pocketmine\player\Player;
 final class CameraTimelinePlayEvent extends PlayerEvent implements Cancellable{
     use CancellableTrait;
 
+    /**
+     * Creates the event. {@see CameraTimeline::play()} calls this; plugins only listen.
+     *
+     * @param Player $player The player the timeline is played for.
+     * @param CameraSession $session The session of the player.
+     * @param CameraTimeline $timeline The timeline that is about to play.
+     * @param ?TimelineRun $replacedRun The run that the new one replaces, or null if the session has no run.
+     */
     public function __construct(
         Player $player,
         private readonly CameraSession $session,

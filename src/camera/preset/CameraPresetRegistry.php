@@ -49,11 +49,18 @@ use pocketmine\Server;
  */
 final class CameraPresetRegistry{
 
+    /** The first person view of the player. */
+
     public const PRESET_FIRST_PERSON = "minecraft:first_person";
+    /** A camera that follows the target at a fixed offset (see its view and entity offset). */
     public const PRESET_FIXED_BOOM = "minecraft:fixed_boom";
+    /** A camera that orbits the target at a distance (radius 10 by default). */
     public const PRESET_FOLLOW_ORBIT = "minecraft:follow_orbit";
+    /** A camera that is placed freely at a position and rotation, with no entity to follow. */
     public const PRESET_FREE = "minecraft:free";
+    /** The third person view from behind the player. */
     public const PRESET_THIRD_PERSON = "minecraft:third_person";
+    /** The third person view from the front of the player, looking back. */
     public const PRESET_THIRD_PERSON_FRONT = "minecraft:third_person_front";
 
     /** Number of vanilla presets, which hold the fixed positions 0 to 5 in the list. */
@@ -274,7 +281,7 @@ final class CameraPresetRegistry{
      *
      * @param string $name The case-insensitive name of the preset.
      *
-     * @return bool
+     * @return bool True if a preset is registered under the name.
      */
     public static function has(string $name) : bool{
         self::checkInit();

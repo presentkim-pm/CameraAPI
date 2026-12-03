@@ -45,16 +45,18 @@ final readonly class CameraControlScheme implements CameraCommand{
     /**
      * Creates a command that sets a control scheme.
      *
-     * @param ControlScheme $scheme
+     * @param ControlScheme $scheme The control scheme that the client switches to.
      *
-     * @return self
+     * @return self A new command that sets the control scheme.
      */
     public static function of(ControlScheme $scheme) : self{
         return new self($scheme);
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

@@ -67,7 +67,7 @@ final class AimAssistCategoryBuilder{
      *
      * @param string $name Name of the category, e.g. "myplugin:bosses" (case-insensitive).
      *
-     * @return self
+     * @return self A new builder.
      */
     public static function create(string $name) : self{
         return new self($name);
@@ -79,7 +79,7 @@ final class AimAssistCategoryBuilder{
      * @param string $identifier Entity identifier, e.g. "minecraft:zombie".
      * @param int    $priority   Priority of the entity.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the identifier is empty or the priority does not fit the protocol.
      */
     public function entity(string $identifier, int $priority) : self{
@@ -94,7 +94,7 @@ final class AimAssistCategoryBuilder{
      * @param string $identifier Block identifier, e.g. "minecraft:lever".
      * @param int    $priority   Priority of the block.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the identifier is empty or the priority does not fit the protocol.
      */
     public function block(string $identifier, int $priority) : self{
@@ -108,7 +108,7 @@ final class AimAssistCategoryBuilder{
      * @param string $tag      Block tag.
      * @param int    $priority Priority of the blocks with the tag.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the tag is empty or the priority does not fit the protocol.
      */
     public function blockTag(string $tag, int $priority) : self{
@@ -123,7 +123,7 @@ final class AimAssistCategoryBuilder{
      * @param string $family   Entity type family, e.g. "monster".
      * @param int    $priority Priority of the entities of the family.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the family is empty or the priority does not fit the protocol.
      */
     public function entityTypeFamily(string $family, int $priority) : self{
@@ -135,9 +135,9 @@ final class AimAssistCategoryBuilder{
     /**
      * Sets the priority of entities that are not listed.
      *
-     * @param int $priority
+     * @param int $priority Priority of entities that are not listed.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the priority does not fit the protocol.
      */
     public function defaultEntityPriority(int $priority) : self{
@@ -148,9 +148,9 @@ final class AimAssistCategoryBuilder{
     /**
      * Sets the priority of blocks that are not listed.
      *
-     * @param int $priority
+     * @param int $priority Priority of blocks that are not listed.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the priority does not fit the protocol.
      */
     public function defaultBlockPriority(int $priority) : self{
@@ -167,7 +167,7 @@ final class AimAssistCategoryBuilder{
      *
      * Pass the result to {@see AimAssistCategoryRegistry::register()}.
      *
-     * @return AimAssistCategoryDefinition
+     * @return AimAssistCategoryDefinition The immutable definition.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public function build() : AimAssistCategoryDefinition{

@@ -74,7 +74,9 @@ final class CameraTimelineParser{
      *
      * The handler gets the step data (everything of the step object, including `type`) and the timeline to add to. It
      * adds steps with the methods of the timeline, and throws an \InvalidArgumentException for data that is invalid;
-     * the message is then prefixed with the step like for the built-in types.
+     * the message is then prefixed with the step like for the built-in types (`steps[2] (sound): ...`). Any other
+     * exception (a \LogicException, a \Error) is not changed: it leaves {@see fromArray()} and {@see fromJson()} as
+     * it is, and no timeline is returned. The handler runs while the data is parsed, not when the timeline plays.
      *
      * Example: `CameraTimelineParser::registerStepType("sound", fn(array $data, CameraTimeline $timeline) => ...)`
      *
@@ -116,7 +118,7 @@ final class CameraTimelineParser{
      *
      * @param string $json A JSON object, see {@see fromArray()} for the schema.
      *
-     * @return CameraTimeline
+     * @return CameraTimeline The timeline; nothing is played yet.
      * @throws \InvalidArgumentException If the JSON is malformed, is not an object or contains an invalid step.
      */
     public static function fromJson(string $json) : CameraTimeline{
@@ -156,9 +158,9 @@ final class CameraTimelineParser{
      * warning in the log. There is no `include` or `then` step: timelines have no names to refer to, join them in code
      * with {@see CameraTimeline::include()} and {@see CameraTimeline::then()}.
      *
-     * @param array<mixed> $data
+     * @param array<mixed> $data The decoded object: `loop` and `steps`.
      *
-     * @return CameraTimeline
+     * @return CameraTimeline The timeline; nothing is played yet.
      * @throws \InvalidArgumentException If a value is missing, has the wrong type or is out of range. The message
      *                                   starts with the step, e.g. "steps[3] (set): ...".
      */

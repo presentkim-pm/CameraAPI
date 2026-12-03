@@ -122,7 +122,7 @@ final readonly class CameraFade implements CameraCommand{
     /**
      * Sets the fade color.
      *
-     * @param Color|DyeColor $color
+     * @param Color|DyeColor $color The color of the fade; a {@see DyeColor} stands for its color value.
      *
      * @return self A new command; this one is not changed.
      */
@@ -149,7 +149,9 @@ final readonly class CameraFade implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

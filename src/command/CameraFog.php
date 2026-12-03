@@ -67,7 +67,7 @@ final readonly class CameraFog implements CameraCommand{
      * @param string|null $userProvidedId ID to remove the layer again with {@see self::remove()}; defaults to the fog
      *                                    ID.
      *
-     * @return self
+     * @return self A new command that pushes a fog layer.
      * @throws \InvalidArgumentException If the fog ID or the ID to remove it with is empty.
      */
     public static function push(string $fogId, ?string $userProvidedId = null) : self{
@@ -83,7 +83,7 @@ final readonly class CameraFog implements CameraCommand{
      *
      * @param string $userProvidedId The ID the layer was pushed with.
      *
-     * @return self
+     * @return self A new command that removes the layers with that ID.
      * @throws \InvalidArgumentException If the ID is empty.
      */
     public static function remove(string $userProvidedId) : self{
@@ -110,7 +110,9 @@ final readonly class CameraFog implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

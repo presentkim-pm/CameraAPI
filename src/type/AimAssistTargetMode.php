@@ -42,7 +42,7 @@ enum AimAssistTargetMode{
      *
      * @param string $name Name of the case.
      *
-     * @return self
+     * @return self The target mode with that name.
      * @throws \InvalidArgumentException If no target mode has that name.
      */
     public static function fromName(string $name) : self{

@@ -78,7 +78,7 @@ final class CameraMarkerRegistry{
     /**
      * Returns the number of marker entities that are alive.
      *
-     * @return int
+     * @return int The number of living markers.
      */
     public static function count() : int{
         return count(self::$entities);

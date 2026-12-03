@@ -32,8 +32,13 @@ namespace kim\present\cameraapi\command;
  */
 enum RegistryKind{
 
+    /** A camera preset, see {@see \kim\present\cameraapi\camera\preset\CameraPresetRegistry}. */
+
     case CAMERA_PRESET;
+    /** An aim assist preset, see {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry}. */
     case AIM_ASSIST_PRESET;
+    /** An aim assist category, see {@see \kim\present\cameraapi\aimassist\AimAssistCategoryRegistry}. */
     case AIM_ASSIST_CATEGORY;
+    /** A HUD preset, see {@see \kim\present\cameraapi\hud\HudPresetRegistry}. */
     case HUD_PRESET;
 }

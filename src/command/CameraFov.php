@@ -52,7 +52,7 @@ final readonly class CameraFov implements CameraCommand{
      *
      * @param float $fov Field of view in degrees, greater than 0 and less than 180.
      *
-     * @return self
+     * @return self A new command that sets the field of view.
      * @throws \InvalidArgumentException If the value is NaN, infinite or outside of the range.
      */
     public static function set(float $fov) : self{
@@ -92,7 +92,9 @@ final readonly class CameraFov implements CameraCommand{
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

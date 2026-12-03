@@ -70,7 +70,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string $name Name of the preset, e.g. "myplugin:bosses" (case-insensitive).
      *
-     * @return self
+     * @return self A new builder.
      */
     public static function create(string $name) : self{
         return new self($name);
@@ -81,7 +81,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string ...$identifiers Block identifiers.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If an identifier is empty.
      */
     public function exclusionBlocks(string ...$identifiers) : self{
@@ -94,7 +94,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string ...$identifiers Entity identifiers.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If an identifier is empty.
      */
     public function exclusionEntities(string ...$identifiers) : self{
@@ -107,7 +107,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string ...$tags Block tags.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If a tag is empty.
      */
     public function exclusionBlockTags(string ...$tags) : self{
@@ -120,7 +120,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string ...$families Entity type families.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If a family is empty.
      */
     public function exclusionEntityTypeFamilies(string ...$families) : self{
@@ -136,7 +136,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string ...$identifiers Item identifiers.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If an identifier is empty.
      */
     public function liquidTargeting(string ...$identifiers) : self{
@@ -150,7 +150,7 @@ final class AimAssistPresetBuilder{
      * @param string $item     Item identifier.
      * @param string $category Name of an aim assist category.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the item or the category is empty.
      */
     public function itemSetting(string $item, string $category) : self{
@@ -163,7 +163,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string $category Name of an aim assist category.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the category is empty.
      */
     public function defaultItemSettings(string $category) : self{
@@ -176,7 +176,7 @@ final class AimAssistPresetBuilder{
      *
      * @param string $category Name of an aim assist category.
      *
-     * @return self
+     * @return self This builder.
      * @throws \InvalidArgumentException If the category is empty.
      */
     public function defaultHandSettings(string $category) : self{
@@ -206,7 +206,7 @@ final class AimAssistPresetBuilder{
      *
      * Pass the result to {@see AimAssistPresetRegistry::register()}.
      *
-     * @return AimAssistPresetDefinition
+     * @return AimAssistPresetDefinition The immutable definition.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public function build() : AimAssistPresetDefinition{

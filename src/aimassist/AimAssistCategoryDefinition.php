@@ -96,6 +96,8 @@ final readonly class AimAssistCategoryDefinition{
     }
 
     /**
+     * Returns the priority of each listed entity.
+     *
      * @return array<string, int> Entity identifier => priority, in the order that is sent to the client.
      */
     public function getEntities() : array{
@@ -103,6 +105,8 @@ final readonly class AimAssistCategoryDefinition{
     }
 
     /**
+     * Returns the priority of each listed block.
+     *
      * @return array<string, int> Block identifier => priority.
      */
     public function getBlocks() : array{
@@ -110,6 +114,8 @@ final readonly class AimAssistCategoryDefinition{
     }
 
     /**
+     * Returns the priority of each listed block tag.
+     *
      * @return array<string, int> Block tag => priority.
      */
     public function getBlockTags() : array{
@@ -117,6 +123,8 @@ final readonly class AimAssistCategoryDefinition{
     }
 
     /**
+     * Returns the priority of each listed entity type family.
+     *
      * @return array<string, int> Entity type family => priority.
      */
     public function getEntityTypeFamilies() : array{

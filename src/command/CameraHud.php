@@ -58,7 +58,7 @@ final readonly class CameraHud implements CameraCommand{
      * @param string $preset Name of a preset in {@see HudPresetRegistry}, e.g. {@see HudPresetRegistry::PRESET_CLEAR}.
      *                       It is looked up when the command is applied.
      *
-     * @return self
+     * @return self A new command that applies the preset.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function preset(string $preset) : self{
@@ -70,7 +70,7 @@ final readonly class CameraHud implements CameraCommand{
      *
      * @param HudElement ...$visible The elements that are shown; every other element is hidden.
      *
-     * @return self
+     * @return self A new command that shows only these elements.
      */
     public static function elements(HudElement ...$visible) : self{
         return new self(null, array_values($visible));
@@ -82,14 +82,16 @@ final readonly class CameraHud implements CameraCommand{
      *
      * Unlike {@see CameraHud::preset()} it needs no registry entry, so it cannot fail.
      *
-     * @return self
+     * @return self A command that shows every HUD element again.
      */
     public static function clear() : self{
         return new self(null, HudElement::cases());
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: the HUD preset of {@see preset()}.
+     *
+     * @return list<RegistryReference> One reference, or an empty list for {@see elements()} and {@see clear()}.
      */
     public function getRequirements() : array{
         return $this->preset === null ? [] : [RegistryReference::hudPreset($this->preset)];

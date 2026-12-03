@@ -32,18 +32,32 @@ namespace kim\present\cameraapi\type;
  */
 enum HudElement{
 
+    /** The paper doll: the small figure of the player (also shown in third person). */
+
     case PAPER_DOLL;
+    /** The armor points above the hotbar. */
     case ARMOR;
+    /** The tooltips and text hints, for example the name of the held item on first use. */
     case TOOLTIPS;
+    /** The on-screen buttons of the touch controls. */
     case TOUCH_CONTROLS;
+    /** The crosshair in the center of the screen. */
     case CROSSHAIR;
+    /** The hotbar. */
     case HOTBAR;
+    /** The hearts. */
     case HEALTH;
+    /** The experience bar and the level. */
     case XP;
+    /** The hunger bar. */
     case FOOD;
+    /** The air bubbles under water. */
     case AIR_BUBBLES;
+    /** The health of the ridden horse. */
     case HORSE_HEALTH;
+    /** The icons of the active status effects. */
     case STATUS_EFFECTS;
+    /** The name of the held item that fades in above the hotbar. */
     case ITEM_TEXT;
 
     /**
@@ -51,7 +65,7 @@ enum HudElement{
      *
      * @param string $name Name of the case.
      *
-     * @return self
+     * @return self The HUD element with that name.
      * @throws \InvalidArgumentException If no HUD element has that name.
      */
     public static function fromName(string $name) : self{

@@ -52,7 +52,7 @@ final readonly class CameraShake implements CameraCommand{
      * @param float     $duration  Duration in seconds, finite and 0 or more.
      * @param ShakeType $type      Which kind of shake.
      *
-     * @return self
+     * @return self A new command that starts the shake.
      * @throws \InvalidArgumentException If the intensity or duration is negative, NaN or infinite.
      */
     public static function start(
@@ -73,14 +73,16 @@ final readonly class CameraShake implements CameraCommand{
      *
      * @param ShakeType $type Which kind of shake to stop.
      *
-     * @return self
+     * @return self A new command that stops the shake.
      */
     public static function stop(ShakeType $type = ShakeType::POSITIONAL) : self{
         return new self(0.0, 0.0, $type, true);
     }
 
     /**
-     * @return list<RegistryReference>
+     * Returns the registry entries this command needs: none, because it names no preset.
+     *
+     * @return list<RegistryReference> An empty list.
      */
     public function getRequirements() : array{
         return [];

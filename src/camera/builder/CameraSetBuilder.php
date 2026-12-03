@@ -318,6 +318,18 @@ final class CameraSetBuilder{
     }
 
     /**
+     * Sets whether the client should discard the starting values (position, rotation, ...) of the preset.
+     *
+     * @param bool $remove True to remove the starting values; false (the default state) to keep them.
+     *
+     * @return self
+     */
+    public function removeIgnoreStartingValues(bool $remove = true) : self{
+        $this->removeIgnoreStartingValues = $remove;
+        return $this;
+    }
+
+    /**
      * Converts a local-space offset (relative to the player's yaw) into a world-space position.
      *
      * PMMP / Minecraft yaw convention:

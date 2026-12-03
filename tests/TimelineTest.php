@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
-use kim\present\cameraapi\Main;
 use kim\present\cameraapi\timeline\CameraTimelineParser;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
@@ -14,19 +13,8 @@ use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\PlayerFogPacket;
 use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
-use pocketmine\plugin\PluginBase;
-use pocketmine\scheduler\TaskScheduler;
 
-final class TimelineTest extends PacketTestCase{
-
-    protected function setUp() : void{
-        parent::setUp();
-
-        // Timelines look up the plugin's scheduler, even when every step is immediate
-        $main = (new \ReflectionClass(Main::class))->newInstanceWithoutConstructor();
-        (new \ReflectionProperty(PluginBase::class, 'scheduler'))->setValue($main, new TaskScheduler("test"));
-        Main::setInstance($main);
-    }
+final class TimelineTest extends TimelineTestCase{
 
     public function testJsonTimelinePlaysEncodablePackets() : void{
         $timeline = CameraTimelineParser::fromJson(json_encode([

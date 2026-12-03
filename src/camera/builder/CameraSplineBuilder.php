@@ -55,11 +55,10 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraSplineInstruction;
  *
  * Requires PocketMine-MP 5.42+ (BedrockProtocol 56+, Bedrock 1.26.10+).
  *
- * @deprecated Experimental. On Bedrock 1.26.0 (PocketMine-MP 5.40/5.41) the spline instruction was encoded
- *             without the rotation key-frame easing and the trailing identifier fields, which made the client drop
- *             the connection. Newer protocol versions encode those fields, but this builder has not yet been
- *             verified against a real client. Note that the spline identifier / load-from-JSON fields are always
- *             sent empty: the client reads them as optional values and only the empty encoding is compatible.
+ * @deprecated Experimental. Client disconnects were reported on Bedrock 1.26.0 (PocketMine-MP 5.40/5.41), and it has
+ *             not been verified against a real client on Bedrock 1.26.60. Note that the spline identifier /
+ *             load-from-JSON fields are always sent empty: the client reads them as optional values and only the
+ *             empty encoding is compatible.
  */
 final class CameraSplineBuilder{
 

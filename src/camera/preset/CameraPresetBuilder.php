@@ -416,7 +416,7 @@ class CameraPresetBuilder{
         ?CameraPresetAimAssist $aimAssist = null,
         ?ControlScheme $controlScheme = null,
         bool $applyInheritedStartingRotation = false,
-        ?Vector2 $startingRotation = null,
+        ?Vector2 $startingRotation = null
     ) : CameraPreset{
         return new CameraPreset(
             $name,

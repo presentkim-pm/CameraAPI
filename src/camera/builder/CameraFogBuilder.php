@@ -80,8 +80,8 @@ final class CameraFogBuilder{
      */
     public function push(string $fogId, ?string $userProvidedId = null) : self{
         $this->stack[] = [
-            'fogId' => $fogId,
-            'userProvidedId' => $userProvidedId ?? $fogId,
+            "fogId" => $fogId,
+            "userProvidedId" => $userProvidedId ?? $fogId
         ];
         return $this;
     }
@@ -96,7 +96,7 @@ final class CameraFogBuilder{
     public function remove(string $userProvidedId) : self{
         $this->stack = array_values(array_filter(
             $this->stack,
-            static fn(array $entry) : bool => $entry['userProvidedId'] !== $userProvidedId
+            static fn(array $entry) : bool => $entry["userProvidedId"] !== $userProvidedId
         ));
         return $this;
     }
@@ -119,7 +119,7 @@ final class CameraFogBuilder{
     public function send() : CameraSession{
         $this->session->setFogStack($this->stack);
         $fogLayers = array_map(
-            static fn(array $entry) : string => $entry['fogId'],
+            static fn(array $entry) : string => $entry["fogId"],
             $this->stack
         );
         $this->session->sendPacket(PlayerFogPacket::create($fogLayers));

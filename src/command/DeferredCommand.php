@@ -54,6 +54,13 @@ use kim\present\cameraapi\session\CameraSession;
  */
 final readonly class DeferredCommand implements CameraCommand{
 
+    /**
+     * A factory of another PHP file can return anything, so the result is checked when the command is applied.
+     *
+     * @var \Closure(CameraSession) : mixed
+     */
+    private \Closure $factory;
+
     /** @var list<RegistryReference> */
     private array $requirements;
 
@@ -61,7 +68,8 @@ final readonly class DeferredCommand implements CameraCommand{
      * @param \Closure(CameraSession) : CameraCommand $factory
      * @param list<RegistryReference>                 $requirements
      */
-    private function __construct(private \Closure $factory, array $requirements){
+    private function __construct(\Closure $factory, array $requirements){
+        $this->factory = $factory;
         $this->requirements = $requirements;
     }
 
@@ -75,6 +83,7 @@ final readonly class DeferredCommand implements CameraCommand{
      * @param RegistryReference                       ...$requirements The registry entries the created commands need.
      *
      * @return self
+     * @throws \LogicException When the command is applied, if the factory does not return a {@see CameraCommand}.
      */
     public static function of(\Closure $factory, RegistryReference ...$requirements) : self{
         return new self($factory, array_values($requirements));
@@ -90,12 +99,21 @@ final readonly class DeferredCommand implements CameraCommand{
     }
 
     /**
+     * @throws \LogicException If the factory returns something else than a {@see CameraCommand}.
+     *
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
         if($session->getPlayer() === null){
             return;
         }
-        ($this->factory)($session)->applyTo($session);
+        $command = ($this->factory)($session);
+        if(!$command instanceof CameraCommand){
+            throw new \LogicException(
+                "The factory of a DeferredCommand must return a CameraCommand, got " .
+                (is_object($command) ? $command::class : get_debug_type($command))
+            );
+        }
+        $command->applyTo($session);
     }
 }

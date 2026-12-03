@@ -297,6 +297,22 @@ final class CameraCommandTest extends PacketTestCase{
         self::assertSame([$this->session, $other], $received);
     }
 
+    public function testDeferredCommandRejectsAFactoryThatDoesNotReturnACommand() : void{
+        $command = DeferredCommand::of(static fn(CameraSession $session) => "not a command");
+
+        try{
+            $this->session->apply($command);
+            self::fail("Expected a LogicException");
+        }catch(\LogicException $e){
+            self::assertStringContainsString("must return a CameraCommand", $e->getMessage());
+            self::assertStringContainsString("string", $e->getMessage());
+        }
+        self::assertSame([], $this->sent);
+
+        $this->expectExceptionMessage("stdClass");
+        $this->session->apply(DeferredCommand::of(static fn(CameraSession $session) => new \stdClass()));
+    }
+
     public function testDeferredCommandReturnsTheGivenRequirements() : void{
         $none = DeferredCommand::of(static fn(CameraSession $session) : CameraCommand => CameraFade::create());
         self::assertSame([], $none->getRequirements());

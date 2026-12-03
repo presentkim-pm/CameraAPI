@@ -29,8 +29,8 @@ namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\aimassist\AimAssistCategoryDefinition;
 use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\aimassist\AimAssistSync;
-use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\camera\preset\PresetAimAssist;
@@ -321,7 +321,7 @@ final class PacketEncodingTest extends PacketTestCase{
             ->audioListener(AudioListener::PLAYER)
             ->playerEffects(true)
             ->aimAssist(new PresetAimAssist(
-                DefaultAimAssistPresetIds::ENTITY_ONLY,
+                AimAssistPresetRegistry::PRESET_ENTITY_ONLY,
                 AimAssistTargetMode::DISTANCE,
                 new Vector2(40.0, 20.0),
                 8.0
@@ -370,7 +370,7 @@ final class PacketEncodingTest extends PacketTestCase{
 
     public function testAimAssist() : void{
         $this->session->apply(
-            CameraAimAssist::preset(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT)
+            CameraAimAssist::preset(AimAssistPresetRegistry::PRESET_DEFAULT)
                 ->viewAngle(40.0, 20.0)
                 ->distance(8.0)
                 ->targetMode(AimAssistTargetMode::DISTANCE)
@@ -394,7 +394,7 @@ final class PacketEncodingTest extends PacketTestCase{
         );
         try{
             $this->session->apply(CameraAimAssistPriority::create()->withActor(
-                DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+                AimAssistPresetRegistry::PRESET_DEFAULT,
                 "cameraapi_test:animals",
                 "minecraft:cow",
                 80
@@ -408,7 +408,7 @@ final class PacketEncodingTest extends PacketTestCase{
 
             $this->expectException(\InvalidArgumentException::class);
             $this->session->apply(CameraAimAssistPriority::create()->withActor(
-                DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+                AimAssistPresetRegistry::PRESET_DEFAULT,
                 "cameraapi_test:animals",
                 "minecraft:pig",
                 80

@@ -298,7 +298,7 @@ PHP cannot find CameraAPI's classes. Check, in order:
 |---|---|
 | `Unknown camera preset 'x' (registered: ...)` | The preset is not registered (names are case-insensitive). Register it in `onEnable()`. |
 | `Unknown HUD preset 'x' (registered: default, clear, ...)` | Register a `HudPreset` first, or use `HudPresetRegistry::PRESET_DEFAULT` / `PRESET_CLEAR`. |
-| `Unknown aim assist preset 'x' (registered: ...)` | Register an aim assist preset (`AimAssistPresetBuilder`), or use `DefaultAimAssistPresetIds::MINECRAFT_DEFAULT`. |
+| `Unknown aim assist preset 'x' (registered: ...)` | Register an aim assist preset (`AimAssistPresetBuilder`), or use `AimAssistPresetRegistry::PRESET_DEFAULT`. |
 | `Invalid control scheme: "x"` | Only in JSON: use one of the `ControlScheme` names (any case). In code use the enum. |
 | `The camera preset "x" is already registered` | `register()` never overwrites. Check `has()` first or use `replace()`. The same message exists for HUD presets and aim assist presets and categories. |
 | `rotationTo() needs a camera position` | Add `position()`, `positionOffset()` or `positionLocal()` to the same `CameraSet`. |

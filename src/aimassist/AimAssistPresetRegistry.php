@@ -37,17 +37,24 @@ use pocketmine\Server;
  * {@see \kim\present\cameraapi\camera\preset\CameraPresetRegistry} and
  * {@see \kim\present\cameraapi\hud\HudPresetRegistry}: {@see self::register()} rejects a name that is taken,
  * {@see self::replace()} needs a name that is registered, names are case-insensitive (normalized to lowercase,
- * including the category names a preset refers to), and the built-in presets (see {@see DefaultAimAssistPresetIds})
- * can be neither replaced nor unregistered.
+ * including the category names a preset refers to), and the built-in presets ({@see self::PRESET_DEFAULT} and
+ * {@see self::PRESET_ENTITY_ONLY}) can be neither replaced nor unregistered.
  *
  * Categories and presets are sent to the clients together, so a change of either list sends both.
  */
 final class AimAssistPresetRegistry{
 
+    /** The default aim assist preset of the client. */
+    public const PRESET_DEFAULT = "minecraft:aim_assist_default";
+    /**
+     * Preset of CameraAPI that assists on entities only (uses {@see AimAssistCategoryRegistry::CATEGORY_ENTITY_ONLY}).
+     */
+    public const PRESET_ENTITY_ONLY = "cameraapi:aim_assist_entity_only";
+
     /** Built-in presets, which can be neither replaced nor unregistered */
     private const BUILT_IN = [
-        DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
-        DefaultAimAssistPresetIds::ENTITY_ONLY
+        self::PRESET_DEFAULT,
+        self::PRESET_ENTITY_ONLY
     ];
 
     /** @var array<string, AimAssistPresetDefinition> normalized name => definition, in registration order */
@@ -76,7 +83,7 @@ final class AimAssistPresetRegistry{
      * The values are derived from analyzing the vanilla 'CameraAimAssistPresetsPacket'.
      */
     private static function registerVanillaDefaults() : void{
-        self::add(AimAssistPresetBuilder::create(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT)
+        self::add(AimAssistPresetBuilder::create(self::PRESET_DEFAULT)
             ->exclusionBlocks("minecraft:bedrock")
             ->exclusionEntities("minecraft:arrow")
             ->liquidTargeting(
@@ -100,9 +107,9 @@ final class AimAssistPresetRegistry{
                 "minecraft:cherry_chest_boat",
                 "minecraft:bamboo_chest_raft"
             )
-            ->itemSetting("minecraft:bucket", DefaultAimAssistPresetIds::CATEGORY_BUCKET)
-            ->defaultItemSettings(DefaultAimAssistPresetIds::CATEGORY_DEFAULT)
-            ->defaultHandSettings(DefaultAimAssistPresetIds::CATEGORY_EMPTY_HAND)
+            ->itemSetting("minecraft:bucket", AimAssistCategoryRegistry::CATEGORY_BUCKET)
+            ->defaultItemSettings(AimAssistCategoryRegistry::CATEGORY_DEFAULT)
+            ->defaultHandSettings(AimAssistCategoryRegistry::CATEGORY_EMPTY_HAND)
             ->build());
     }
 
@@ -112,10 +119,10 @@ final class AimAssistPresetRegistry{
      * - ENTITY_ONLY : Supports for targeting only entity.
      */
     private static function registerDefaultDefaults() : void{
-        self::add(AimAssistPresetBuilder::create(DefaultAimAssistPresetIds::ENTITY_ONLY)
+        self::add(AimAssistPresetBuilder::create(self::PRESET_ENTITY_ONLY)
             ->exclusionEntities("minecraft:arrow")
-            ->defaultItemSettings(DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY)
-            ->defaultHandSettings(DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY)
+            ->defaultItemSettings(AimAssistCategoryRegistry::CATEGORY_ENTITY_ONLY)
+            ->defaultHandSettings(AimAssistCategoryRegistry::CATEGORY_ENTITY_ONLY)
             ->build());
     }
 
@@ -225,7 +232,8 @@ final class AimAssistPresetRegistry{
      *
      * @return bool Whether a preset was removed.
      *
-     * @throws \InvalidArgumentException If the preset is a built-in one (see {@see DefaultAimAssistPresetIds}).
+     * @throws \InvalidArgumentException If the preset is a built-in one ({@see self::PRESET_DEFAULT} or
+     *                                   {@see self::PRESET_ENTITY_ONLY}).
      */
     public static function unregister(string $name) : bool{
         self::checkInit();

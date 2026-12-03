@@ -28,7 +28,6 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\command;
 
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
-use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\AimAssistTargetMode;
 use kim\present\cameraapi\type\ProtocolConverter;
@@ -67,7 +66,7 @@ final readonly class CameraAimAssist implements CameraCommand{
      * Creates a command that activates an aim assist preset.
      *
      * @param string $preset Name of a preset in {@see AimAssistPresetRegistry}, e.g.
-     *                       {@see DefaultAimAssistPresetIds::MINECRAFT_DEFAULT}. It is looked up when the command is
+     *                       {@see AimAssistPresetRegistry::PRESET_DEFAULT}. It is looked up when the command is
      *                       applied.
      *
      * @return self With a view angle of 90 by 90 degrees, a distance of 16 blocks and the target mode ANGLE.

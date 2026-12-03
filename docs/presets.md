@@ -6,8 +6,8 @@ clients, HUD presets only live on the server:
 | Registry | Entry (definition) | Built-in entries |
 |---|---|---|
 | `kim\present\cameraapi\camera\preset\CameraPresetRegistry` | `CameraPresetDefinition`, built with `CameraPresetBuilder` | the six `PRESET_*` constants, e.g. `PRESET_FREE` (`minecraft:free`) |
-| `kim\present\cameraapi\aimassist\AimAssistPresetRegistry` | `AimAssistPresetDefinition`, built with `AimAssistPresetBuilder` | `minecraft:aim_assist_default` and `cameraapi:aim_assist_entity_only` (`DefaultAimAssistPresetIds`) |
-| `kim\present\cameraapi\aimassist\AimAssistCategoryRegistry` | `AimAssistCategoryDefinition`, built with `AimAssistCategoryBuilder` | four categories (`DefaultAimAssistPresetIds`) |
+| `kim\present\cameraapi\aimassist\AimAssistPresetRegistry` | `AimAssistPresetDefinition`, built with `AimAssistPresetBuilder` | `minecraft:aim_assist_default` and `cameraapi:aim_assist_entity_only` (`PRESET_DEFAULT`, `PRESET_ENTITY_ONLY`) |
+| `kim\present\cameraapi\aimassist\AimAssistCategoryRegistry` | `AimAssistCategoryDefinition`, built with `AimAssistCategoryBuilder` | four categories (the `CATEGORY_*` constants) |
 | `kim\present\cameraapi\hud\HudPresetRegistry` | `HudPreset` | `default` (everything visible) and `clear` (everything hidden) |
 
 ## Rules shared by all four
@@ -174,8 +174,8 @@ final class BowAssist extends PluginBase{
   category. Both throw for built-in entries.
 - The session remembers the last `CameraAimAssistPriority` and sends it again with `reapply()` and when the lists change
   (the client refers to presets, categories and actors by position); overrides whose entry is gone are dropped.
-- Built-in names are in `DefaultAimAssistPresetIds`: `MINECRAFT_DEFAULT`, `ENTITY_ONLY` and the categories
-  `CATEGORY_BUCKET`, `CATEGORY_EMPTY_HAND`, `CATEGORY_DEFAULT`, `CATEGORY_ENTITY_ONLY`.
+- Built-in names are constants of the registries: `AimAssistPresetRegistry::PRESET_DEFAULT`, `PRESET_ENTITY_ONLY` and
+  `AimAssistCategoryRegistry::CATEGORY_BUCKET`, `CATEGORY_EMPTY_HAND`, `CATEGORY_DEFAULT`, `CATEGORY_ENTITY_ONLY`.
 - Applying an unknown name throws `Unknown aim assist preset 'x' (registered: ...)`.
 
 ## HUD presets

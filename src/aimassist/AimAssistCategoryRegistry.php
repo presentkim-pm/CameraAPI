@@ -34,18 +34,28 @@ namespace kim\present\cameraapi\aimassist;
  * {@see \kim\present\cameraapi\camera\preset\CameraPresetRegistry} and
  * {@see \kim\present\cameraapi\hud\HudPresetRegistry}: {@see self::register()} rejects a name that is taken,
  * {@see self::replace()} needs a name that is registered, names are case-insensitive (normalized to lowercase), and
- * the built-in categories (see {@see DefaultAimAssistPresetIds}) can be neither replaced nor unregistered.
+ * the built-in categories ({@see self::CATEGORY_BUCKET}, {@see self::CATEGORY_EMPTY_HAND},
+ * {@see self::CATEGORY_DEFAULT} and {@see self::CATEGORY_ENTITY_ONLY}) can be neither replaced nor unregistered.
  *
  * Categories and presets are sent to the clients together, so a change of either list sends both.
  */
 final class AimAssistCategoryRegistry{
 
+    /** Category of the client for buckets. */
+    public const CATEGORY_BUCKET = "minecraft:bucket";
+    /** Category of the client for an empty hand. */
+    public const CATEGORY_EMPTY_HAND = "minecraft:empty_hand";
+    /** Default category of the client. */
+    public const CATEGORY_DEFAULT = "minecraft:default";
+    /** Category of CameraAPI that assists on entities only. */
+    public const CATEGORY_ENTITY_ONLY = "cameraapi:entity_only";
+
     /** Built-in categories, which can be neither replaced nor unregistered */
     private const BUILT_IN = [
-        DefaultAimAssistPresetIds::CATEGORY_BUCKET,
-        DefaultAimAssistPresetIds::CATEGORY_EMPTY_HAND,
-        DefaultAimAssistPresetIds::CATEGORY_DEFAULT,
-        DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY
+        self::CATEGORY_BUCKET,
+        self::CATEGORY_EMPTY_HAND,
+        self::CATEGORY_DEFAULT,
+        self::CATEGORY_ENTITY_ONLY
     ];
 
     /** @var array<string, AimAssistCategoryDefinition> normalized name => definition, in registration order */
@@ -74,7 +84,7 @@ final class AimAssistCategoryRegistry{
      * The values are derived from analyzing the vanilla 'CameraAimAssistPresetsPacket'.
      */
     private static function registerVanillaDefaults() : void{
-        self::add(AimAssistCategoryBuilder::create(DefaultAimAssistPresetIds::CATEGORY_BUCKET)
+        self::add(AimAssistCategoryBuilder::create(self::CATEGORY_BUCKET)
             ->block("minecraft:cauldron", 60)
             ->block("minecraft:lava", 60)
             ->block("minecraft:water", 60)
@@ -84,12 +94,12 @@ final class AimAssistCategoryRegistry{
             "minecraft:oak_log", "minecraft:cherry_log", "minecraft:birch_log", "minecraft:spruce_log",
             "minecraft:acacia_log", "minecraft:jungle_log", "minecraft:dark_oak_log", "minecraft:mangrove_log"
         ];
-        $emptyHand = AimAssistCategoryBuilder::create(DefaultAimAssistPresetIds::CATEGORY_EMPTY_HAND);
+        $emptyHand = AimAssistCategoryBuilder::create(self::CATEGORY_EMPTY_HAND);
         foreach($logs as $log){
             $emptyHand->block($log, 60);
         }
         self::add($emptyHand->defaultBlockPriority(30)->build());
-        self::add(AimAssistCategoryBuilder::create(DefaultAimAssistPresetIds::CATEGORY_DEFAULT)
+        self::add(AimAssistCategoryBuilder::create(self::CATEGORY_DEFAULT)
             ->block("minecraft:lever", 60)
             ->block("minecraft:oak_button", 60)
             ->block("minecraft:birch_button", 60)
@@ -105,7 +115,7 @@ final class AimAssistCategoryRegistry{
      * - ENTITY_ONLY : Supports for targeting only entity.
      */
     private static function registerDefaultDefaults() : void{
-        self::add(AimAssistCategoryBuilder::create(DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY)
+        self::add(AimAssistCategoryBuilder::create(self::CATEGORY_ENTITY_ONLY)
             ->defaultEntityPriority(99)
             ->defaultBlockPriority(0)
             ->build());
@@ -198,7 +208,7 @@ final class AimAssistCategoryRegistry{
      *
      * @return bool Whether a category was removed.
      *
-     * @throws \InvalidArgumentException If the category is a built-in one (see {@see DefaultAimAssistPresetIds}).
+     * @throws \InvalidArgumentException If the category is a built-in one (see the `CATEGORY_` constants).
      * @throws \LogicException           If a registered preset still refers to the category.
      */
     public static function unregister(string $name) : bool{

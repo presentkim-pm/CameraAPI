@@ -27,7 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
-use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraAimAssist;
@@ -435,9 +435,9 @@ final class SessionStateTest extends PacketTestCase{
 
     public function testAimAssistStateIsReappliedAndReset() : void{
         $this->session->apply(
-            CameraAimAssist::preset(DefaultAimAssistPresetIds::ENTITY_ONLY)->viewAngle(30.0, 20.0)->distance(8.0)
+            CameraAimAssist::preset(AimAssistPresetRegistry::PRESET_ENTITY_ONLY)->viewAngle(30.0, 20.0)->distance(8.0)
         );
-        self::assertSame(DefaultAimAssistPresetIds::ENTITY_ONLY, $this->session->getAimAssistPreset());
+        self::assertSame(AimAssistPresetRegistry::PRESET_ENTITY_ONLY, $this->session->getAimAssistPreset());
         $this->drain();
 
         $this->session->reapply();
@@ -447,7 +447,7 @@ final class SessionStateTest extends PacketTestCase{
         ));
         self::assertCount(1, $resent);
         self::assertSame(CameraAimAssistActionType::SET, $resent[0]->getActionType());
-        self::assertSame(DefaultAimAssistPresetIds::ENTITY_ONLY, $resent[0]->getPresetId());
+        self::assertSame(AimAssistPresetRegistry::PRESET_ENTITY_ONLY, $resent[0]->getPresetId());
 
         $this->session->reset();
         $cleared = array_values(array_filter(
@@ -466,7 +466,7 @@ final class SessionStateTest extends PacketTestCase{
     }
 
     public function testClearingAimAssistForgetsTheState() : void{
-        $this->session->apply(CameraAimAssist::preset(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT));
+        $this->session->apply(CameraAimAssist::preset(AimAssistPresetRegistry::PRESET_DEFAULT));
         self::assertNotNull($this->session->getAimAssistPreset());
 
         $this->session->apply(CameraAimAssist::clear());
@@ -477,7 +477,7 @@ final class SessionStateTest extends PacketTestCase{
         $this->session->apply(CameraAimAssist::preset("Minecraft:AIM_ASSIST_Default"));
 
         self::assertSame(
-            DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+            AimAssistPresetRegistry::PRESET_DEFAULT,
             $this->sentOne(CameraAimAssistPacket::class)->getPresetId()
         );
     }

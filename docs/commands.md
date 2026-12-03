@@ -219,7 +219,7 @@ Values outside a range throw `\InvalidArgumentException`. Presets are described 
 
 ```php
 $session->apply(
-    CameraAimAssist::preset(DefaultAimAssistPresetIds::ENTITY_ONLY)
+    CameraAimAssist::preset(AimAssistPresetRegistry::PRESET_ENTITY_ONLY)
         ->viewAngle(60.0, 45.0)
         ->distance(12.0)
         ->targetMode(AimAssistTargetMode::ANGLE)

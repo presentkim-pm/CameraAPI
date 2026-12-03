@@ -34,7 +34,6 @@ use kim\present\cameraapi\aimassist\AimAssistPresetBuilder;
 use kim\present\cameraapi\aimassist\AimAssistPresetDefinition;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\aimassist\AimAssistSync;
-use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAimAssistPriority;
 use kim\present\cameraapi\hud\HudPreset;
@@ -212,7 +211,7 @@ final class RegistryRulesTest extends PacketTestCase{
     }
 
     public function testBuiltInAimAssistEntriesCannotBeReplacedOrUnregistered() : void{
-        foreach([DefaultAimAssistPresetIds::MINECRAFT_DEFAULT, DefaultAimAssistPresetIds::ENTITY_ONLY] as $id){
+        foreach([AimAssistPresetRegistry::PRESET_DEFAULT, AimAssistPresetRegistry::PRESET_ENTITY_ONLY] as $id){
             foreach([
                 static fn() => AimAssistPresetRegistry::unregister(strtoupper($id)),
                 static fn() => AimAssistPresetRegistry::replace(new AimAssistPresetDefinition($id))
@@ -226,10 +225,10 @@ final class RegistryRulesTest extends PacketTestCase{
             }
         }
         foreach([
-            DefaultAimAssistPresetIds::CATEGORY_BUCKET,
-            DefaultAimAssistPresetIds::CATEGORY_EMPTY_HAND,
-            DefaultAimAssistPresetIds::CATEGORY_DEFAULT,
-            DefaultAimAssistPresetIds::CATEGORY_ENTITY_ONLY
+            AimAssistCategoryRegistry::CATEGORY_BUCKET,
+            AimAssistCategoryRegistry::CATEGORY_EMPTY_HAND,
+            AimAssistCategoryRegistry::CATEGORY_DEFAULT,
+            AimAssistCategoryRegistry::CATEGORY_ENTITY_ONLY
         ] as $id){
             foreach([
                 static fn() => AimAssistCategoryRegistry::unregister($id),
@@ -367,7 +366,7 @@ final class RegistryRulesTest extends PacketTestCase{
         $session = CameraSessionManager::createSession($this->player);
         $this->setOnlinePlayers([$this->player]);
         $session->apply(CameraAimAssistPriority::create()->withActor(
-            DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+            AimAssistPresetRegistry::PRESET_DEFAULT,
             "cameraapi_test:cat2",
             "minecraft:pig",
             70
@@ -407,7 +406,7 @@ final class RegistryRulesTest extends PacketTestCase{
             AimAssistCategoryBuilder::create("cameraapi_test:cat1")->entity("minecraft:cow", 10)->build()
         );
         $this->session->apply(CameraAimAssistPriority::create()->withActor(
-            DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+            AimAssistPresetRegistry::PRESET_DEFAULT,
             "cameraapi_test:cat1",
             "minecraft:cow",
             70

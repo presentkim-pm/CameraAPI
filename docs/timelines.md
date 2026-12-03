@@ -15,11 +15,11 @@ Camera::timeline() : CameraTimeline
 | `step(CameraCommand ...$commands)` | Apply commands (in order, in the same tick). |
 | `wait(float $seconds)` | Delay before the next step. 0 or more, rounded to the nearest tick (0.05 s). |
 | `waitUntil(string $signal)` | Pause until the run gets that signal, see [Signals](#signals). |
-| `call(\Closure(CameraSession) : mixed $action)` | Run your own code at this point. The return value is ignored. Replaces 2.x `add()`. |
+| `call(\Closure(CameraSession) : mixed $action)` | Run your own code at this point. The return value is ignored. |
 | `include(CameraTimeline $other)` | Write the steps of another timeline in place, waits included. |
 | `then(CameraTimeline $next)` | Last call: finish this run normally, then play `$next` as a new run. |
-| `loop(bool $loop = true)` | Restart after the last step, in the same run. Replaces 2.x `setLoop()`. |
-| `setName(string)` / `getName()` | A name for log messages. |
+| `loop(bool $loop = true)` | Restart after the last step, in the same run. |
+| `setName(string)` / `getName() : ?string` | A name for log messages; `null` when none was set. |
 | `play(Player\|CameraSession $player) : ?TimelineRun` | Start a run. `null` when the player is offline or `CameraTimelinePlayEvent` was cancelled. |
 
 `call()` ignores what the closure returns, so a short arrow function works even though it returns a value:
@@ -36,7 +36,8 @@ A wait at the end of a timeline is not waited for, except in a loop (the restart
 laps take no time (no `wait()` at all, or no steps) cannot restart in the same tick for ever: it runs one lap and finishes
 (`CameraTimelineFinishEvent`). A loop with a `waitUntil()` takes the time of its signals: it runs one lap per signal.
 
-If the player is gone at the next scheduled step without the session being closed, the run ends with `REASON_QUIT`.
+If the player is not connected anymore at a scheduled step (without the session being closed first), the run ends with
+`REASON_QUIT` and does nothing else.
 
 ### A complete example
 
@@ -109,15 +110,18 @@ others), or call `$session->reset()`.
 | `emitSignal(string $signal) : self` | Give a signal to this run. |
 
 Playing another timeline on a session that already has a run **replaces** it (`REASON_REPLACED`), also from a `call()`
-closure and also in the first tick of a step. Joining timelines is done with `include()` and `then()`, never with a nested
-`play()`.
+closure and also in the first tick of a step. If a listener of `CameraTimelineStopEvent` plays yet another timeline on
+the session while it is being replaced, that run is replaced too, until none is left: a session never has two running
+runs (a listener that keeps doing it makes `play()` throw `\LogicException` after 16 rounds). Joining timelines is done
+with `include()` and `then()`, never with a nested `play()`.
 
 ## Signals
 
 `waitUntil("name")` pauses the run when it gets there. A signal emitted earlier is remembered by that run and resumes it
 as soon as it arrives. Remembered signals belong to the run: they are dropped when it ends, and a new run starts
 without any. A loop keeps them when it restarts, so a signal that arrives during the trailing `wait()` of a lap is used
-by the next lap. A signal is remembered once, however often it was emitted.
+by the next lap. A signal is remembered once, however often it was emitted. A loop that only waits for signals (no
+`wait()`, at least one `waitUntil()`) runs one lap per signal; the next lap starts on the tick after the last step.
 
 ```php
 <?php
@@ -165,7 +169,8 @@ timeline is included once). Including a timeline in itself, directly or through 
 `then($next)` ends the timeline: the run finishes normally (`CameraTimelineFinishEvent`), and `$next->play($session)`
 starts a new run, so `CameraTimelinePlayEvent` is called for it and can be cancelled. Nothing can be added after `then()`
 (`\LogicException`), and a looping timeline cannot use it. `play()` checks the presets of the whole chain. If playing
-`$next` fails later (a preset was unregistered meanwhile), the error is logged.
+`$next` fails later (a preset was unregistered meanwhile), the error is only logged: nobody can catch it, because the
+call that started the first run has returned long before.
 
 A trailing `wait()` before `then()` is waited for, so this plays `$loop` three seconds after the last step of `$init`:
 
@@ -219,11 +224,15 @@ A timeline can be described in JSON and loaded at runtime, so builders can chang
 
 ```php
 $json = file_get_contents($this->getDataFolder() . "cutscenes/boss_intro.json");
+if($json === false){
+    throw new \RuntimeException("Cannot read cutscenes/boss_intro.json");
+}
 $timeline = Camera::loadTimeline($json);   // or CameraTimelineParser::fromJson() / fromArray()
 $timeline->play($player);
 ```
 
-Load them in `onEnable()` so mistakes show at startup. The format:
+Load them in `onEnable()` so mistakes show at startup (`loadTimeline()` throws `\InvalidArgumentException` for bad
+JSON). This fragment is a method body of your plugin class (`$this` is the plugin, `$player` a `Player`). The format:
 
 ```json
 {

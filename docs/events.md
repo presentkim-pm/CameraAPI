@@ -19,7 +19,7 @@ follows `then()`. It is not called when a looping timeline restarts: that stays 
 |---|---|
 | `getSession() : CameraSession` | The session the timeline is about to play on. |
 | `getTimeline() : CameraTimeline` | The timeline. |
-| `getReplacedRun() : ?TimelineRun` | The run that this one would replace, or `null`. Replaces 2.x `isReplacingTimeline()`. |
+| `getReplacedRun() : ?TimelineRun` | The run that this one would replace, or `null`. |
 
 Cancelling it leaves the current run untouched; `play()` then returns `null`. A timeline started by `then()` has no
 replaced run, because the run before it has finished, and a cancelled one leaves the session without a run.
@@ -68,15 +68,15 @@ not call it again.
 | `REASON_STOPPED` | `TimelineRun::stop()` or `CameraSession::stop()` (also called by `reset()`) |
 | `REASON_REPLACED` | Another timeline was played on the session. If a listener plays yet another timeline on the session, that run is replaced too, so the session never has two running runs. Listeners that keep doing so make `play()` throw `\LogicException` |
 | `REASON_ERROR` | A step threw (the error is logged) |
-| `REASON_QUIT` | The player left the server |
+| `REASON_QUIT` | The player left the server, or was not connected anymore at a scheduled step |
 | `REASON_DISABLED` | CameraAPI was disabled |
 
 ## CameraTimelineFinishEvent
 
 Called when a run has run all of its steps (and a trailing wait that is followed by `then()`). It is not called for a
 stopped, replaced or failed run, nor when a looping timeline restarts. A looping timeline without any `wait()` takes no
-time per lap, so it runs once and finishes; with a `waitUntil()` it takes the time of its signals instead. `getRun()` returns the run. When the timeline
-ends with `then()`, the next timeline is played after this event.
+time per lap, so it runs once and finishes; with a `waitUntil()` it takes the time of its signals instead. `getRun()`
+returns the run. When the timeline ends with `then()`, the next timeline is played after this event.
 
 ```php
 <?php

@@ -410,9 +410,14 @@ final class CameraTimeline{
 
         $immediate = $groups[0] ?? [];
         unset($groups[0]);
-        if(!$this->runActions($session, $immediate, $generation)){
+        // Steps at the start may play another timeline right away, e.g. to chain timelines: as in 2.0, the rest of
+        // this timeline keeps going then. Only stop() or a failing step ends it.
+        $stopCount = $session->getStopCount();
+        $immediateRunning = static fn() : bool => $session->getStopCount() === $stopCount;
+        if(!$this->runActions($session, $immediate, $immediateRunning)){
             return;
         }
+        $generation = $session->getTimelineGeneration();
 
         // Only the last chunk (everything after the final waitUntil(), or the whole timeline when there are no
         // signals) is still running at this point, so the restart must wait for that chunk's length only.
@@ -500,7 +505,8 @@ final class CameraTimeline{
             if($player === null || !$player->isConnected()){
                 return;
             }
-            if($this->runActions($session, $actions, $generation) && $restart){
+            $running = static fn() : bool => $session->getTimelineGeneration() === $generation;
+            if($this->runActions($session, $actions, $running) && $restart){
                 $this->start($session);
             }
         };
@@ -513,16 +519,16 @@ final class CameraTimeline{
      *
      * Only exceptions are handled: an {@see \Error} is a programming mistake and should stay visible.
      *
-     * Stops early, without an error, when an action stopped or replaced the timeline of the session.
+     * Stops early, without an error, when an action stopped the run (or replaced it, for scheduled steps).
      *
      * @param list<\Closure(CameraSession): mixed> $actions
-     * @param int                                   $generation {@see CameraSession::getTimelineGeneration()} of the run
+     * @param \Closure() : bool                     $running Whether the run is still going
      *
-     * @return bool Whether all actions ran and the timeline of this run is still the running one.
+     * @return bool Whether all actions ran and the run is still going.
      */
-    private function runActions(CameraSession $session, array $actions, int $generation) : bool{
+    private function runActions(CameraSession $session, array $actions, \Closure $running) : bool{
         foreach($actions as $action){
-            if($session->getTimelineGeneration() !== $generation){
+            if(!$running()){
                 return false;
             }
             try{
@@ -539,7 +545,7 @@ final class CameraTimeline{
                 return false;
             }
         }
-        return $session->getTimelineGeneration() === $generation;
+        return $running();
     }
 
     /**

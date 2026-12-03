@@ -132,6 +132,39 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         self::assertSame(["loop", "other"], $this->order);
     }
 
+    public function testStartingStepCanChainAnotherTimeline() : void{
+        // The pattern of AfkMine: the first step plays an intro timeline, a later step switches to the main one
+        $intro = (new CameraTimeline())->add($this->mark("intro"))->wait(1.0)->add($this->mark("intro-later"));
+        $main = (new CameraTimeline())->add($this->mark("main"));
+        (new CameraTimeline())
+            ->add(function(CameraSession $session) use ($intro) : void{
+                $intro->play($session);
+            })
+            ->add($this->mark("after-intro"))
+            ->wait(3.0)
+            ->add(function(CameraSession $session) use ($main) : void{
+                $main->play($session);
+            })
+            ->play($this->session);
+
+        $this->tick(100);
+        self::assertSame(["intro", "after-intro", "intro-later", "main"], $this->order);
+    }
+
+    public function testStopInAStartingStepEndsTheTimeline() : void{
+        (new CameraTimeline())
+            ->add(function(CameraSession $session) : void{
+                $session->stop();
+            })
+            ->add($this->mark("after-stop"))
+            ->wait(1.0)
+            ->add($this->mark("later"))
+            ->play($this->session);
+
+        $this->tick(40);
+        self::assertSame([], $this->order);
+    }
+
     public function testStopListenerCanResetTheSessionWithoutRecursion() : void{
         $reasons = [];
         $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{

@@ -86,6 +86,8 @@ final class CameraSession{
 
     /** Incremented whenever the running timeline is cancelled, so steps of a cancelled run can tell they are stale. */
     private int $timelineGeneration = 0;
+    /** Incremented by every {@see stop()} call. */
+    private int $stopCount = 0;
     private ?CameraFovInstruction $currentFov = null;
     private ?CameraTargetInstruction $currentTarget = null;
     private ?int $attachedEntityId = null;
@@ -623,6 +625,7 @@ final class CameraSession{
      * @return self For chaining.
      */
     public function stop() : self{
+        $this->stopCount++;
         $wasPlaying = $this->isTimelinePlaying();
         $this->cancelTimelineTasks();
         if($wasPlaying){
@@ -652,6 +655,15 @@ final class CameraSession{
         $this->pausedTimeline = null;
 
         return $this;
+    }
+
+    /**
+     * Returns how often {@see stop()} was called.
+     *
+     * @internal Used by {@see CameraTimeline} to end a run that was stopped by one of its own steps.
+     */
+    public function getStopCount() : int{
+        return $this->stopCount;
     }
 
     /**

@@ -26,6 +26,14 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist --ignore-platform-req='ext-*'
 
+      - name: Static analysis
+        run: |
+          if [ -f phpstan.neon.dist ] || [ -f phpstan.neon ]; then
+            composer analyse
+          else
+            echo "No phpstan.neon.dist, skipping static analysis"
+          fi
+
       - name: Run tests
         run: |
           if [ -f phpunit.xml.dist ] || [ -f phpunit.xml ]; then

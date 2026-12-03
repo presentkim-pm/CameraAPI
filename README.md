@@ -894,12 +894,14 @@ with your own categories / presets if you need per‑item aim‑assist behavior.
 
 - **Classes**
   - `kim\present\cameraapi\aimassist\AimAssistPresetRegistry` – static registry for aim‑assist categories and presets.
-  - `kim\present\cameraapi\aimassist\VanillaAimAssistPresetIds` – constants for vanilla IDs:
+  - `kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds` – constants for the built-in IDs:
     - `MINECRAFT_DEFAULT = 'minecraft:aim_assist_default'`
+    - `ENTITY_ONLY = 'cameraapi:aim_assist_entity_only'` – preset added by CameraAPI that targets entities only
     - `CATEGORY_BUCKET = 'minecraft:bucket'`
     - `CATEGORY_EMPTY_HAND = 'minecraft:empty_hand'`
     - `CATEGORY_DEFAULT = 'minecraft:default'`
-  - PMMP DTOs (from `pocketmine\network\mcpe\protocol\types\camera`):
+    - `CATEGORY_ENTITY_ONLY = 'cameraapi:entity_only'`
+  - PocketMine-MP DTOs (from `pocketmine\network\mcpe\protocol\types\camera`):
     - `CameraAimAssistCategory`, `CameraAimAssistCategoryPriorities`, `CameraAimAssistCategoryPriority`
     - `CameraAimAssistPreset`, `CameraAimAssistPresetExclusionDefinition`, `CameraAimAssistPresetItemSettings`
 
@@ -909,42 +911,42 @@ with your own categories / presets if you need per‑item aim‑assist behavior.
     - `minecraft:bucket` – higher priority for cauldrons and liquids when holding a bucket.
     - `minecraft:empty_hand` – higher priority for various log blocks when empty‑handed.
     - `minecraft:default` – higher priority for buttons / levers.
-  - After initialization and on every registry change, `AimAssistPresetRegistry::sendToAll()` broadcasts the full
-    category + preset list to all online players.
-  - On `PlayerJoinEvent`, `Main` calls `AimAssistPresetRegistry::sendTo($player)` so the joining client receives the
-    current list.
+  - It also registers `cameraapi:aim_assist_entity_only` (category `cameraapi:entity_only`), a preset that only targets
+    entities.
+  - The built-in entries are broadcast once after setup. After that, every registry change calls
+    `AimAssistPresetRegistry::sendToAll()`, which sends the full category + preset list to all online players.
+  - On `PlayerJoinEvent` (priority `LOWEST`), `Main` calls `AimAssistPresetRegistry::sendTo($player)` so the joining
+    client receives the current list before other plugins' join handlers run.
 
 #### 7.1 Basic usage (vanilla default)
 
 If you only want vanilla‑style behavior, you usually **do not need to call anything**: the plugin already registers and
 sends the `minecraft:aim_assist_default` preset and categories.
 
-To explicitly re‑send the list or a single preset to a player:
+To explicitly re‑send the full category + preset list:
 
 ```php
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
-use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use pocketmine\player\Player;
 
 function syncAimAssist(Player $player) : void{
-    // Send full category + preset list (already done on join, but safe to call again)
+    // Already done on join, but safe to call again
     AimAssistPresetRegistry::sendTo($player);
-
-    // Or send only the vanilla default preset (categories included)
-    AimAssistPresetRegistry::sendPresetToPlayer(
-        $player,
-        VanillaAimAssistPresetIds::MINECRAFT_DEFAULT
-    );
 }
+
+// Or to every online player
+AimAssistPresetRegistry::sendToAll();
 ```
 
-> Note: Client‑side toggling of aim assist is controlled by `ClientCameraAimAssistPacket`.  
-> CameraAPI currently focuses on **defining and syncing the preset list**, not listening to or sending client‑toggle
-> packets for you.
+The list is always sent as a whole (all categories and presets together); there is no API to send a single preset.
+
+> Note: **Activating** a preset for a player is done with `CameraSession::aimAssist()` (see §7.4). When the client
+> switches its own aim assist on or off, `ClientCameraAimAssistPacket` is received by CameraAPI, which stores the
+> setting and calls `CameraAimAssistToggleEvent` (see §7.5).
 
 #### 7.2 Registering a custom aim‑assist preset
 
-The current API is intentionally low‑level: you build PMMP DTOs directly and pass them into the registry.
+The current API is intentionally low‑level: you build PocketMine-MP DTOs directly and pass them into the registry.
 
 ```php
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
@@ -999,6 +1001,15 @@ function registerBowAimAssistPreset() : void{
 
 - When you call `registerCategory()` / `registerPreset()`, the registry automatically calls `sendToAll()` so all clients
   see the updated aim‑assist configuration.
+- **Register categories first.** `registerPreset()` throws `\InvalidArgumentException` when the preset refers to a
+  category that is not registered.
+- **Duplicates overwrite.** Registering a category or preset under a name that already exists replaces the previous one
+  (built-in entries included) and keeps its position in the list. Names are case-insensitive. (Camera presets behave
+  differently: `CameraPresetRegistry::register()` throws for a duplicate name.)
+- **Unregistering.** `unregisterPreset(string $identifier) : bool` and `unregisterCategory(string $name) : bool` remove
+  an entry (`false` if it was not registered) and re-send the list. `unregisterCategory()` throws `\LogicException`
+  while a registered preset still refers to the category. `isPresetRegistered()` and `isCategoryRegistered()` check for
+  an entry.
 
 #### 7.3 Current limitations & planned improvements
 
@@ -1042,12 +1053,12 @@ If you need to override angle, distance, or target mode:
 
 ```php
 use kim\present\cameraapi\Camera;
-use kim\present\cameraapi\aimassist\VanillaAimAssistPresetIds;
+use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistTargetMode;
 
 Camera::of($player)->aimAssist()
     ->preset(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT)
-    ->viewAngle(60.0, 45.0)                              // horizontal/vertical angle (> 0)
+    ->viewAngle(60.0, 45.0)                              // horizontal/vertical angle (10-90)
     ->distance(12.0)                                     // max targeting distance (1-16)
     ->targetMode(CameraAimAssistTargetMode::ANGLE)       // or ::DISTANCE
     ->send();
@@ -1063,18 +1074,27 @@ Camera::of($player)->aimAssist()
     ->send();
 ```
 
-`distance()` only accepts 1–16 blocks, `viewAngle()` needs positive angles, and `send()` throws
+`distance()` only accepts 1–16 blocks (`AimAssistBuilder::MIN_DISTANCE` / `MAX_DISTANCE`) and `viewAngle()` only
+10–90 degrees per axis (`AimAssistBuilder::MIN_VIEW_ANGLE` / `MAX_VIEW_ANGLE`, the range the official documentation
+gives); values outside of it, NaN and infinite values throw `\InvalidArgumentException` at the setter. `send()` throws
 `\InvalidArgumentException` for a preset that is not registered in `AimAssistPresetRegistry`.
+
+The session remembers the active aim assist: `CameraSession::getCurrentAimAssist()` returns the last packet that
+activated it (`null` after it was cleared), `reapply()` sends it again and `reset()` clears it (see §2.9 and §2.10).
+`send()` does nothing when the player is offline.
 
 #### 7.5 Actor priorities and the client's aim‑assist toggle
 
 - `Camera::of($player)->aimAssistActorPriority()->add($presetId, $categoryId, $actorId, $priority)->send()` overrides
   the priority of an actor listed in a registered category. The builder resolves the preset/category/actor positions
-  that the protocol uses from `AimAssistPresetRegistry` (see `getPresetIndex()` / `getCategoryIndex()`). This packet
-  has not been verified against a real client yet.
-- When a client reports that its aim assist was switched on or off, the plugin stores it
-  (`CameraSession::isClientAimAssistAllowed()`) and calls `CameraAimAssistToggleEvent`
-  (`getPresetId()`, `getActionType()`, `isAimAssistAllowed()`).
+  that the protocol uses from `AimAssistPresetRegistry` (see `getPresetIndex()` / `getCategoryIndex()`) when `add()` is
+  called, and throws `\InvalidArgumentException` for an unknown preset, category or actor. Those positions are list
+  indexes, so `unregisterPreset()` / `unregisterCategory()` shift them: call `add()` again after unregistering. This
+  packet has not been verified against a real client yet.
+- **The client's aim assist toggle is listened to.** When a client reports that its aim assist was switched on or off
+  (`ClientCameraAimAssistPacket`), the plugin stores the setting (`CameraSession::isClientAimAssistAllowed()`, `null`
+  until the client reports) and calls `CameraAimAssistToggleEvent` (`getPresetId()`, `getActionType()`,
+  `isAimAssistAllowed()`).
 
 ---
 

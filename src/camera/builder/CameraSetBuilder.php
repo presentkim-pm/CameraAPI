@@ -62,8 +62,11 @@ final class CameraSetBuilder{
     private ?string $preset = null;
     private ?CameraSetInstructionEase $ease = null;
     private ?Vector3 $cameraPosition = null;
+    private ?RelativeOffset $cameraPositionOffset = null;
     private ?CameraSetInstructionRotation $rotation = null;
+    private ?Vector3 $rotationTarget = null;
     private ?Vector3 $facingPosition = null;
+    private ?RelativeOffset $facingPositionOffset = null;
     private ?Vector2 $viewOffset = null;
     private ?Vector3 $entityOffset = null;
     private ?bool $default = null;
@@ -107,29 +110,23 @@ final class CameraSetBuilder{
      */
     public function position(Vector3 $position) : self{
         $this->cameraPosition = $position;
+        $this->cameraPositionOffset = null;
         return $this;
     }
 
     /**
      * Sets the camera position using a world-space offset from the player's current position.
      *
+     * The offset is stored and added to the player's position when the instruction is built, so it also works in a
+     * timeline step that runs later. {@see self::build()} / {@see self::send()} throw if the player is offline then.
+     *
      * @param Vector3 $offset Offset in world coordinates (X/Z: east/west, Y: up/down).
      *
      * @return self
      */
     public function positionOffset(Vector3 $offset) : self{
-        $player = $this->session->getPlayer();
-        if($player === null || !$player->isConnected()){
-            return $this;
-        }
-
-        $basePos = $player->getPosition();
-        $this->cameraPosition = new Vector3(
-            $basePos->x + $offset->x,
-            $basePos->y + $offset->y,
-            $basePos->z + $offset->z
-        );
-
+        $this->cameraPosition = null;
+        $this->cameraPositionOffset = RelativeOffset::world($offset);
         return $this;
     }
 
@@ -145,64 +142,35 @@ final class CameraSetBuilder{
      * "forward" stays horizontal; pass `$followPitch = true` to also tilt the Y/Z axes by the player's pitch
      * (e.g. to place the camera along the line of sight).
      *
+     * Like {@see self::positionOffset()}, the offset is resolved against the player's pose when the instruction is
+     * built, not when this method is called.
+     *
      * @param Vector3 $offset      Local-space offset.
      * @param bool    $followPitch Whether the offset also follows the player's pitch.
      *
      * @return self
      */
     public function positionLocal(Vector3 $offset, bool $followPitch = false) : self{
-        $player = $this->session->getPlayer();
-        if($player === null || !$player->isConnected()){
-            return $this;
-        }
-
-        $location = $player->getLocation();
-        $basePos = new Vector3($location->getX(), $location->getY(), $location->getZ());
-        $this->cameraPosition = $this->calculateLocalPosition(
-            $basePos,
-            $location->getYaw(),
-            $offset,
-            $followPitch ? $location->getPitch() : 0.0
-        );
-
+        $this->cameraPosition = null;
+        $this->cameraPositionOffset = RelativeOffset::local($offset, $followPitch);
         return $this;
     }
 
     /**
-     * Calculates and sets the camera rotation so it looks at a target point.
+     * Makes the camera rotate to look at a target point.
      *
-     * This uses the previously configured camera position (via {@see position()})
-     * as the origin, and computes the pitch/yaw required to face the given
-     * world-space target vector.
+     * The pitch/yaw are calculated when the instruction is built, from the camera position configured by
+     * {@see self::position()}, {@see self::positionOffset()} or {@see self::positionLocal()}. These can be called
+     * before or after this method. A later {@see self::rotation()} call replaces this.
      *
      * @param Vector3 $target World position for the camera to look at.
      *
      * @return self
-     *
-     * @throws \LogicException If the camera position has not been set yet.
      */
     public function rotationTo(Vector3 $target) : self{
-        if($this->cameraPosition === null){
-            throw new \LogicException("Camera position must be set before calling rotationTo().");
-        }
-
-        $xDist = $target->x - $this->cameraPosition->x;
-        $zDist = $target->z - $this->cameraPosition->z;
-
-        // Avoid division by zero when the target is directly above/below.
-        $horizontal = sqrt($xDist ** 2 + $zDist ** 2);
-        $vertical = $target->y - $this->cameraPosition->y;
-        $pitch = $horizontal > 0.0
-            ? -atan2($vertical, $horizontal) / M_PI * 180
-            : ($vertical > 0.0 ? -90.0 : 90.0);
-
-        $yaw = atan2($zDist, $xDist) / M_PI * 180 - 90.0;
-        if($yaw < 0.0){
-            $yaw += 360.0;
-        }
-
-        // rotation() expects (pitch, yaw) in this builder.
-        return $this->rotation($pitch, $yaw);
+        $this->rotation = null;
+        $this->rotationTarget = $target;
+        return $this;
     }
 
     /**
@@ -215,6 +183,7 @@ final class CameraSetBuilder{
      */
     public function rotation(float $pitch, float $yaw) : self{
         $this->rotation = new CameraSetInstructionRotation($pitch, $yaw);
+        $this->rotationTarget = null;
         return $this;
     }
 
@@ -227,36 +196,30 @@ final class CameraSetBuilder{
      */
     public function facing(Vector3 $position) : self{
         $this->facingPosition = $position;
+        $this->facingPositionOffset = null;
         return $this;
     }
 
     /**
      * Sets the facing target using a world-space offset from the player's current position.
      *
+     * The offset is resolved when the instruction is built (see {@see self::positionOffset()}).
+     *
      * @param Vector3 $offset Offset in world coordinates (X/Z: east/west, Y: up/down).
      *
      * @return self
      */
     public function facingOffset(Vector3 $offset) : self{
-        $player = $this->session->getPlayer();
-        if($player === null || !$player->isConnected()){
-            return $this;
-        }
-
-        $basePos = $player->getPosition();
-        $this->facingPosition = new Vector3(
-            $basePos->x + $offset->x,
-            $basePos->y + $offset->y,
-            $basePos->z + $offset->z
-        );
-
+        $this->facingPosition = null;
+        $this->facingPositionOffset = RelativeOffset::world($offset);
         return $this;
     }
 
     /**
      * Sets the facing target using a local-space offset relative to the player's view.
      *
-     * Uses the same local axes and rotation rules as {@see positionLocal()}.
+     * Uses the same local axes and rotation rules as {@see positionLocal()}, and is resolved when the instruction is
+     * built.
      *
      * @param Vector3 $offset      Local-space offset.
      * @param bool    $followPitch Whether the offset also follows the player's pitch.
@@ -264,20 +227,8 @@ final class CameraSetBuilder{
      * @return self
      */
     public function facingLocal(Vector3 $offset, bool $followPitch = false) : self{
-        $player = $this->session->getPlayer();
-        if($player === null || !$player->isConnected()){
-            return $this;
-        }
-
-        $location = $player->getLocation();
-        $basePos = new Vector3($location->getX(), $location->getY(), $location->getZ());
-        $this->facingPosition = $this->calculateLocalPosition(
-            $basePos,
-            $location->getYaw(),
-            $offset,
-            $followPitch ? $location->getPitch() : 0.0
-        );
-
+        $this->facingPosition = null;
+        $this->facingPositionOffset = RelativeOffset::local($offset, $followPitch);
         return $this;
     }
 
@@ -330,65 +281,15 @@ final class CameraSetBuilder{
     }
 
     /**
-     * Converts a local-space offset (relative to the player's yaw) into a world-space position.
-     *
-     * PMMP / Minecraft yaw convention:
-     * - 0°   = South (+Z)
-     * - 90°  = West (-X)
-     * - 180° = North (-Z)
-     * - 270° = East (+X)
-     *
-     * Forward vector:
-     *  X = -sin(deg2rad(yaw))
-     *  Z =  cos(deg2rad(yaw))
-     *
-     * Right vector:
-     *  X = -cos(deg2rad(yaw))
-     *  Z = -sin(deg2rad(yaw))
-     *
-     * With a pitch, forward becomes (-sin(yaw)cos(pitch), -sin(pitch), cos(yaw)cos(pitch)) and up becomes
-     * (-sin(yaw)sin(pitch), cos(pitch), cos(yaw)sin(pitch)).
-     *
-     * @param Vector3 $basePos Player world position.
-     * @param float   $yaw     Player yaw in degrees.
-     * @param Vector3 $offset  Local-space offset.
-     * @param float   $pitch   Player pitch in degrees that tilts the forward/up axes (0 keeps them horizontal/vertical).
-     *
-     * @return Vector3 World-space position.
-     */
-    private function calculateLocalPosition(Vector3 $basePos, float $yaw, Vector3 $offset, float $pitch = 0.0) : Vector3{
-        $rad = deg2rad($yaw);
-        $sinYaw = sin($rad);
-        $cosYaw = cos($rad);
-        $pitchRad = deg2rad($pitch);
-        $sinPitch = sin($pitchRad);
-        $cosPitch = cos($pitchRad);
-
-        // The right vector stays horizontal; forward and up are tilted by the pitch (identity when pitch is 0)
-        $rightX = -$cosYaw;
-        $rightZ = -$sinYaw;
-
-        $forwardX = -$sinYaw * $cosPitch;
-        $forwardY = -$sinPitch;
-        $forwardZ = $cosYaw * $cosPitch;
-
-        $upX = -$sinYaw * $sinPitch;
-        $upY = $cosPitch;
-        $upZ = $cosYaw * $sinPitch;
-
-        return new Vector3(
-            $basePos->x + $rightX * $offset->x + $upX * $offset->y + $forwardX * $offset->z,
-            $basePos->y + $upY * $offset->y + $forwardY * $offset->z,
-            $basePos->z + $rightZ * $offset->x + $upZ * $offset->y + $forwardZ * $offset->z
-        );
-    }
-
-    /**
      * Builds the CameraSetInstruction object.
+     *
+     * Relative positions ({@see self::positionOffset()}, {@see self::positionLocal()}, {@see self::facingOffset()},
+     * {@see self::facingLocal()}) and {@see self::rotationTo()} are calculated here, from the player's current pose.
      *
      * @return CameraSetInstruction
      *
-     * @throws \LogicException            If no preset has been set (the protocol requires one).
+     * @throws \LogicException            If no preset has been set (the protocol requires one), a relative position is
+     *                                    used while the player is offline, or rotationTo() has no camera position.
      * @throws \InvalidArgumentException  If the preset is not registered in {@see CameraPresetRegistry}.
      */
     public function build() : CameraSetInstruction{
@@ -396,19 +297,84 @@ final class CameraSetBuilder{
             throw new \LogicException("Camera preset must be set before building a 'set' instruction.");
         }
         $presetId = CameraPresetRegistry::getIdByName($this->preset)
-            ?? throw new \InvalidArgumentException("Unknown camera preset: " . $this->preset);
+            ?? throw new \InvalidArgumentException(CameraPresetRegistry::createUnknownPresetMessage($this->preset));
+
+        $cameraPosition = $this->resolvePosition(
+            $this->cameraPosition,
+            $this->cameraPositionOffset,
+            "positionOffset()/positionLocal()"
+        );
+        $facingPosition = $this->resolvePosition(
+            $this->facingPosition,
+            $this->facingPositionOffset,
+            "facingOffset()/facingLocal()"
+        );
+
+        $rotation = $this->rotation;
+        if($this->rotationTarget !== null){
+            $rotation = $this->calculateRotation(
+                $cameraPosition ?? throw new \LogicException(
+                    "rotationTo() needs a camera position. Call position(), positionOffset() or positionLocal() " .
+                    "on the same builder (in any order) to set where the camera is."
+                ),
+                $this->rotationTarget
+            );
+        }
 
         return new CameraSetInstruction(
             $presetId,
             $this->ease,
-            $this->cameraPosition,
-            $this->rotation,
-            $this->facingPosition,
+            $cameraPosition,
+            $rotation,
+            $facingPosition,
             $this->viewOffset,
             $this->entityOffset,
             $this->default,
             $this->removeIgnoreStartingValues
         );
+    }
+
+    /**
+     * Returns the absolute position, or resolves the relative one against the player's current pose.
+     *
+     * @throws \LogicException If a relative position is used while the player is offline.
+     */
+    private function resolvePosition(?Vector3 $absolute, ?RelativeOffset $relative, string $methods) : ?Vector3{
+        if($relative === null){
+            return $absolute;
+        }
+
+        $player = $this->session->getPlayer();
+        if($player === null || !$player->isConnected()){
+            throw new \LogicException(
+                "$methods needs an online player to calculate the position from, " .
+                "but the player of this session is offline."
+            );
+        }
+        return $relative->resolve($player);
+    }
+
+    /**
+     * Calculates the pitch/yaw that makes the camera at $from look at $target.
+     */
+    private function calculateRotation(Vector3 $from, Vector3 $target) : CameraSetInstructionRotation{
+        $xDist = $target->x - $from->x;
+        $zDist = $target->z - $from->z;
+
+        // Avoid division by zero when the target is directly above/below.
+        $horizontal = sqrt($xDist ** 2 + $zDist ** 2);
+        $vertical = $target->y - $from->y;
+        $pitch = $horizontal > 0.0
+            ? -atan2($vertical, $horizontal) / M_PI * 180
+            : ($vertical > 0.0 ? -90.0 : 90.0);
+
+        $yaw = atan2($zDist, $xDist) / M_PI * 180 - 90.0;
+        if($yaw < 0.0){
+            $yaw += 360.0;
+        }
+
+        // The instruction rotation is (pitch, yaw)
+        return new CameraSetInstructionRotation($pitch, $yaw);
     }
 
     /**

@@ -79,17 +79,6 @@ final readonly class CameraMarker{
     }
 
     /**
-     * Returns the underlying marker entity.
-     *
-     * @return CameraMarkerEntity
-     *
-     * @internal The entity class is not part of the API. Everything a plugin needs is on {@see CameraMarker}.
-     */
-    public function getEntity() : CameraMarkerEntity{
-        return $this->entity;
-    }
-
-    /**
      * Teleports the marker to the specified position in its current world.
      *
      * @param Vector3 $pos Target coordinates (same world as the marker).

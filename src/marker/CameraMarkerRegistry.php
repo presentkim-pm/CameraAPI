@@ -67,6 +67,9 @@ final class CameraMarkerRegistry{
      * Returns the marker entities that are alive.
      *
      * @return list<CameraMarkerEntity>
+     *
+     * @internal The entity class is not part of the API; use {@see self::count()} to count the markers, and keep the
+     *           {@see CameraMarker} that {@see \kim\present\cameraapi\Camera::spawnMarker()} returned to reach one.
      */
     public static function getAll() : array{
         return array_values(self::$entities);

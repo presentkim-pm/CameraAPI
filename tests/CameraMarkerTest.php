@@ -136,7 +136,8 @@ final class CameraMarkerTest extends TestCase{
     }
 
     public function testAttackCallbackIsCalledForPlayers() : void{
-        $marker = new CameraMarker($this->createEntity());
+        $entity = $this->createEntity();
+        $marker = new CameraMarker($entity);
         $player = $this->createPlayer();
 
         /** @var list<array{CameraMarker, Player}> $calls */
@@ -145,7 +146,7 @@ final class CameraMarkerTest extends TestCase{
             $calls[] = [$m, $p];
         });
 
-        $marker->getEntity()->attack($this->createAttack($player));
+        $entity->attack($this->createAttack($player));
 
         self::assertCount(1, $calls);
         self::assertSame($marker, $calls[0][0]);
@@ -153,7 +154,8 @@ final class CameraMarkerTest extends TestCase{
     }
 
     public function testAttackIgnoresNonPlayerAndMissingAttackers() : void{
-        $marker = new CameraMarker($this->createEntity());
+        $entity = $this->createEntity();
+        $marker = new CameraMarker($entity);
         $calls = 0;
         $marker->setOnAttack(function() use (&$calls) : void{
             ++$calls;
@@ -161,9 +163,9 @@ final class CameraMarkerTest extends TestCase{
 
         // a mob / arrow (any entity that is not a player), an attacker that already despawned (null) and damage
         // that has no attacker at all must not reach the callback (it needs a Player) nor throw a TypeError
-        $marker->getEntity()->attack($this->createAttack($this->createEntity(10.5, 10.5)));
-        $marker->getEntity()->attack($this->createAttack(null));
-        $marker->getEntity()->attack($this->createStub(EntityDamageEvent::class));
+        $entity->attack($this->createAttack($this->createEntity(10.5, 10.5)));
+        $entity->attack($this->createAttack(null));
+        $entity->attack($this->createStub(EntityDamageEvent::class));
 
         self::assertSame(0, $calls);
     }
@@ -276,8 +278,9 @@ final class CameraMarkerTest extends TestCase{
     }
 
     public function testClosedMarkerRejectsOperations() : void{
-        $marker = new CameraMarker($this->createEntity());
-        $marker->getEntity()->close();
+        $entity = $this->createEntity();
+        $marker = new CameraMarker($entity);
+        $entity->close();
 
         self::assertFalse($marker->isAlive());
         foreach([

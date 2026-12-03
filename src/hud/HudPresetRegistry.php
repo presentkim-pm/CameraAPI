@@ -74,7 +74,7 @@ final class HudPresetRegistry{
      * Registers a preset under the given name.
      *
      * Names are case-insensitive. Registering again under the same name
-     * overwrites the previous preset (including built-in names).
+     * overwrites the previous preset (including built-in names) without an error.
      *
      * @param string    $name   Logical name for the preset.
      * @param HudPreset $preset The preset to register.
@@ -82,6 +82,25 @@ final class HudPresetRegistry{
     public static function register(string $name, HudPreset $preset) : void{
         self::checkInit();
         self::$members[strtolower($name)] = $preset;
+    }
+
+    /**
+     * Removes a preset from the registry (built-in names included).
+     *
+     * Sessions that already applied the preset keep it as their current HUD.
+     *
+     * @param string $name Case-insensitive preset name.
+     *
+     * @return bool Whether a preset was removed.
+     */
+    public static function unregister(string $name) : bool{
+        self::checkInit();
+        $key = strtolower($name);
+        if(!isset(self::$members[$key])){
+            return false;
+        }
+        unset(self::$members[$key]);
+        return true;
     }
 
     /**

@@ -22,6 +22,8 @@ clients, HUD presets only live on the server:
 | `has(string $name) : bool` | Whether the name is registered. |
 | `getAll() : array<string, definition>` | All entries by name, built-in ones included. |
 
+- **Use `namespace:name`** (for example `myplugin:chase`) so your names cannot collide with those of other plugins. The
+  registries accept any non-empty name.
 - **Names are case-insensitive** and stored in lowercase (surrounding spaces are trimmed). Definitions normalize their name
   in the constructor, so `getName()`, the registry key and what the client receives always agree. Look names up in any case.
 - **Built-in entries cannot be replaced or unregistered.**
@@ -68,10 +70,11 @@ parent. `build()` returns an immutable `CameraPresetDefinition`.
 `CameraPresetDefinition` has a public constructor with all fields and a getter for each (`getName()`, `getParent()`,
 `getX()`, ...), but prefer the builder.
 
-Besides the shared methods, `CameraPresetRegistry` has `registerAll(CameraPresetDefinition ...$definitions)`, which registers
-several presets in order (a preset may use an earlier one of the same call as its parent) and sends the list only once.
-It is all or nothing. `unregister()` additionally throws `\LogicException` when another preset still uses the preset
-as its parent: unregister the child first. After `unregister()`, sessions whose camera used the preset get `clear()`.
+`CameraPresetRegistry::registerAll(CameraPresetDefinition ...$definitions)` registers the presets in the given order, so
+a preset may use an earlier one of the same call as its parent. Like every `registerAll()` it is all or nothing and sends
+the list only once. `CameraPresetRegistry::unregister()` additionally throws `\LogicException` when another preset
+still uses the preset as its parent: unregister the child first. After `unregister()`, sessions whose camera used the
+preset get `clear()`.
 
 ```php
 <?php
@@ -115,7 +118,9 @@ entity. A preset is a set of defaults for the camera, not a place in the world: 
 ## Aim assist presets
 
 An aim assist preset maps items to categories, and a category lists the priorities of entities and blocks. Both are
-plain value objects with named constructor arguments:
+immutable definitions that you create with a builder (`AimAssistPresetBuilder::create($name)`,
+`AimAssistCategoryBuilder::create($name)`, then `build()`), in two registries because the client takes them as two
+lists:
 
 ```php
 <?php

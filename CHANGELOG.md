@@ -55,7 +55,7 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - A JSON `fov` step with neither `set` nor `clear` throws `\InvalidArgumentException` instead of silently setting 70
   degrees.
 - `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only
-  makes public for its own classes (among them the `getIndex()` methods of the aim assist registries, `AimAssistSync`, the
+  makes public for its own classes (among them the `getIndex()` methods of the aim assist registries, `RegistrySync`, the
   `sendTo()` / `sendToAll()` / packet methods of the registries, `CameraMarkerEntity` and `CameraMarkerRegistry::closeAll()`).
   `@internal` code is not covered by semantic versioning. The internal state recorders of `CameraSession` are named
   `record*()` / `track*()` so they are not mistaken for setters next to the public getters.

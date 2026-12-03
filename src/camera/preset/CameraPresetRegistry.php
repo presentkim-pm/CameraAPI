@@ -28,15 +28,11 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\camera\preset;
 
 use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\RegistrySync;
 use kim\present\cameraapi\type\AudioListener;
-use kim\present\cameraapi\type\ProtocolConverter;
 use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
-use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
-use pocketmine\network\mcpe\protocol\types\camera\CameraPreset;
-use pocketmine\network\mcpe\protocol\types\camera\CameraPresetAimAssist;
-use pocketmine\player\Player;
 use pocketmine\Server;
 
 /**
@@ -70,26 +66,6 @@ final class CameraPresetRegistry{
      */
     private static array $members;
 
-    /** Whether vanilla presets have been registered (enables syncing on later registrations). */
-    private static bool $initialized = false;
-
-    /**
-     * Registers the built-in presets (and sends them to all online players) if that has not happened yet.
-     *
-     * Called when the plugin enables; any other access initializes the registry lazily as well.
-     *
-     * @internal Called by the plugin.
-     */
-    public static function init() : void{
-        self::checkInit();
-    }
-
-    private static function setup() : void{
-        self::registerVanillaPresets();
-        self::$initialized = true;
-        self::sendToAll();
-    }
-
     /**
      * Registers the vanilla camera presets, in the order of the vanilla Minecraft BE client.
      *
@@ -121,7 +97,7 @@ final class CameraPresetRegistry{
     private static function checkInit() : void{
         if(!isset(self::$members)){
             self::$members = [];
-            self::setup();
+            self::registerVanillaPresets();
         }
     }
 
@@ -168,7 +144,7 @@ final class CameraPresetRegistry{
         self::checkInit();
 
         self::add($definition);
-        self::sendToAll();
+        RegistrySync::sendCameraPresetsToAll();
     }
 
     /**
@@ -195,7 +171,7 @@ final class CameraPresetRegistry{
         }
 
         if($definitions !== []){
-            self::sendToAll();
+            RegistrySync::sendCameraPresetsToAll();
         }
     }
 
@@ -218,7 +194,7 @@ final class CameraPresetRegistry{
         self::assertNotVanilla($name, "replaced");
         self::warnIfParentIsMissing($definition);
         self::$members[$name] = $definition;
-        self::sendToAll();
+        RegistrySync::sendCameraPresetsToAll();
     }
 
     /**
@@ -263,7 +239,7 @@ final class CameraPresetRegistry{
         }
         unset(self::$members[$key]);
 
-        self::sendToAll();
+        RegistrySync::sendCameraPresetsToAll();
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
             Camera::get($player)?->remapCameraPreset($idMap);
         }
@@ -349,91 +325,4 @@ final class CameraPresetRegistry{
 
         return array_keys(self::$members)[$networkId] ?? null;
     }
-
-    /**
-     * Aggregates all registered presets into a CameraPresetsPacket.
-     *
-     * @return CameraPresetsPacket The packet containing all preset definitions.
-     *
-     * @internal Used by the plugin to synchronize the clients.
-     */
-    public static function createCameraPresetsPacket() : CameraPresetsPacket{
-        self::checkInit();
-
-        return CameraPresetsPacket::create(array_values(array_map(
-            self::toProtocol(...),
-            self::$members
-        )));
-    }
-
-    private static function toProtocol(CameraPresetDefinition $definition) : CameraPreset{
-        $aimAssist = $definition->getAimAssist();
-        $audioListener = $definition->getAudioListener();
-        $controlScheme = $definition->getControlScheme();
-        $targetMode = $aimAssist?->getTargetMode();
-        return new CameraPreset(
-            $definition->getName(),
-            $definition->getParent(),
-            $definition->getX(),
-            $definition->getY(),
-            $definition->getZ(),
-            $definition->getPitch(),
-            $definition->getYaw(),
-            $definition->getRotationSpeed(),
-            $definition->getSnapToTarget(),
-            $definition->getHorizontalRotationLimit(),
-            $definition->getVerticalRotationLimit(),
-            $definition->getContinueTargeting(),
-            $definition->getBlockListeningRadius(),
-            $definition->getViewOffset(),
-            $definition->getEntityOffset(),
-            $definition->getRadius(),
-            $definition->getYawLimitMin(),
-            $definition->getYawLimitMax(),
-            $audioListener === null ? null : ProtocolConverter::toAudioListener($audioListener),
-            $definition->getPlayerEffects(),
-            $aimAssist === null ? null : new CameraPresetAimAssist(
-                $aimAssist->getPresetId(),
-                $targetMode === null ? null : ProtocolConverter::toTargetMode($targetMode),
-                $aimAssist->getViewAngle(),
-                $aimAssist->getDistance()
-            ),
-            $controlScheme === null ? null : ProtocolConverter::toControlScheme($controlScheme),
-            $definition->isApplyInheritedStartingRotation(),
-            $definition->getStartingRotation()
-        );
-    }
-
-    /**
-     * Broadcasts the full list of camera presets to all online players that have a session. A player who has not
-     * joined yet (no session) is skipped: the client is not ready for the packet before the game started, and the
-     * plugin sends the list when the player joins.
-     *
-     * Does nothing while the built-in presets are being registered.
-     *
-     * @internal Called by the registry itself.
-     */
-    public static function sendToAll() : void{
-        if(!self::$initialized){
-            return;
-        }
-        foreach(Server::getInstance()->getOnlinePlayers() as $player){
-            // A player without a session has not joined yet and gets the list in the join handler of the plugin
-            if(Camera::get($player) !== null){
-                self::sendTo($player);
-            }
-        }
-    }
-
-    /**
-     * Synchronizes the camera preset list with a specific player.
-     *
-     * @param Player $player The recipient of the presets packet.
-     *
-     * @internal Called by the plugin when a player joins.
-     */
-    public static function sendTo(Player $player) : void{
-        $player->getNetworkSession()->sendDataPacket(self::createCameraPresetsPacket());
-    }
-
 }

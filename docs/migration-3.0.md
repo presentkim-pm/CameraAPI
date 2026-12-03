@@ -173,8 +173,8 @@ and nothing replaces them for plugins. Use the commands, the registries' `regist
 | 2.x | 3.0 |
 |---|---|
 | `AimAssistPresetRegistry::getPresetIndex()`, `getCategoryIndex()` | `AimAssistPresetRegistry::getIndex()`, `AimAssistCategoryRegistry::getIndex()`, `@internal`: positions in the packet; `CameraAimAssistPriority` looks them up |
-| `AimAssistPresetRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` | `AimAssistSync` (`@internal`): presets are sent on registration and on join |
-| `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()`, `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: use names |
+| `AimAssistPresetRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` | `RegistrySync` (`@internal`): presets are sent on registration and on join |
+| `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()` | `@internal`: use names. `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` and `init()` moved to `RegistrySync` (`@internal`) |
 | `CameraSession::sendPacket()`, `setFogStack()`, `setCurrentHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()` | `@internal`: use `apply()`. The state recorders are renamed so they are not mistaken for setters: `recordFogStack()`, `recordHud()`, `recordClientAimAssistAllowed()` |
 | `TimelineRun::end()`, `begin()`; `CameraTimeline::getNext()`, `toTicks()` | `@internal` |
 | `CameraMarkerRegistry::track()`, `untrack()`, `closeAll()`; `CameraMarkerEntity` | `@internal`: use `CameraMarker` |

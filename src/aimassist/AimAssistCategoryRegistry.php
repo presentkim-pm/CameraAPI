@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\RegistrySync;
 use kim\present\cameraapi\utils\RegistryNames;
 
 /**
@@ -62,15 +63,6 @@ final class AimAssistCategoryRegistry{
 
     /** @var array<string, AimAssistCategoryDefinition> normalized name => definition, in registration order */
     private static array $members;
-
-    /**
-     * Registers the built-in categories if that has not happened yet.
-     *
-     * @internal Called by the plugin; any other access initializes the registry lazily as well.
-     */
-    public static function init() : void{
-        self::checkInit();
-    }
 
     private static function checkInit() : void{
         if(!isset(self::$members)){
@@ -148,7 +140,7 @@ final class AimAssistCategoryRegistry{
     public static function register(AimAssistCategoryDefinition $category) : void{
         self::checkInit();
         self::add($category);
-        AimAssistSync::sendToAll();
+        RegistrySync::sendAimAssistToAll();
     }
 
     /**
@@ -175,7 +167,7 @@ final class AimAssistCategoryRegistry{
         }
 
         if($categories !== []){
-            AimAssistSync::sendToAll();
+            RegistrySync::sendAimAssistToAll();
         }
     }
 
@@ -197,7 +189,7 @@ final class AimAssistCategoryRegistry{
             throw new \InvalidArgumentException("The built-in aim assist category \"$name\" cannot be replaced");
         }
         self::$members[$name] = $category;
-        AimAssistSync::sendToAll();
+        RegistrySync::sendAimAssistToAll();
     }
 
     /**
@@ -230,7 +222,7 @@ final class AimAssistCategoryRegistry{
             }
         }
         unset(self::$members[$key]);
-        AimAssistSync::sendToAll();
+        RegistrySync::sendAimAssistToAll();
         return true;
     }
 

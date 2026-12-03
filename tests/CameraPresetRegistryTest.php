@@ -30,6 +30,7 @@ namespace kim\present\cameraapi\tests;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraSet;
+use kim\present\cameraapi\RegistrySync;
 use kim\present\cameraapi\session\CameraSessionManager;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
@@ -81,7 +82,7 @@ final class CameraPresetRegistryTest extends PacketTestCase{
 
         $names = array_map(
             static fn($preset) => $preset->getName(),
-            CameraPresetRegistry::createCameraPresetsPacket()->getPresets()
+            RegistrySync::createCameraPresetsPacket()->getPresets()
         );
         self::assertContains("cameraapi_test:mixed", $names);
         self::assertNotContains("CameraAPI_Test:Mixed", $names);
@@ -110,7 +111,7 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         self::assertFalse(CameraPresetRegistry::unregister("cameraapi_test:second"));
 
         // the packet order has to match the IDs
-        $presets = CameraPresetRegistry::createCameraPresetsPacket()->getPresets();
+        $presets = RegistrySync::createCameraPresetsPacket()->getPresets();
         self::assertSame("cameraapi_test:third", $presets[$firstId + 1]->getName());
         $this->registered = ["cameraapi_test:first", "cameraapi_test:third"];
     }

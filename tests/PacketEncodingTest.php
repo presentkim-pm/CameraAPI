@@ -30,7 +30,6 @@ namespace kim\present\cameraapi\tests;
 use kim\present\cameraapi\aimassist\AimAssistCategoryDefinition;
 use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
-use kim\present\cameraapi\aimassist\AimAssistSync;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\camera\preset\PresetAimAssist;
@@ -47,6 +46,7 @@ use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\command\CameraShake;
 use kim\present\cameraapi\command\CameraSpline;
 use kim\present\cameraapi\command\CameraTarget;
+use kim\present\cameraapi\RegistrySync;
 use kim\present\cameraapi\type\AimAssistTargetMode;
 use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ControlScheme;
@@ -357,7 +357,7 @@ final class PacketEncodingTest extends PacketTestCase{
             ->build());
 
         try{
-            $packet = $this->assertRoundTrip(CameraPresetRegistry::createCameraPresetsPacket());
+            $packet = $this->assertRoundTrip(RegistrySync::createCameraPresetsPacket());
             self::assertInstanceOf(CameraPresetsPacket::class, $packet);
             $byName = [];
             foreach($packet->getPresets() as $preset){
@@ -387,7 +387,7 @@ final class PacketEncodingTest extends PacketTestCase{
     }
 
     public function testAimAssistPresetsPacket() : void{
-        $packet = $this->assertRoundTrip(AimAssistSync::createPacket());
+        $packet = $this->assertRoundTrip(RegistrySync::createAimAssistPresetsPacket());
         self::assertInstanceOf(CameraAimAssistPresetsPacket::class, $packet);
         self::assertNotEmpty($packet->getCategories());
         self::assertNotEmpty($packet->getPresets());

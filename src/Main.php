@@ -27,8 +27,6 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi;
 
-use kim\present\cameraapi\aimassist\AimAssistSync;
-use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\event\CameraAimAssistToggleEvent;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
 use kim\present\cameraapi\marker\CameraMarkerRegistry;
@@ -99,16 +97,14 @@ final class Main extends PluginBase implements Listener{
         if($this->pluginConfig->enableCreatorCamerasExperiment){
             ExperimentFlags::enable($this, ExperimentFlags::CREATOR_CAMERAS);
         }
-        AimAssistSync::init();
-        CameraPresetRegistry::init();
         CameraSessionManager::init();
+        RegistrySync::init();
 
         // Players who are already online (e.g. the plugin was enabled after startup) never fire PlayerJoinEvent.
         // The registries only broadcast to players with a session, so they get the presets here.
         foreach($this->getServer()->getOnlinePlayers() as $player){
             CameraSessionManager::createSession($player);
-            AimAssistSync::sendTo($player);
-            CameraPresetRegistry::sendTo($player);
+            RegistrySync::sendTo($player);
         }
     }
 
@@ -133,8 +129,7 @@ final class Main extends PluginBase implements Listener{
     public function onPlayerJoin(PlayerJoinEvent $event) : void{
         $player = $event->getPlayer();
         CameraSessionManager::createSession($player); // keeps a session that already exists
-        AimAssistSync::sendTo($player);
-        CameraPresetRegistry::sendTo($player);
+        RegistrySync::sendTo($player);
     }
 
     /**

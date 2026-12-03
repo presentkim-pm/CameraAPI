@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\aimassist;
 
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\RegistrySync;
 use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\Server;
 
@@ -61,15 +62,6 @@ final class AimAssistPresetRegistry{
 
     /** @var array<string, AimAssistPresetDefinition> normalized name => definition, in registration order */
     private static array $members;
-
-    /**
-     * Registers the built-in presets if that has not happened yet.
-     *
-     * @internal Called by the plugin; any other access initializes the registry lazily as well.
-     */
-    public static function init() : void{
-        self::checkInit();
-    }
 
     private static function checkInit() : void{
         if(!isset(self::$members)){
@@ -171,7 +163,7 @@ final class AimAssistPresetRegistry{
     public static function register(AimAssistPresetDefinition $preset) : void{
         self::checkInit();
         self::add($preset);
-        AimAssistSync::sendToAll();
+        RegistrySync::sendAimAssistToAll();
     }
 
     /**
@@ -197,7 +189,7 @@ final class AimAssistPresetRegistry{
         }
 
         if($presets !== []){
-            AimAssistSync::sendToAll();
+            RegistrySync::sendAimAssistToAll();
         }
     }
 
@@ -220,7 +212,7 @@ final class AimAssistPresetRegistry{
         }
         self::warnIfCategoryIsMissing($preset);
         self::$members[$name] = $preset;
-        AimAssistSync::sendToAll();
+        RegistrySync::sendAimAssistToAll();
     }
 
     /**
@@ -258,7 +250,7 @@ final class AimAssistPresetRegistry{
             }
         }
         unset(self::$members[$key]);
-        AimAssistSync::sendToAll();
+        RegistrySync::sendAimAssistToAll();
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
             $session = Camera::get($player);
             if($session !== null && $session->getAimAssistPreset() === $key){

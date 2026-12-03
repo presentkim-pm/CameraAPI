@@ -33,7 +33,6 @@ use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
 use kim\present\cameraapi\aimassist\AimAssistPresetBuilder;
 use kim\present\cameraapi\aimassist\AimAssistPresetDefinition;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
-use kim\present\cameraapi\aimassist\AimAssistSync;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\camera\preset\PresetAimAssist;
@@ -41,6 +40,7 @@ use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAimAssistPriority;
 use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
+use kim\present\cameraapi\RegistrySync;
 use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\type\HudElement;
 use pocketmine\network\mcpe\protocol\CameraAimAssistActorPriorityPacket;
@@ -166,7 +166,7 @@ final class RegistryRulesTest extends PacketTestCase{
         self::assertSame("cameraapi_test:cat", $preset->getDefaultHandSettings());
         self::assertArrayHasKey("cameraapi_test:mixed", AimAssistPresetRegistry::getAll());
 
-        $packet = AimAssistSync::createPacket();
+        $packet = RegistrySync::createAimAssistPresetsPacket();
         self::assertContains("cameraapi_test:mixed", array_map(
             static fn($p) => $p->getIdentifier(),
             $packet->getPresets()

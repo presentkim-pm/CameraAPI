@@ -155,8 +155,8 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
         if($player === null || !$player->isConnected()){
             return;
         }
-        $session->sendPacket(CameraAimAssistActorPriorityPacket::create($data));
-        $session->recordAimAssistPriority($this->entries === [] ? null : $this);
+        $session->internals()->sendPacket(CameraAimAssistActorPriorityPacket::create($data));
+        $session->internals()->recordAimAssistPriority($this->entries === [] ? null : $this);
     }
 
     /**

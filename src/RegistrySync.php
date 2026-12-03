@@ -110,7 +110,7 @@ final class RegistrySync{
             $session = Camera::get($player);
             if($session !== null){
                 $player->getNetworkSession()->sendDataPacket(self::createAimAssistPresetsPacket());
-                $session->refreshAimAssistPriority();
+                $session->internals()->refreshAimAssistPriority();
             }
         }
     }

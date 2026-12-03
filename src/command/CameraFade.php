@@ -160,7 +160,7 @@ final readonly class CameraFade implements CameraCommand{
      */
     public function applyTo(CameraSession $session) : void{
         $rgb = ColorUtils::normalizeRgb($this->color ?? new Color(0, 0, 0));
-        $session->sendPacket(InstructionPackets::fade(new CameraFadeInstruction(
+        $session->internals()->sendPacket(InstructionPackets::fade(new CameraFadeInstruction(
             new CameraFadeInstructionTime($this->in, $this->stay, $this->out),
             new CameraFadeInstructionColor($rgb[0], $rgb[1], $rgb[2])
         )));

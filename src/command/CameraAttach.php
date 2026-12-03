@@ -73,7 +73,7 @@ final readonly class CameraAttach implements CameraCommand{
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        $session->sendPacket(
+        $session->internals()->sendPacket(
             $this->entityId === null ? InstructionPackets::detach() : InstructionPackets::attach($this->entityId)
         );
     }

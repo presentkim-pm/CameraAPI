@@ -254,7 +254,7 @@ final class AimAssistPresetRegistry{
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
             $session = Camera::get($player);
             if($session !== null && $session->getAimAssistPreset() === $key){
-                $session->clearAimAssist();
+                $session->internals()->clearAimAssist();
             }
         }
         return true;

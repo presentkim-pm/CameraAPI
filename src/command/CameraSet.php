@@ -557,7 +557,7 @@ final readonly class CameraSet implements CameraCommand{
             $rotation = new CameraSetInstructionRotation($this->rotation->x, $this->rotation->y);
         }
 
-        $session->sendPacket(InstructionPackets::set(new CameraSetInstruction(
+        $session->internals()->sendPacket(InstructionPackets::set(new CameraSetInstruction(
             $presetId,
             $this->ease === null
                 ? null

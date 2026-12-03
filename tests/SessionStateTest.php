@@ -43,6 +43,7 @@ use kim\present\cameraapi\command\CameraSpline;
 use kim\present\cameraapi\command\CameraTarget;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\session\CameraSessionInternals;
 use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\EaseType;
@@ -82,17 +83,30 @@ final class SessionStateTest extends PacketTestCase{
         return $networkSession;
     }
 
-    public function testTheSessionHasNoSetters() : void{
+    public function testThePublicSessionHasNoSettersAndOnlyTwoInternalMethods() : void{
         $setters = [];
+        $internal = [];
         foreach((new \ReflectionClass(CameraSession::class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method){
             if(str_starts_with($method->getName(), "set")){
                 $setters[] = $method->getName();
             }
+            if(str_contains((string) $method->getDocComment(), "@internal")){
+                $internal[] = $method->getName();
+            }
         }
-        self::assertSame([], $setters, "state is changed by commands; internal recorders are named record*/track*");
-        foreach(["recordHud", "recordFogStack", "recordClientAimAssistAllowed", "trackRun", "untrackRun"] as $name){
-            $method = new \ReflectionMethod(CameraSession::class, $name);
-            self::assertStringContainsString("@internal", (string) $method->getDocComment());
+        self::assertSame([], $setters, "state is changed by commands");
+        self::assertSame(["__construct", "internals"], $internal, "the recorders live in CameraSessionInternals");
+        self::assertStringContainsString(
+            "@internal",
+            (string) (new \ReflectionClass(CameraSessionInternals::class))->getDocComment()
+        );
+        self::assertInstanceOf(CameraSessionInternals::class, $this->session->internals());
+        self::assertSame($this->session->internals(), $this->session->internals(), "one for each session");
+        self::assertNotSame($this->session->internals(), (new CameraSession($this->player))->internals());
+        foreach(["sendPacket", "recordFogStack", "recordHud", "recordClientAimAssistAllowed", "trackRun", "untrackRun",
+            "remapCameraPreset", "clearAimAssist", "refreshAimAssistPriority", "recordAimAssistPriority"] as $name){
+            self::assertFalse(method_exists(CameraSession::class, $name), "$name moved to the internals");
+            self::assertTrue(method_exists(CameraSessionInternals::class, $name));
         }
     }
 
@@ -161,10 +175,10 @@ final class SessionStateTest extends PacketTestCase{
         $freeId = CameraPresetRegistry::getNetworkId(CameraPresetRegistry::PRESET_FREE);
         self::assertNotNull($freeId);
 
-        $this->session->remapCameraPreset([$freeId => $freeId]);
+        $this->session->internals()->remapCameraPreset([$freeId => $freeId]);
         self::assertSame(CameraPresetRegistry::PRESET_FREE, $this->session->getCameraPreset());
 
-        $this->session->remapCameraPreset([$freeId => null]);
+        $this->session->internals()->remapCameraPreset([$freeId => null]);
         self::assertNull($this->session->getCameraPreset());
     }
 

@@ -90,7 +90,7 @@ final readonly class CameraShake implements CameraCommand{
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        $session->sendPacket(CameraShakePacket::create(
+        $session->internals()->sendPacket(CameraShakePacket::create(
             $this->intensity,
             $this->duration,
             ProtocolConverter::toShake($this->type),

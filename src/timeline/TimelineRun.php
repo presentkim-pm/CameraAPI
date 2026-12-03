@@ -164,7 +164,7 @@ final class TimelineRun{
         }
         $this->running = false;
         $this->cancelTasks();
-        $this->session->untrackRun($this);
+        $this->session->internals()->untrackRun($this);
         $player = $this->session->getPlayer();
         if($player !== null){
             (new CameraTimelineStopEvent($player, $this, $reason))->call();
@@ -363,7 +363,7 @@ final class TimelineRun{
             static fn(TaskHandler $task) : bool => $task !== $handler && !$task->isCancelled()
         ));
         $this->cancelTasks();
-        $this->session->untrackRun($this);
+        $this->session->internals()->untrackRun($this);
         $player = $this->session->getPlayer();
         if($player === null){
             return;

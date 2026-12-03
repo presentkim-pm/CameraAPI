@@ -181,7 +181,7 @@ final readonly class CameraAimAssist implements CameraCommand{
             return;
         }
 
-        $session->sendPacket(CameraAimAssistPacket::create(
+        $session->internals()->sendPacket(CameraAimAssistPacket::create(
             $name ?? "",
             $this->viewAngle,
             $this->distance,

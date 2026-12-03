@@ -92,7 +92,7 @@ final readonly class CameraTarget implements CameraCommand{
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        $session->sendPacket(
+        $session->internals()->sendPacket(
             $this->entityId === null
                 ? InstructionPackets::removeTarget()
                 : InstructionPackets::target(new CameraTargetInstruction($this->offset, $this->entityId))

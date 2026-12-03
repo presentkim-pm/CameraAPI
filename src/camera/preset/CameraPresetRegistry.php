@@ -241,7 +241,7 @@ final class CameraPresetRegistry{
 
         RegistrySync::sendCameraPresetsToAll();
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
-            Camera::get($player)?->remapCameraPreset($idMap);
+            Camera::get($player)?->internals()->remapCameraPreset($idMap);
         }
         return true;
     }

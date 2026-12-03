@@ -195,7 +195,7 @@ final readonly class CameraSpline implements CameraCommand{
             );
         }
 
-        $session->sendPacket(InstructionPackets::spline(new CameraSplineInstruction(
+        $session->internals()->sendPacket(InstructionPackets::spline(new CameraSplineInstruction(
             $this->time,
             ProtocolConverter::toEase($this->ease),
             $this->curve,

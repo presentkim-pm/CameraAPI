@@ -64,7 +64,7 @@ final readonly class CameraControlScheme implements CameraCommand{
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        $session->sendPacket(
+        $session->internals()->sendPacket(
             ClientboundControlSchemeSetPacket::create(ProtocolConverter::toControlScheme($this->scheme))
         );
     }

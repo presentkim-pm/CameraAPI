@@ -114,16 +114,16 @@ final readonly class CameraHud implements CameraCommand{
         }
 
         // Hide everything we know about, then show again only the visible elements
-        $session->sendPacket(SetHudPacket::create(
+        $session->internals()->sendPacket(SetHudPacket::create(
             array_map(ProtocolConverter::toHudElement(...), HudElement::cases()),
             HudVisibility::HIDE
         ));
         if($visible !== []){
-            $session->sendPacket(SetHudPacket::create(
+            $session->internals()->sendPacket(SetHudPacket::create(
                 array_map(ProtocolConverter::toHudElement(...), $visible),
                 HudVisibility::RESET
             ));
         }
-        $session->recordHud($name, $visible);
+        $session->internals()->recordHud($name, $visible);
     }
 }

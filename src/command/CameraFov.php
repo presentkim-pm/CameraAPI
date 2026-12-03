@@ -102,7 +102,7 @@ final readonly class CameraFov implements CameraCommand{
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        $session->sendPacket(InstructionPackets::fov(new CameraFovInstruction(
+        $session->internals()->sendPacket(InstructionPackets::fov(new CameraFovInstruction(
             $this->fov,
             $this->easeDuration,
             ProtocolConverter::toEase($this->easeType),

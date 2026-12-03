@@ -120,8 +120,8 @@ final readonly class CameraFog implements CameraCommand{
             )),
             default => []
         };
-        $session->recordFogStack($stack);
-        $session->sendPacket(PlayerFogPacket::create(array_map(
+        $session->internals()->recordFogStack($stack);
+        $session->internals()->sendPacket(PlayerFogPacket::create(array_map(
             static fn(FogLayer $layer) : string => $layer->getFogId(),
             $stack
         )));

@@ -62,6 +62,6 @@ final readonly class CameraClear implements CameraCommand{
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        $session->sendPacket(InstructionPackets::clear());
+        $session->internals()->sendPacket(InstructionPackets::clear());
     }
 }

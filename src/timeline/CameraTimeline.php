@@ -347,7 +347,7 @@ final class CameraTimeline{
         }
 
         $run = new TimelineRun($session, $this, $plan);
-        $session->trackRun($run);
+        $session->internals()->trackRun($run);
         $run->begin();
         return $run;
     }

@@ -64,13 +64,14 @@ final class CameraSessionManager{
     }
 
     /**
-     * Resets all sessions (see {@see CameraSession::reset()}).
+     * Resets all sessions (see {@see CameraSession::reset()}) and forgets them.
      * Called when the plugin disables.
      */
     public static function close() : void{
         foreach(self::sessions() as $session){
             $session->reset();
         }
+        self::$sessions = new \WeakMap();
     }
 
     /**
@@ -82,7 +83,8 @@ final class CameraSessionManager{
      *
      * @return CameraSession The session already stored for the player, or the newly created one.
      *
-     * @internal Sessions are created by the plugin on join; other plugins should use {@see \kim\present\cameraapi\Camera::of()}.
+     * @internal Sessions are created by the plugin on join; other plugins should use
+     *           {@see \kim\present\cameraapi\Camera::of()}.
      */
     public static function createSession(Player $player) : CameraSession{
         $sessions = self::sessions();
@@ -104,6 +106,8 @@ final class CameraSessionManager{
      * Removes and stops a player's session.
      *
      * @param Player $player
+     *
+     * @internal Called by the plugin when a player quits.
      */
     public static function removeSession(Player $player) : void{
         $sessions = self::sessions();

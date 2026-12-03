@@ -664,6 +664,32 @@ final class CameraSession{
     }
 
     /**
+     * Updates the camera preset ID of the remembered `set` instruction after the preset list was re-indexed.
+     *
+     * @param array<int, int|null> $idMap old preset ID => new preset ID, or null when the preset was removed
+     *
+     * @internal Called by {@see \kim\present\cameraapi\camera\preset\CameraPresetRegistry::unregister()}.
+     */
+    public function remapCameraPreset(array $idMap) : void{
+        $set = $this->currentSet;
+        if($set === null || !array_key_exists($set->getPreset(), $idMap)){
+            return;
+        }
+        $newId = $idMap[$set->getPreset()];
+        $this->currentSet = $newId === null ? null : new CameraSetInstruction(
+            $newId,
+            $set->getEase(),
+            $set->getCameraPosition(),
+            $set->getRotation(),
+            $set->getFacingPosition(),
+            $set->getViewOffset(),
+            $set->getEntityOffset(),
+            $set->getDefault(),
+            $set->isIgnoringStartingValuesComponent()
+        );
+    }
+
+    /**
      * Whether a timeline is currently running for this session, i.e. it still has scheduled steps or is paused on
      * {@see CameraTimeline::waitUntil()}.
      */

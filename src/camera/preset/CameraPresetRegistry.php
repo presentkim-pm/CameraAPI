@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\camera\preset;
 
+use kim\present\cameraapi\Camera;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
@@ -300,13 +301,19 @@ final class CameraPresetRegistry{
         }
 
         unset(self::$members[$key]);
+        /** @var array<int, int|null> $idMap old ID => new ID */
+        $idMap = [$data->getId() => null];
         $reindexed = [];
         foreach(array_values(self::$members) as $id => $member){
+            $idMap[$member->getId()] = $id;
             $reindexed[$member->getName()] = new CameraPresetData($member->getName(), $member->getPreset(), $id);
         }
         self::$members = $reindexed;
 
         self::sendToAll();
+        foreach(Server::getInstance()->getOnlinePlayers() as $player){
+            Camera::get($player)?->remapCameraPreset($idMap);
+        }
         return true;
     }
 

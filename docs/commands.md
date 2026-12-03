@@ -11,7 +11,12 @@ $session->apply(CameraFade::create()->in(1.0)->stay(1.0)->out(1.0));
 - **Reuse.** A command holds no player. Build it once (in a constant, a field or `onEnable()`) and apply it to any
   number of sessions and timelines.
 - **Validation.** Value errors (a negative time, NaN, a FOV outside 0-180, a fade longer than 10 seconds, ...) throw
-  `\InvalidArgumentException` **when the command is created**. 3.0 never clamps a value silently.
+  `\InvalidArgumentException` **when the command is created**. 3.0 never clamps a value silently. A combination or
+  an order that is not allowed (`rotationTo()` before a position, a rotation together with a facing position) throws
+  `\LogicException` from the method that makes it invalid. Only an unregistered name is left for the moment of applying.
+- **Do not implement `CameraCommand`.** The interface may gain methods. For a value that is calculated when a timeline
+  step runs use [`DeferredCommand`](#deferredcommand), and to run several commands in one step pass them to
+  `CameraTimeline::step(...)`.
 - **Registry references.** Preset names are looked up when the command is applied, so a command may refer to a
   preset that is registered later. `getRequirements()` lists the references (`RegistryReference`: kind, name,
   `isRegistered()`), and `CameraTimeline::play()` checks all of them before anything is shown.

@@ -32,13 +32,20 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
 use pocketmine\player\Player;
 
 /**
- * Called when a client reports that its aim assist was switched on or off ({@see \pocketmine\network\mcpe\protocol\ClientCameraAimAssistPacket}).
+ * Called when a client reports that its aim assist was switched on or off
+ * ({@see \pocketmine\network\mcpe\protocol\ClientCameraAimAssistPacket}).
  *
  * The session state ({@see \kim\present\cameraapi\session\CameraSession::isClientAimAssistAllowed()}) is updated
  * before this event is called.
  */
 final class CameraAimAssistToggleEvent extends PlayerEvent{
 
+    /**
+     * @param Player                    $player         The player who changed the setting.
+     * @param string                    $presetId       Identifier of the preset the client reported about.
+     * @param CameraAimAssistActionType $actionType     Whether the client set or cleared the preset.
+     * @param bool                      $allowAimAssist Whether the client allows aim assist.
+     */
     public function __construct(
         Player $player,
         private readonly string $presetId,

@@ -41,7 +41,12 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActorPriorityDa
  * Example:
  * ```php
  * $session->aimAssistActorPriority()
- *     ->add(DefaultAimAssistPresetIds::MINECRAFT_DEFAULT, DefaultAimAssistPresetIds::CATEGORY_DEFAULT, "minecraft:cow", 99)
+ *     ->add(
+ *         DefaultAimAssistPresetIds::MINECRAFT_DEFAULT,
+ *         DefaultAimAssistPresetIds::CATEGORY_DEFAULT,
+ *         "minecraft:cow",
+ *         99
+ *     )
  *     ->send();
  * ```
  *
@@ -52,6 +57,9 @@ final class AimAssistActorPriorityBuilder{
     /** @var list<CameraAimAssistActorPriorityData> */
     private array $entries = [];
 
+    /**
+     * @param CameraSession $session The session the instructions are sent through.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){}

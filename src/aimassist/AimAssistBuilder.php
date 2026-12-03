@@ -1,5 +1,28 @@
 <?php
 
+/**
+ *  ____                           _   _  ___
+ * |  _ \ _ __ ___  ___  ___ _ __ | |_| |/ (_)_ __ ___
+ * | |_) | '__/ _ \/ __|/ _ \ '_ \| __| ' /| | '_ ` _ \
+ * |  __/| | |  __/\__ \  __/ | | | |_| . \| | | | | | |
+ * |_|   |_|  \___||___/\___|_| |_|\__|_|\_\_|_| |_| |_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author       PresentKim (debe3721@gmail.com)
+ * @link         https://github.com/PresentKim
+ * @license      https://www.gnu.org/licenses/lgpl-3.0 LGPL-3.0 License
+ *
+ *   (\ /)
+ *  ( . .) ♥
+ *  c(")(")
+ *
+ * @noinspection PhpUnused
+ */
+
 declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
@@ -28,10 +51,13 @@ final class AimAssistBuilder{
     /** Largest distance accepted by the client. */
     public const MAX_DISTANCE = 16.0;
 
+    /**
+     * @param CameraSession $session The session the instructions are sent through.
+     */
     public function __construct(
         private readonly CameraSession $session
     ){
-        $this->presetId = 'minecraft:aim_assist_default';
+        $this->presetId = "minecraft:aim_assist_default";
         $this->viewAngle = new Vector2(90.0, 90.0);
         $this->distance = 16.0;
         $this->targetMode = CameraAimAssistTargetMode::ANGLE;
@@ -149,14 +175,14 @@ final class AimAssistBuilder{
             return $this->session;
         }
 
-        if($this->presetId !== null && $this->presetId !== '' &&
+        if($this->presetId !== null && $this->presetId !== "" &&
             AimAssistPresetRegistry::getPreset($this->presetId) === null){
             throw new \InvalidArgumentException("Unknown aim assist preset: " . $this->presetId);
         }
 
-        if($this->presetId === null || $this->presetId === ''){
+        if($this->presetId === null || $this->presetId === ""){
             $packet = CameraAimAssistPacket::create(
-                '',
+                "",
                 $this->viewAngle,
                 $this->distance,
                 $this->targetMode,

@@ -27,14 +27,14 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\session;
 
+use kim\present\cameraapi\aimassist\AimAssistActorPriorityBuilder;
+use kim\present\cameraapi\aimassist\AimAssistBuilder;
 use kim\present\cameraapi\camera\builder\CameraFadeBuilder;
 use kim\present\cameraapi\camera\builder\CameraFogBuilder;
 use kim\present\cameraapi\camera\builder\CameraFovBuilder;
 use kim\present\cameraapi\camera\builder\CameraSetBuilder;
 use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
 use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
-use kim\present\cameraapi\aimassist\AimAssistActorPriorityBuilder;
-use kim\present\cameraapi\aimassist\AimAssistBuilder;
 use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\timeline\CameraTimeline;
@@ -606,7 +606,7 @@ final class CameraSession{
         }
         if($this->fogStack !== []){
             $this->sendPacket(PlayerFogPacket::create(array_map(
-                static fn(array $entry) : string => $entry['fogId'],
+                static fn(array $entry) : string => $entry["fogId"],
                 $this->fogStack
             )));
         }

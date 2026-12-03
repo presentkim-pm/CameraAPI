@@ -129,7 +129,11 @@ final class Camera{
      *
      * @return CameraMarker Wrapper to move, rotate, apply to a session, or remove the marker.
      */
-    public static function spawnMarker(Location $location, ?string $label = null, ?array $viewers = null) : CameraMarker{
+    public static function spawnMarker(
+        Location $location,
+        ?string $label = null,
+        ?array $viewers = null
+    ) : CameraMarker{
         $world = $location->getWorld();
         self::ensureChunkLoaded($world, $location);
 

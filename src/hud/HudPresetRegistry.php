@@ -36,10 +36,10 @@ namespace kim\present\cameraapi\hud;
 final class HudPresetRegistry{
 
     /** Built-in preset: all HUD elements visible. */
-    public const PRESET_DEFAULT = 'DEFAULT';
+    public const PRESET_DEFAULT = "DEFAULT";
 
     /** Built-in preset: all HUD elements hidden. */
-    public const PRESET_CLEAR = 'CLEAR';
+    public const PRESET_CLEAR = "CLEAR";
 
     /**
      * Registered presets (built-in + custom), keyed by lowercased name.
@@ -53,7 +53,7 @@ final class HudPresetRegistry{
      *
      * @internal
      */
-    protected static function setup() : void{
+    private static function setup() : void{
         self::register(self::PRESET_DEFAULT, new HudPreset());
         self::register(self::PRESET_CLEAR, HudPreset::fromVisibleElements([]));
     }
@@ -63,7 +63,7 @@ final class HudPresetRegistry{
      *
      * @internal
      */
-    protected static function checkInit() : void{
+    private static function checkInit() : void{
         if(!isset(self::$members)){
             self::$members = [];
             self::setup();
@@ -113,7 +113,7 @@ final class HudPresetRegistry{
     public static function get(string $name) : ?HudPreset{
         self::checkInit();
 
-        return self::$members[\strtolower($name)] ?? null;
+        return self::$members[strtolower($name)] ?? null;
     }
 
     /**

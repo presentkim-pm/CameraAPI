@@ -54,6 +54,15 @@ final class ControlSchemePackets{
         ];
     }
 
+    /**
+     * Returns the control scheme packet with the given name (case-insensitive).
+     *
+     * @param string $name Name of the scheme, e.g. "CAMERA_RELATIVE".
+     *
+     * @return ClientboundControlSchemeSetPacket
+     *
+     * @throws \InvalidArgumentException If no scheme has that name.
+     */
     public static function get(string $name) : ClientboundControlSchemeSetPacket{
         return match (strtoupper($name)) {
             "LOCKED_PLAYER_RELATIVE_STRAFE" => self::LOCKED_PLAYER_RELATIVE_STRAFE(),
@@ -61,7 +70,9 @@ final class ControlSchemePackets{
             "CAMERA_RELATIVE_STRAFE"        => self::CAMERA_RELATIVE_STRAFE(),
             "PLAYER_RELATIVE"               => self::PLAYER_RELATIVE(),
             "PLAYER_RELATIVE_STRAFE"        => self::PLAYER_RELATIVE_STRAFE(),
-            default                         => throw new \InvalidArgumentException("'$name' is invalid control scheme name")
+            default                         => throw new \InvalidArgumentException(
+                "'$name' is invalid control scheme name"
+            )
         };
     }
 

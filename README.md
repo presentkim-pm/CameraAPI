@@ -392,8 +392,8 @@ $session->set()
 instruction is **built** (`build()` / `send()`), from the player's pose at that moment, not when the method is called.
 This is what makes them work in delayed timeline steps.
 
-- They need an online player: `build()` / `send()` throw `\LogicException` for an offline player (they used to be
-  ignored silently).
+- They need an online player: `send()` sends nothing for an offline player and returns the session, while calling
+  `build()` directly throws `\LogicException` when a relative position is used (they used to be ignored silently).
 - `rotationTo()` can be called before or after the position methods. Without any camera position (`position()`,
   `positionOffset()` or `positionLocal()`), `build()` throws a `\LogicException` that says how to fix it. A later
   `rotation()` call replaces `rotationTo()`.
@@ -666,6 +666,8 @@ $timeline->play($player);
 - Seconds are converted to ticks (20 per second) by **rounding**, not truncating: `wait(0.7)->wait(0.1)` is 16 ticks.
 - Steps that fall on the same tick always run in the order they were added.
 - A looping timeline restarts after the steps of its last tick have run.
+- If a step stops the session (`stop()`, `reset()`) or plays another timeline on it, the remaining steps of the same
+  tick and the loop restart do not run.
 
 To loop a timeline indefinitely until you clear/stop the camera session:
 
@@ -919,10 +921,11 @@ playing. Two events let plugins notice and control this. Both extend `PlayerEven
   - Cancelling it leaves the running timeline untouched and the new timeline is not played.
   - It is not called when a looping timeline restarts itself.
 - **`CameraTimelineStopEvent`** (not cancellable) is called when a timeline is stopped **before it finished** on its
-  own, right before its scheduled steps are cancelled.
+  own, right **after** its scheduled steps were cancelled. Calling `stop()` / `reset()` from a listener therefore does
+  not call the event again.
   - `getSession() : CameraSession`, `getTimeline() : ?CameraTimeline` (`null` when it is not known)
-  - `getReason() : string`, one of `CameraTimelineStopEvent::REASON_STOPPED` (`CameraSession::stop()` / `reset()`, a
-    player quitting, the plugin being disabled), `REASON_REPLACED` (another timeline was played on the session) or
+  - `getReason() : string`, one of `CameraTimelineStopEvent::REASON_STOPPED` (`CameraSession::stop()`, which `reset()`, a
+    player quitting and the plugin being disabled also call), `REASON_REPLACED` (another timeline was played on the session) or
     `REASON_ERROR` (a step threw, see §3.4).
 
 ```php
@@ -1001,9 +1004,9 @@ CameraPresetRegistry::register(
 - **Rules**
   - Names are case-insensitive and are **stored in lowercase**. The lowercase name is also what the client receives,
     so look presets up with any case but expect `getName()` to return it in lowercase.
-  - A preset needs a name, and its parent (`CameraPresetBuilder::setParent()`) has to be registered already (the vanilla
-    presets always are). Otherwise `register()` throws `\InvalidArgumentException`. Registering a name twice throws as
-    well.
+  - A preset needs a name (`\InvalidArgumentException` otherwise), and registering a name twice throws as well. A
+    parent (`CameraPresetBuilder::setParent()`) that is not registered yet only logs a warning and the preset is still
+    registered; register parents first, since the client cannot resolve the preset without its parent.
   - The preset list is sent to all online players on every registration; use `registerAll()` to register several at
     once and send it only once.
 
@@ -1023,7 +1026,9 @@ CameraPresetRegistry::unregister("myplugin:topdown");
 - `unregister(string $name) : bool` – the vanilla presets cannot be removed (`\InvalidArgumentException`), and a preset
   that is the parent of another one cannot be removed either (`\LogicException`: unregister the child first). Network IDs
   are positions in the registration order, so **the IDs of later presets shift down**: do not keep
-  `CameraPresetData` objects or IDs around, look them up again with `get()` / `getIdByName()`.
+  `CameraPresetData` objects or IDs around, look them up again with `get()` / `getIdByName()`. The camera `set`
+  instruction a session remembers is remapped to the new ID (or forgotten when its preset was removed), so `reapply()`
+  never sends a different preset.
 - `get(string $name) : ?CameraPresetData`, `getIdByName(string $name) : ?int`, `isRegistered(string $name) : bool`,
   `getAll()`.
 
@@ -1381,8 +1386,8 @@ function registerBowAimAssistPreset() : void{
 
 - When you call `registerCategory()` / `registerPreset()`, the registry automatically calls `sendToAll()` so all clients
   see the updated aim‑assist configuration.
-- **Register categories first.** `registerPreset()` throws `\InvalidArgumentException` when the preset refers to a
-  category that is not registered.
+- **Register categories first.** `registerPreset()` still registers a preset that refers to a category that is not
+  registered yet, but logs a warning; the client cannot resolve the category until it is registered.
 - **Duplicates overwrite.** Registering a category or preset under a name that already exists replaces the previous one
   (built-in entries included) and keeps its position in the list. Names are case-insensitive. (Camera presets behave
   differently: `CameraPresetRegistry::register()` throws for a duplicate name.)
@@ -1454,9 +1459,10 @@ Camera::of($player)->aimAssist()
     ->send();
 ```
 
-`distance()` only accepts 1–16 blocks (`AimAssistBuilder::MIN_DISTANCE` / `MAX_DISTANCE`) and `viewAngle()` only
-10–90 degrees per axis (`AimAssistBuilder::MIN_VIEW_ANGLE` / `MAX_VIEW_ANGLE`, the range the official documentation
-gives); values outside of it, NaN and infinite values throw `\InvalidArgumentException` at the setter. `send()` throws
+`distance()` only accepts 1–16 blocks (`AimAssistBuilder::MIN_DISTANCE` / `MAX_DISTANCE`) and throws
+`\InvalidArgumentException` outside of it. `viewAngle()` throws for angles that are 0 or less, NaN or infinite, and
+**clamps** other values into 10–90 degrees per axis (`AimAssistBuilder::MIN_VIEW_ANGLE` / `MAX_VIEW_ANGLE`, the range
+the official documentation gives), so `viewAngle(5.0, 120.0)` becomes 10 and 90. `send()` throws
 `\InvalidArgumentException` for a preset that is not registered in `AimAssistPresetRegistry`.
 
 The session remembers the active aim assist: `CameraSession::getCurrentAimAssist()` returns the last packet that
@@ -1624,17 +1630,18 @@ function applyTopdownCamera(Player $player) : void{
     the packets, so plugins that enable other experiments the same way (`ExperimentFlags`) keep theirs. A plugin that
     replaces the whole `Experiments` of the packets later can still remove it.
 - **Exceptions & edge cases**
-  - Sending to a player who is offline or disconnected does nothing, **except** for the relative position helpers
-    (`positionOffset()`, `positionLocal()`, `facingOffset()`, `facingLocal()`), which cannot be calculated and make
-    `build()` / `send()` throw `\LogicException`.
+  - Sending to a player who is offline or disconnected does nothing (`send()` returns the session). Only calling
+    `CameraSetBuilder::build()` yourself throws `\LogicException` for the relative position helpers
+    (`positionOffset()`, `positionLocal()`, `facingOffset()`, `facingLocal()`), which cannot be calculated without the
+    player.
   - `CameraPresetRegistry::get()` / `getIdByName()` return `null` for unknown preset names.
   - `CameraSetBuilder::send()` throws `\LogicException` when no preset was set and `\InvalidArgumentException`
     when the preset is not registered.
     - Presets registered after players joined are re-sent automatically, but registering them during your plugin's
       initialization is still preferred.
   - The builders validate their values and throw `\InvalidArgumentException` at the setter: negative, NaN or infinite
-    times and durations, a FOV outside 0-180, spline key frame times, aim assist angles outside 10-90 and a distance
-    outside 1-16.
+    times and durations, a FOV outside 0-180, spline key frame times, an aim assist angle of 0 or less (angles
+    outside 10-90 are clamped) and an aim assist distance outside 1-16.
   - Registries differ on duplicates: camera presets throw, aim assist presets / categories and HUD presets overwrite.
 
 ## Troubleshooting
@@ -1666,8 +1673,8 @@ Work through this list in order:
 ### Other common errors
 
 - `LogicException: ... needs an online player to calculate the position from`: `positionOffset()` / `positionLocal()` /
-  `facingOffset()` / `facingLocal()` are calculated from the player's pose when `build()` / `send()` runs. The player
-  left before the step ran.
+  `facingOffset()` / `facingLocal()` are calculated from the player's pose. This is thrown when you call `build()`
+  yourself for an offline player; `send()` sends nothing in that case.
 - `LogicException: ... rotationTo() needs a camera position`: set `position()`, `positionOffset()` or `positionLocal()`
   on the same builder.
 - `LogicException: This camera marker has been removed ...`: check `CameraMarker::isAlive()` before using a marker that

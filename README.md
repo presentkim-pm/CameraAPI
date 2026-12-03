@@ -14,9 +14,9 @@
   <img src="https://raw.githubusercontent.com/presentkim-pm/CameraAPI/main/assets/icon.png" alt="Logo" width="80" height="80">
   <h3>CameraAPI</h3>
   <p align="center">
-    A high-level camera control API for Minecraft Bedrock (PocketMine-MP 5.x).
+    A high-level camera control API for Minecraft Bedrock (axolotl-pm/PocketMine-MP 5.51+, PHP 8.4+).
 
-[Contact to me][author-discord] · [Report a bug][issues-url] · [Request a feature][issues-url]
+[Contact to me][author-discord] · [Report a bug][issues-url] · [Request a feature][issues-url] · [Changelog][changelog-url]
 
   </p>
 </div>
@@ -24,7 +24,55 @@
 
 <!-- ABOUT THE PROJECT -->
 
-### Overview
+<!-- TABLE OF CONTENTS -->
+## Table of contents
+
+- [Overview](#overview)
+- [Installation & Requirements](#installation--requirements)
+  - [Configuration](#configuration)
+- [Quick Start](#quick-start)
+- [Using CameraAPI from your plugin](#using-cameraapi-from-your-plugin)
+- [API Documentation](#api-documentation)
+  - [1. Entry Point: `Camera`](#1-entry-point-camera)
+  - [2. `CameraSession`](#2-camerasession)
+    - [2.1 Position / Rotation: `set() : CameraSetBuilder`](#21-position--rotation-set--camerasetbuilder)
+    - [2.2 Screen Fade: `fade() : CameraFadeBuilder`](#22-screen-fade-fade--camerafadebuilder)
+    - [2.3 Target Tracking: `target() : CameraTargetBuilder`](#23-target-tracking-target--cameratargetbuilder)
+    - [2.4 FOV Control: `fov() : CameraFovBuilder`](#24-fov-control-fov--camerafovbuilder)
+    - [2.5 Fog (atmosphere): `fog() : CameraFogBuilder`](#25-fog-atmosphere-fog--camerafogbuilder)
+    - [2.6 Shake / Reset](#26-shake--reset)
+    - [2.7 Control scheme: `controlScheme() : ControlSchemeBuilder`](#27-control-scheme-controlscheme--controlschemebuilder)
+    - [2.8 Attach / Detach entity: `attachToEntity(Entity|int)` and `detachFromEntity()`](#28-attach--detach-entity-attachtoentityentityint-and-detachfromentity)
+    - [2.9 State tracking: `reapply()`](#29-state-tracking-reapply)
+  - [3. `CameraTimeline` (Cutscenes / Sequences)](#3-cameratimeline-cutscenes--sequences)
+    - [3.1 Signal-based waiting (no per-tick polling)](#31-signal-based-waiting-no-per-tick-polling)
+    - [3.2 Data-driven timelines (JSON)](#32-data-driven-timelines-json)
+  - [4. Presets: `CameraPresetRegistry` / `CameraPresetBuilder`](#4-presets-camerapresetregistry--camerapresetbuilder)
+    - [4.1 Registering a preset](#41-registering-a-preset)
+    - [4.2 Looking up / using presets](#42-looking-up--using-presets)
+  - [5. Camera markers (in-world placement)](#5-camera-markers-in-world-placement)
+  - [6. HUD presets (utility)](#6-hud-presets-utility)
+  - [7. Aim‑assist presets (beta)](#7-aimassist-presets-beta)
+    - [7.1 Basic usage (vanilla default)](#71-basic-usage-vanilla-default)
+    - [7.2 Registering a custom aim‑assist preset](#72-registering-a-custom-aimassist-preset)
+    - [7.3 Current limitations & planned improvements](#73-current-limitations--planned-improvements)
+    - [7.4 Using aim‑assist from `CameraSession`](#74-using-aimassist-from-camerasession)
+    - [7.5 Actor priorities and the client's aim‑assist toggle](#75-actor-priorities-and-the-clients-aimassist-toggle)
+- [Implementation & Architecture Overview](#implementation--architecture-overview)
+- [Examples](#examples)
+  - [Example 1. Simple intro fade + camera move](#example-1-simple-intro-fade--camera-move)
+  - [Example 2. Boss cutscene timeline (with fog)](#example-2-boss-cutscene-timeline-with-fog)
+  - [Example 3. Top‑down minigame using presets](#example-3-topdown-minigame-using-presets)
+- [Best Practices & Pitfalls](#best-practices--pitfalls)
+- [Troubleshooting](#troubleshooting)
+  - [`send()` does nothing](#send-does-nothing)
+  - [Other common errors](#other-common-errors)
+
+<!-- /TABLE OF CONTENTS -->
+
+---
+
+## Overview
 
 - **What it does**
   - Wraps low-level packets like `CameraInstructionPacket` and `CameraPresetsPacket` behind a fluent PHP API.
@@ -34,18 +82,20 @@
     preset/timeline management is verbose.
   - This plugin hides that complexity behind **simple method chaining** and a **timeline DSL**.
 - **Key concepts**
-  - `Camera::of(Player)` – main entry point to obtain a camera session for a player.
+  - `Camera::of(Player)` – main entry point to obtain a camera session for a player (`Camera::get(Player)` returns it
+    without creating one).
   - `CameraSession` – per-player object that manages camera state and scheduled tasks.
   - Builders – `CameraSetBuilder`, `CameraFadeBuilder`, `CameraTargetBuilder`, `CameraFovBuilder`,
-    `CameraFogBuilder`, `CameraSplineBuilder` (experimental / discouraged).
+    `CameraFogBuilder`, `CameraSplineBuilder` (deprecated, see the warning in §3).
   - `CameraTimeline` – utility to queue and play camera instructions over time (cutscenes).
   - `CameraPresetRegistry` / `CameraPresetBuilder` – registration and synchronization of camera presets with the client.
   - `AimAssistPresetRegistry` – registration and synchronization of aim‑assist categories and presets with the client.
+  - `HudPresetRegistry` / `HudPreset` – named HUD layouts that show or hide client HUD elements.
   - `CameraMarker` – in-world helper entity (fake player) to place and preview camera viewpoints; supports interact and attack callbacks.
 
 ---
 
-### Installation & Requirements
+## Installation & Requirements
 
 - **Server**
   - [axolotl-pm/PocketMine-MP](https://github.com/axolotl-pm/PocketMine-MP) `5.51` or higher (`plugin.yml` `api: [5.51.0]`),
@@ -57,37 +107,146 @@
 - **Old versions**
   - The version for the original [pmmp/PocketMine-MP](https://github.com/pmmp/PocketMine-MP) `5.42`+ (Bedrock 1.26.10,
     PHP 8.3) is kept on the [`legacy/pmmp-5.44`](https://github.com/presentkim-pm/CameraAPI/tree/legacy/pmmp-5.44) branch.
-- **Development**
-  - `composer install` then `composer test` runs the PHPUnit tests, which encode every packet the plugin builds with
-    the real BedrockProtocol serializer.
+- **Development of CameraAPI itself**
+  - `composer install`, then `composer test` runs the PHPUnit tests, which encode every packet the plugin builds with
+    the real BedrockProtocol serializer, and `composer analyse` runs PHPStan (level 9 with the strict rules). CI runs
+    both.
+  - To write a plugin that uses CameraAPI, see [Using CameraAPI from your plugin](#using-cameraapi-from-your-plugin).
 - **How it works at runtime**
   - The `Main` plugin class is loaded and:
-    - On `PlayerJoinEvent`, `CameraSessionManager::createSession($player)` creates a session.
-    - `CameraPresetRegistry::sendTo($player)` sends camera presets to the client.
-    - `AimAssistPresetRegistry::sendTo($player)` sends aim‑assist presets and categories to the client.
+    - On `PlayerJoinEvent` (priority `LOWEST`, so before other plugins' join handlers), it creates the player's session
+      (an existing session is kept), then sends the aim‑assist presets and the camera presets to the client.
+    - On `PlayerQuitEvent`, it stops and removes the session.
   - When `StartGamePacket` or `ResourcePackStackPacket` is sent, the plugin automatically enables the
-    `experimental_creator_cameras` experiment flag.
+    `experimental_creator_cameras` experiment flag (see [Configuration](#configuration)).
+  - When the plugin is disabled, every session is reset (camera, aim assist, fog and HUD return to their defaults) and
+    all camera markers are closed.
+
+### Configuration
+
+`plugin_data/CameraAPI/config.yml` (created on the first start):
+
+```yaml
+# Whether CameraAPI enables the "Creator Cameras" experiment for players who join.
+enable-creator-cameras-experiment: true
+```
+
+- `enable-creator-cameras-experiment` (bool, default `true`): the client needs the `experimental_creator_cameras`
+  experiment for camera presets such as `fixed_boom` / `follow_orbit` and for attaching to entities. Aim assist, spline
+  and attach-to-entity stopped being experimental in Bedrock 1.26.10, but the other features have not been confirmed to
+  work without the experiment, so leave it on unless another plugin already enables it or you know your clients do not
+  need it.
+- The file is read when the server loads the plugin, and the flag is sent while a player logs in. After changing it,
+  restart the server and have players rejoin.
 
 ---
 
-### Quick Start
+## Quick Start
+
+A complete minimal plugin: `/topview` moves your camera 10 blocks above you, looking down at yourself, and
+`/topview off` gives the camera back.
+
+`plugin.yml`:
+
+```yaml
+name: TopView
+main: topview\Main
+version: 1.0.0
+api: [ 5.51.0 ]
+depend: [ CameraAPI ]
+commands:
+  topview:
+    description: Look down at yourself from 10 blocks above ("/topview off" to restore the camera)
+    usage: /topview [off]
+```
+
+`src/topview/Main.php`:
 
 ```php
+<?php
+
+declare(strict_types=1);
+
+namespace topview;
+
 use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use pocketmine\command\Command;
+use pocketmine\command\CommandSender;
+use pocketmine\math\Vector3;
 use pocketmine\player\Player;
+use pocketmine\plugin\PluginBase;
 
-function example(Player $player) : void{
-    // Get camera session for this player
-    $session = Camera::of($player);
+final class Main extends PluginBase{
 
-    // Fade to black for 1s, stay 1s, fade out for 1s
-    $session->fade()
-        ->in(1.0)
-        ->stay(1.0)
-        ->out(1.0)
-        ->send();
+    public function onCommand(CommandSender $sender, Command $command, string $label, array $args) : bool{
+        if(!$sender instanceof Player){
+            $sender->sendMessage("Run this command in game.");
+            return true;
+        }
+
+        $session = Camera::of($sender);
+        if(($args[0] ?? "") === "off"){
+            $session->clear(); // give the camera back to the player
+            return true;
+        }
+
+        $session->set()
+            ->preset(CameraPresetRegistry::PRESET_FREE)
+            ->positionOffset(new Vector3(0, 10, 0))  // 10 blocks above the player
+            ->rotationTo($sender->getEyePos())       // look at the player
+            ->send();
+        return true;
+    }
 }
 ```
+
+`Camera::of($player)` returns the player's `CameraSession`, `set()` builds a camera instruction (the preset is
+required, `send()` throws if it is not registered) and `clear()` removes every camera instruction again. Apart from
+`set()`, the session has builders for fades, FOV, targets, fog and more (see [CameraSession](#2-camerasession)).
+
+A screen fade needs no camera position at all:
+
+```php
+Camera::of($player)->fade()
+    ->in(1.0)    // fade to black for 1s
+    ->stay(1.0)  // stay black for 1s
+    ->out(1.0)   // fade back for 1s
+    ->send();
+```
+
+---
+
+## Using CameraAPI from your plugin
+
+CameraAPI is a **plugin**, not a library: the `CameraAPI.phar` on your server provides the classes, and your plugin
+calls them.
+
+- **`plugin.yml`**
+  - Use `depend: [ CameraAPI ]` when your plugin cannot work without it. The server then loads and enables CameraAPI
+    before your plugin and refuses to start yours when it is missing.
+  - Use `softdepend: [ CameraAPI ]` when the camera features are optional, and only touch CameraAPI's classes after
+    checking that it is installed:
+
+    ```php
+    $cameraApi = $this->getServer()->getPluginManager()->getPlugin("CameraAPI");
+    if($cameraApi !== null && $cameraApi->isEnabled()){
+        // safe to use kim\present\cameraapi\...
+    }
+    ```
+- **No extra installation.** The release `CameraAPI.phar` already contains its own dependency
+  ([resourcepack-register](https://github.com/presentkim-pm/resourcepack-register)), shaded into CameraAPI's
+  namespace, so nothing else has to be installed on the server.
+- **Development setup.** To get autocompletion and static analysis in your IDE, add the package as a development
+  dependency: `composer require --dev presentkim/cameraapi`. Do not bundle it into your own phar; at runtime the
+  classes come from the installed CameraAPI plugin.
+- **Join handlers.** CameraAPI handles `PlayerJoinEvent` at priority `LOWEST`. By the time your own (`NORMAL`)
+  handler runs, the player's session exists and the camera and aim‑assist presets have already been sent, so you can
+  use the camera there directly, for example `Camera::of($event->getPlayer())->fade()->...->send()`.
+- **Registering presets.** Register your camera / aim‑assist / HUD presets in your plugin's `onEnable()`. Presets that
+  are registered later are sent to the players that are online at that time, but a timeline or `set()` that uses a
+  preset before it is registered fails (see [Troubleshooting](#troubleshooting)).
+- **Disabled plugin.** `CameraTimeline::play()` throws a `\LogicException` when CameraAPI is not enabled.
 
 ---
 
@@ -143,7 +302,7 @@ The session keeps camera context per player and provides builders and utility me
   - `isClientAimAssistAllowed() : ?bool` – aim assist setting last reported by the client (null until it reports; see §7.5).
   - `reapply() : self` – send the remembered camera / FOV / target / attachment / HUD / control scheme / fog state again (see §2.9).
   - `isTimelinePlaying() : bool` / `getWaitingSignal() : ?string` – query the running timeline (see §3).
-  - `spline() : CameraSplineBuilder` (**deprecated**, do not use in production)
+  - `spline() : CameraSplineBuilder` (**deprecated**: disconnects reported on Bedrock 1.26.0, not verified on 1.26.60; do not use in production)
   - `shake(float $intensity = 0.5, float $duration = 1.0, int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
   - `stopShake(int $type = CameraShakePacket::TYPE_POSITIONAL) : self`
   - `clear() : self`
@@ -155,6 +314,8 @@ The session keeps camera context per player and provides builders and utility me
 #### 2.1 Position / Rotation: `set() : CameraSetBuilder`
 
 ```php
+use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
+
 $session->set()
     ->preset("minecraft:free")
     ->position($pos)
@@ -181,7 +342,7 @@ $session->set()
   - `preset(string $preset) : self` – **required**; `send()` throws if it is missing or not registered.
     - e.g. `"minecraft:first_person"`, `"minecraft:third_person"`, `"minecraft:free"`, or your custom presets.
   - `ease(CameraSetInstructionEaseType $type, float $duration) : self`
-    - Use the `CameraSetInstructionEaseType` enum cases (e.g. `EaseType::LINEAR`).
+    - Use the `CameraSetInstructionEaseType` enum cases (e.g. `CameraSetInstructionEaseType::LINEAR`).
   - `position(Vector3 $position) : self`
   - `positionOffset(Vector3 $offset) : self` – world-space offset from the player's current position.
   - `positionLocal(Vector3 $offset, bool $followPitch = false) : self` – local-space offset relative to the player's view (X: right/left, Y: up/down, Z: forward/backward).
@@ -372,6 +533,9 @@ by `clear()`, a FOV clear, removing the target or detaching.
   dropped so nothing animates twice. Nothing is reapplied automatically; call it from your own event handler.
 
 ```php
+use kim\present\cameraapi\Camera;
+use pocketmine\event\player\PlayerRespawnEvent;
+
 public function onRespawn(PlayerRespawnEvent $event) : void{
     Camera::of($event->getPlayer())->reapply();
 }
@@ -427,8 +591,8 @@ $timeline
     ->play($player);
 ```
 
-**Note**: `spline()` uses `CameraSplineBuilder` under the hood, which is currently marked **deprecated** due to client
-crash / disconnect issues.
+**Note**: `spline()` uses `CameraSplineBuilder` under the hood, which is currently marked **deprecated**: client
+disconnects were reported on Bedrock 1.26.0, and it has not been verified with a real client on 1.26.60.
 
 #### 3.1 Signal-based waiting (no per-tick polling)
 
@@ -467,6 +631,7 @@ In your boss plugin or event listener:
 ```php
 use kim\present\cameraapi\Camera;
 
+// BossSpawnEvent is an example event of your own plugin
 public function onBossSpawn(BossSpawnEvent $event) : void{
     foreach($event->getPlayersInArena() as $player){
         $session = Camera::of($player);
@@ -720,8 +885,8 @@ use pocketmine\utils\TextFormat;
 $markerLocation = $sender->getLocation();
 $markerLocation->y += $sender->getEyeHeight();
 $this->markers[$markerName] = Camera::spawnMarker($markerLocation, $markerName)
-    ->setOnAttack(function($_, Player $player) use ($markerName) : void{
-        $this->markers[$markerName]->remove();
+    ->setOnAttack(function(CameraMarker $marker, Player $player) use ($markerName) : void{
+        $marker->remove();
         unset($this->markers[$markerName]);
         $player->sendMessage(TextFormat::GREEN . "Removed '$markerName' camera marker.");
     })
@@ -847,6 +1012,7 @@ You can apply a preset from a `CameraSession` with **`hud(HudPreset|string)`**: 
 
 ```php
 use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 
 $session = Camera::of($player);
@@ -1013,7 +1179,7 @@ function registerBowAimAssistPreset() : void{
 
 #### 7.3 Current limitations & planned improvements
 
-Right now, the aim‑assist API is **somewhat low‑level and verbose** because it directly exposes PMMP DTOs.
+Right now, the aim‑assist API is **somewhat low‑level and verbose** because it directly exposes PocketMine-MP DTOs.
 To make it easier to use in real plugins, the following improvements are planned:
 
 - **Builder API for aim‑assist** (similar to camera presets / HUD):
@@ -1101,7 +1267,7 @@ activated it (`null` after it was cleared), `reapply()` sends it again and `rese
 ## Implementation & Architecture Overview
 
 - **Plugin entry (`Main`)**
-  - Extends PMMP `PluginBase` and implements `Listener`.
+  - Extends PocketMine-MP's `PluginBase` and implements `Listener`.
   - Calls `CameraSessionManager::init()` and registers event listeners in `onEnable()`.
   - Initializes and syncs both camera presets and aim‑assist presets:
     - On `PlayerJoinEvent`: creates session + calls `CameraPresetRegistry::sendTo($player)` and
@@ -1159,10 +1325,11 @@ class IntroListener implements Listener{
 ### Example 2. Boss cutscene timeline (with fog)
 
 ```php
-use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\utils\VanillaFogIds;
 use pocketmine\math\Vector3;
+use pocketmine\player\Player;
 
 function playBossCutscene(Player $player, Vector3 $bossPos) : void{
     $timeline = new CameraTimeline();
@@ -1189,10 +1356,11 @@ function playBossCutscene(Player $player, Vector3 $bossPos) : void{
 ### Example 3. Top‑down minigame using presets
 
 ```php
+use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
-use kim\present\cameraapi\Camera;
 use pocketmine\math\Vector3;
+use pocketmine\player\Player;
 
 function registerTopdownPreset() : void{
     CameraPresetRegistry::register(
@@ -1204,8 +1372,7 @@ function registerTopdownPreset() : void{
 }
 
 function applyTopdownCamera(Player $player) : void{
-    CameraPresetRegistry::sendTo($player);
-
+    // Presets are sent to every online player when they are registered, no extra sync is needed
     Camera::of($player)->set()
         ->preset("mygame:topdown")
         ->send();
@@ -1224,8 +1391,7 @@ function applyTopdownCamera(Player $player) : void{
   - If you want multiple overlapping timelines, you must manage scheduling and cancellation yourself.
 - **Avoid `spline()` for now**
   - `CameraSession::spline()` and `CameraTimeline::spline()` use `CameraSplineBuilder`, which is marked deprecated.
-    On PocketMine-MP 5.40/5.41 (Bedrock 1.26.0) the spline instruction caused client disconnects. It now builds
-    against BedrockProtocol 64 (Bedrock 1.26.60), but it has not been verified against a real client yet.
+    Client disconnects were reported on Bedrock 1.26.0, and it has not been verified with a real client on 1.26.60.
 - **Experimental flag conflicts**
   - This plugin automatically enables `experimental_creator_cameras`. The flag is added to the experiments already in
     the packets, so plugins that enable other experiments the same way (`ExperimentFlags`) keep theirs. A plugin that
@@ -1238,13 +1404,49 @@ function applyTopdownCamera(Player $player) : void{
     - Presets registered after players joined are re-sent automatically, but registering them during your plugin's
       initialization is still preferred.
 
+## Troubleshooting
+
+### `send()` does nothing
+
+Work through this list in order:
+
+1. **Is the player online?** Every builder sends nothing for a player who is disconnected. `Camera::of($player)` for a
+   disconnected player without a session returns a detached session that sends nothing and is not stored;
+   `Camera::get($player)` returns `null` for such a player.
+2. **Is the plugin enabled?** CameraAPI has to be loaded and enabled (`/plugins`). Add `depend: [ CameraAPI ]` to your
+   `plugin.yml`; without it, your plugin may enable first. `CameraTimeline::play()` throws a `\LogicException` that says
+   so when CameraAPI is not enabled.
+3. **Is the experiment flag on?** `enable-creator-cameras-experiment` in `plugin_data/CameraAPI/config.yml` has to be
+   `true` (the default), or another plugin has to enable `experimental_creator_cameras` itself. The setting is only
+   applied while a player logs in, so restart the server and rejoin after changing it. A plugin that replaces the whole
+   `Experiments` of the start packets after CameraAPI can remove the flag again.
+4. **Is the preset registered?** `CameraSetBuilder::send()` / `build()` throw `\InvalidArgumentException` for a preset
+   name that is not registered; the message lists the registered presets. Register your preset with
+   `CameraPresetRegistry::register()` before using it (in your plugin's `onEnable()`; CameraAPI is already enabled
+   thanks to `depend`). A camera `set()` also throws `\LogicException` when no preset was set at all.
+5. **Did an exception get swallowed?** In a timeline, a failing step does not crash the server: it is logged (look for
+   `Camera timeline for <player> was stopped because a step failed`) and that player's timeline stops.
+6. **Did something else take over the camera?** Several plugins share one session per player. Another plugin's
+   `clear()`, `stop()`, `reset()` or timeline can undo yours; listen to `CameraTimelinePlayEvent` /
+   `CameraTimelineStopEvent` to find out who.
+
+### Other common errors
+
+- `LogicException: ... needs an online player to calculate the position from`: `positionOffset()` / `positionLocal()` /
+  `facingOffset()` / `facingLocal()` are calculated from the player's pose when `build()` / `send()` runs. The player
+  left before the step ran.
+- `LogicException: ... rotationTo() needs a camera position`: set `position()`, `positionOffset()` or `positionLocal()`
+  on the same builder.
+- `LogicException: This camera marker has been removed ...`: check `CameraMarker::isAlive()` before using a marker that
+  may be gone.
+- `InvalidArgumentException` when loading a timeline JSON: the message starts with `steps[N] (type): ...`, with `N`
+  counting from 0.
+
 -----
 
 [author-discord]: https://discordapp.com/users/345772340279508993
 
 [version-badge]: https://img.shields.io/github/v/release/presentkim-pm/CameraAPI?display_name=tag&style=for-the-badge&label=VERSION
-
-[release-badge]: https://img.shields.io/github/downloads/presentkim-pm/CameraAPI/total?style=for-the-badge&label=GITHUB%20
 
 [stars-badge]: https://img.shields.io/github/stars/presentkim-pm/CameraAPI.svg?style=for-the-badge
 
@@ -1256,6 +1458,7 @@ function applyTopdownCamera(Player $player) : void{
 
 [issues-url]: https://github.com/presentkim-pm/CameraAPI/issues
 
+[changelog-url]: https://github.com/presentkim-pm/CameraAPI/blob/main/CHANGELOG.md
+
 [license-url]: https://github.com/presentkim-pm/CameraAPI/blob/main/LICENSE
 
-[project-icon]: https://raw.githubusercontent.com/presentkim-pm/CameraAPI/main/assets/icon.png

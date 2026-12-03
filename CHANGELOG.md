@@ -20,18 +20,22 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   goes with `start()` and `CameraFog::remove($id)` takes one layer. `CameraClear` clears the camera preset and the
   target only; FOV, attachment, fog and HUD stay.
 - Wrong combinations throw `\LogicException` when the command is built: `rotationTo()` needs a position first, a rotation
-  (`rotation()`, `rotationTo()`) and a facing position (`facing*()`) exclude each other like `[pos | rot | facing]` of the
-  vanilla command (2.x sent both), `CameraSet::asDefault()` excludes a position, rotation, facing position, view offset
+  (`rotation()`, `rotationTo()`) and a facing position (`facing*()`) exclude each other while the position combines with
+  either (2.x sent both rotation and facing), `CameraSet::asDefault()` excludes a position, rotation, facing position, view offset
   and entity offset in either order, and `CameraSpline::create(Vector3 $first, Vector3 $second)` takes the two points a
   path needs (2.x threw `\InvalidArgumentException` from `build()` for fewer). Two checks need the state of the session
   and throw when the command is applied: a `CameraFog::push()` onto a stack of 16 layers (`CameraFog::MAX_LAYERS`, the
   limit of the protocol) and a `DeferredCommand` whose factory returns something that is not a `CameraCommand`.
   `AimAssistPresetRegistry::unregister()` throws `\LogicException` while a registered camera preset names the preset in its
-  aim assist settings.
+  aim assist settings. `CameraPresetRegistry::register()`, `registerAll()` and `replace()` throw `\LogicException` when
+  the parent chain of a preset leads back to the preset; a preset that is its own parent is rejected by its definition.
 - Values that were clamped throw `\InvalidArgumentException`: fade times above 10 seconds (`CameraFade::MAX_SECONDS`) and
   aim assist view angles outside 10-90 degrees; cut them with `min()` / `max()` yourself. A pitch outside -90 to 90
   (`CameraSet::rotation()`, `CameraPresetBuilder::pitch()`, the JSON `rotation`), empty names in `RegistryReference` and
-  `CameraAimAssistPriority::withActor()` and an empty fog ID (also in `CameraFog::remove()`) throw as well. A JSON `set`
+  `CameraAimAssistPriority::withActor()` and an empty fog ID (also in `CameraFog::remove()`) throw as well, and so does an
+  empty name in `create()` of `CameraPresetBuilder`, `AimAssistPresetBuilder` and `AimAssistCategoryBuilder` (it used to
+  fail in `build()`), a `startingRotation` pitch outside -90 to 90 and a `CameraShake` intensity outside 0 to 4 (the range of
+  the official `/camerashake` command; 2.x only asked for 0 or more). A JSON `set`
   step that mixes fields that exclude each other fails with the step in the message.
 - The public API no longer exposes BedrockProtocol types. New enums `EaseType`, `ShakeType`, `ControlScheme`,
   `AudioListener`, `HudElement`, `AimAssistTargetMode`, `AimAssistAction` and the value object `FogLayer` live in
@@ -82,6 +86,9 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `CameraSession::internals()`, so they do not show next to the public getters.
 
 ### ✨ Features
+- `CameraAimAssistPriority::clear()` takes the priority overrides back, like the other `clear()` commands. The limits that
+  the checks use are public: `CameraFov::MIN_FOV` / `MAX_FOV` (exclusive bounds), `CameraSet::MAX_PITCH` and
+  `CameraShake::MAX_INTENSITY`.
 - Commands can be created once and applied to any number of sessions and timelines. `CameraCommand::getRequirements()`
   lists the registry entries a command needs (`RegistryReference`), and `CameraTimeline::play()` checks them before
   anything is shown.
@@ -94,8 +101,7 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - `TimelineRun` has `stop()`, `isRunning()`, `getTimeline()`, `getSession()`, `getWaitingSignal()` and `emitSignal()`; each
   run owns its scheduled steps and its signal latch, so a session never has two running runs, even when a listener of
   `CameraTimelineStopEvent` plays another timeline (listeners that never stop make `play()` throw `\LogicException`).
-  A looping timeline with only `waitUntil()` steps runs one lap per signal and keeps the signals that arrive during the
-  trailing `wait()` of a lap. `CameraTimelineStopEvent::REASON_QUIT` and `REASON_DISABLED` tell a player leaving (or
+  Signals that arrive during the trailing `wait()` of a lap are kept for the next lap. `CameraTimelineStopEvent::REASON_QUIT` and `REASON_DISABLED` tell a player leaving (or
   not connected at a step) and the plugin being disabled apart from a stop by code.
 - `CameraTimelineParser::registerStepType()` and `unregisterStepType()` let plugins add step types to JSON timelines; the
   handler may return a value, which is ignored, and an `\InvalidArgumentException` of it gets the `steps[i] (type): `
@@ -122,6 +128,12 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   attachment is not removed by `CameraClear` either; only `CameraAttach::clear()` removes it.
 - `CameraSession::reapply()` does not send the `minecraft:free` camera after a spline any more, which put the camera at
   the default position 0, 0, 0. Its PHPDoc lists the limits: no spline, fade or shake is sent again.
+
+- A step that throws an `\Error` ends its `TimelineRun` with `REASON_ERROR` before the error is thrown again (the run
+  used to stay on the session without ever continuing), and a finished run no longer leaves a reference cycle between
+  its scheduled tasks and their closures.
+- `CameraFog` does not record a push, remove or clear for a player who is offline, so the stack of the session keeps
+  matching the client.
 
 ### 📝 Documentation
 - The README is rewritten: overview, installation (with the Composer command for a development dependency), a complete

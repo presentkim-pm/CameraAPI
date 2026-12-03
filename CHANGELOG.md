@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.0.0 (2026-12-03)
 
 3.0 is a breaking release without a compatibility layer. Read the [migration guide](docs/migration-3.0.md): it lists
 every 2.x name with its replacement. Everything that 2.2.0 fixed or validates still applies.

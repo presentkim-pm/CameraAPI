@@ -147,7 +147,9 @@ final class CameraTimeline{
      * {@see CameraTimelineStopEvent::REASON_ERROR}. Playing another timeline from the closure replaces this run, and
      * the steps of this run that come after are not run.
      *
-     * @param \Closure(CameraSession) : void $action Callback receiving the camera session of the player.
+     * @param \Closure(CameraSession) : mixed $action Callback receiving the camera session of the player. Its return
+     *                                                value is ignored, so an arrow function such as
+     *                                                `fn(CameraSession $s) => $s->apply(...)` works.
      *
      * @return self For chaining.
      * @throws \LogicException If {@see then()} was already called.

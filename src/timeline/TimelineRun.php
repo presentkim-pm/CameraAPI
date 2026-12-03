@@ -54,7 +54,7 @@ final class TimelineRun{
     private bool $running = true;
     private bool $loop;
     private ?string $waitingSignal = null;
-    /** @var array<int, array{float, (\Closure(CameraSession) : void)|string}> */
+    /** @var array<int, array{float, (\Closure(CameraSession) : mixed)|string}> */
     private array $pausedQueue = [];
     /** @var array<string, true> Signals emitted while the run was not waiting for them */
     private array $latchedSignals = [];
@@ -181,11 +181,11 @@ final class TimelineRun{
      * Steps that share a tick are run by a single scheduled task in the order they were added, and a loop restart
      * runs after the last of them.
      *
-     * @param array<int, array{float, (\Closure(CameraSession) : void)|string}> $queue
+     * @param array<int, array{float, (\Closure(CameraSession) : mixed)|string}> $queue
      */
     private function playFrom(array $queue) : void{
         $scheduler = TimelineHost::plugin()->getScheduler();
-        /** @var array<int, list<\Closure(CameraSession) : void>> $groups tick => steps in order */
+        /** @var array<int, list<\Closure(CameraSession) : mixed>> $groups tick => steps in order */
         $groups = [];
         $waitingSignal = null;
         $offset = 0.0;
@@ -257,7 +257,7 @@ final class TimelineRun{
     }
 
     /**
-     * @param array<int, array{float, (\Closure(CameraSession) : void)|string}> $remaining The queue after the wait.
+     * @param array<int, array{float, (\Closure(CameraSession) : mixed)|string}> $remaining The queue after the wait.
      */
     private function reachSignal(string $signalName, array $remaining) : void{
         if(isset($this->latchedSignals[$signalName])){
@@ -273,7 +273,7 @@ final class TimelineRun{
      * Schedules one task that runs all the steps of a tick and then, when requested, restarts a looping timeline or
      * ends the run.
      *
-     * @param list<\Closure(CameraSession) : void> $actions
+     * @param list<\Closure(CameraSession) : mixed> $actions
      */
     private function schedule(TaskScheduler $scheduler, int $tick, array $actions, bool $restart, bool $ends) : void{
         /** @var TaskHandler<covariant Task>|null $handler */
@@ -307,7 +307,7 @@ final class TimelineRun{
      *
      * Stops early, without an error, when a step ended the run: by stopping it, or by playing another timeline.
      *
-     * @param list<\Closure(CameraSession) : void> $actions
+     * @param list<\Closure(CameraSession) : mixed> $actions
      *
      * @return bool Whether all steps ran and the run is still going.
      */

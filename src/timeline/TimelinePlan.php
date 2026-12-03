@@ -43,7 +43,7 @@ final class TimelinePlan{
      * signal to wait for ({@see CameraTimeline::waitUntil()}), a closure is a regular step. A chunk is the sequence
      * of steps between two signal waits.
      *
-     * @var array<int, array{float, (\Closure(CameraSession) : void)|string}>
+     * @var array<int, array{float, (\Closure(CameraSession) : mixed)|string}>
      */
     private array $queue = [];
     /** @var array<string, RegistryReference> */
@@ -62,7 +62,7 @@ final class TimelinePlan{
     }
 
     /**
-     * @param \Closure(CameraSession) : void $action
+     * @param \Closure(CameraSession) : mixed $action
      */
     public function action(\Closure $action) : void{
         $this->queue[] = [$this->cursorSeconds, $action];
@@ -95,7 +95,7 @@ final class TimelinePlan{
     }
 
     /**
-     * @return array<int, array{float, (\Closure(CameraSession) : void)|string}>
+     * @return array<int, array{float, (\Closure(CameraSession) : mixed)|string}>
      */
     public function getQueue() : array{
         return $this->queue;

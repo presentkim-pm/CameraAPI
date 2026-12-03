@@ -225,8 +225,9 @@ final class CameraPresetRegistry{
      * @param CameraPreset $preset The preset object, typically built via {@see CameraPresetBuilder}.
      *
      * @return CameraPresetData The immutable data record for the registered preset.
-     * @throws \InvalidArgumentException If the name is empty or already registered, or if the parent preset is not
-     *                                   registered (the vanilla presets are always registered).
+     * @throws \InvalidArgumentException If the name is empty or already registered. A parent that is not registered
+     *                                   yet is not an error: a warning is logged and the client resolves the
+     *                                   inheritance once the parent is sent, so register the parent first.
      */
     public static function register(CameraPreset $preset) : CameraPresetData{
         self::checkInit();
@@ -241,14 +242,14 @@ final class CameraPresetRegistry{
     /**
      * Registers several camera presets in order and sends the preset list to all online players only once.
      *
-     * A preset can use a preset that comes earlier in the same call as its parent. Either all presets are registered
-     * or, if one is invalid, none of them.
+     * A preset can use a preset that comes earlier in the same call as its parent; a parent that is registered nowhere
+     * only logs a warning. Either all presets are registered or, if one is invalid, none of them.
      *
      * @param CameraPreset ...$presets The presets, typically built via {@see CameraPresetBuilder}.
      *
      * @return CameraPresetData[] The data records of the registered presets, in the given order.
-     * @throws \InvalidArgumentException If a preset has no name, the name is already registered (or repeated in the
-     *                                   call), or its parent is not registered.
+     * @throws \InvalidArgumentException If a preset has no name, or the name is already registered (or repeated in the
+     *                                   call). A parent that is not registered yet only logs a warning.
      */
     public static function registerAll(CameraPreset ...$presets) : array{
         self::checkInit();

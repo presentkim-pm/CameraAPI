@@ -7,6 +7,8 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- The PHPDoc of `CameraPresetRegistry::register()` and `registerAll()` no longer claims that an unregistered parent
+  throws: it only logs a warning (since 2.1.0).
 - `CameraMarker::applyToSession()` puts the camera at the marker's eye level, the height `CameraMarkerEntity::lookAt()`
   aims from, so a marker aimed at a target at that height now looks straight at it. **The camera position is about
   0.25 blocks higher than before** (the eye height of the marker entity).

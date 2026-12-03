@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace kim\present\cameraapi\tests;
+
+use kim\present\cameraapi\marker\CameraMarker;
+use kim\present\cameraapi\marker\CameraMarkerEntity;
+use kim\present\cameraapi\marker\CameraMarkerRegistry;
+use PHPUnit\Framework\TestCase;
+use pocketmine\entity\Entity;
+use pocketmine\entity\Location;
+use pocketmine\entity\Skin;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\NetworkSession;
+use pocketmine\player\Player;
+use pocketmine\Server;
+use pocketmine\world\World;
+
+/**
+ * Covers the marker behaviour that is not about packets: attack callbacks, the player-like position offset, the
+ * lifecycle (alive checks, tracking, chunk loading) and {@see CameraMarkerRegistry::closeAll()}.
+ */
+final class CameraMarkerTest extends TestCase{
+
+    private World $world;
+
+    protected function setUp() : void{
+        parent::setUp();
+
+        $serverClass = new \ReflectionClass(Server::class);
+        $server = $serverClass->newInstanceWithoutConstructor();
+
+        $this->world = $this->createStub(World::class);
+        $this->world->method("getServer")->willReturn($server);
+        $this->world->method("isLoaded")->willReturn(true);
+
+        CameraMarkerEntity::setSkin(new Skin("cameraapi:test", str_repeat("\x00", 64 * 64 * 4)));
+    }
+
+    protected function tearDown() : void{
+        CameraMarkerRegistry::closeAll();
+        parent::tearDown();
+    }
+
+    private function createEntity(float $x = 1.5, float $z = -3.5) : CameraMarkerEntity{
+        return new CameraMarkerEntity(new Location($x, 64.0, $z, $this->world, 0.0, 0.0));
+    }
+
+    private function createAttack(?Entity $damager) : EntityDamageByEntityEvent{
+        $event = $this->createStub(EntityDamageByEntityEvent::class);
+        $event->method("getDamager")->willReturn($damager);
+        return $event;
+    }
+
+    private function createPlayer() : Player{
+        return StubPlayer::create($this->createStub(NetworkSession::class));
+    }
+
+    public function testAttackCallbackIsCalledForPlayers() : void{
+        $marker = new CameraMarker($this->createEntity());
+        $player = $this->createPlayer();
+
+        /** @var list<array{CameraMarker, Player}> $calls */
+        $calls = [];
+        $marker->setOnAttack(function(CameraMarker $m, Player $p) use (&$calls) : void{
+            $calls[] = [$m, $p];
+        });
+
+        $marker->getEntity()->attack($this->createAttack($player));
+
+        self::assertCount(1, $calls);
+        self::assertSame($marker, $calls[0][0]);
+        self::assertSame($player, $calls[0][1]);
+    }
+
+    public function testAttackIgnoresNonPlayerAndMissingAttackers() : void{
+        $marker = new CameraMarker($this->createEntity());
+        $calls = 0;
+        $marker->setOnAttack(function() use (&$calls) : void{
+            ++$calls;
+        });
+
+        // a mob / arrow (any entity that is not a player), an attacker that already despawned (null) and damage
+        // that has no attacker at all must not reach the callback (it needs a Player) nor throw a TypeError
+        $marker->getEntity()->attack($this->createAttack($this->createEntity(10.5, 10.5)));
+        $marker->getEntity()->attack($this->createAttack(null));
+        $marker->getEntity()->attack($this->createStub(EntityDamageEvent::class));
+
+        self::assertSame(0, $calls);
+    }
+
+    public function testAttackIsCancelled() : void{
+        $entity = $this->createEntity();
+        $event = $this->createMock(EntityDamageEvent::class);
+        $event->expects(self::once())->method("cancel");
+        $entity->attack($event);
+    }
+
+    public function testOffsetPositionMatchesPlayerEyeLevel() : void{
+        $offset = $this->createEntity()->getOffsetPosition(new Vector3(1.0, 64.0, 2.0));
+
+        self::assertSame(1.0, $offset->x);
+        self::assertEqualsWithDelta(65.621, $offset->y, 0.0001);
+        self::assertSame(2.0, $offset->z);
+    }
+
+    public function testRemoveAndAliveChecks() : void{
+        $marker = new CameraMarker($this->createEntity());
+        self::assertTrue($marker->isAlive());
+
+        $marker->remove();
+        self::assertFalse($marker->isAlive());
+
+        $marker->remove(); // removing twice is harmless
+
+        $this->expectException(\LogicException::class);
+        $marker->setPosition(new Vector3(0, 0, 0));
+    }
+
+    public function testClosedMarkerRejectsOperations() : void{
+        $marker = new CameraMarker($this->createEntity());
+        $marker->getEntity()->close();
+
+        self::assertFalse($marker->isAlive());
+        foreach([
+            fn() => $marker->setNameTag("x"),
+            fn() => $marker->setInteractButton("x"),
+            fn() => $marker->lookAt(new Vector3(0, 0, 0)),
+            fn() => $marker->setOnAttack(null),
+            fn() => $marker->setOnClick(null),
+            fn() => $marker->setViewers(null)
+        ] as $operation){
+            try{
+                $operation();
+                self::fail("Expected a LogicException for a closed marker");
+            }catch(\LogicException){
+                // expected
+            }
+        }
+    }
+
+    public function testMissingSkinMessageHintsAtDependency() : void{
+        $entity = $this->createEntity();
+        $method = new \ReflectionMethod($entity, "sendSpawnPacket");
+        $skin = new \ReflectionProperty(CameraMarkerEntity::class, "skin");
+        $oldSkin = $skin->getValue();
+        $skin->setValue(null, null);
+        try{
+            $this->expectException(\LogicException::class);
+            $this->expectExceptionMessage("depend: [CameraAPI]");
+            $method->invoke($entity, $this->createPlayer());
+        }finally{
+            $skin->setValue(null, $oldSkin);
+        }
+    }
+
+    public function testRegistryTracksAndClosesMarkers() : void{
+        self::assertSame(0, CameraMarkerRegistry::count());
+
+        $first = $this->createEntity();
+        $second = $this->createEntity(5.5, 5.5);
+        self::assertSame(2, CameraMarkerRegistry::count());
+        self::assertContains($first, CameraMarkerRegistry::getAll());
+
+        $first->close();
+        self::assertSame([$second], CameraMarkerRegistry::getAll());
+
+        CameraMarkerRegistry::closeAll();
+        self::assertTrue($second->isClosed());
+        self::assertSame(0, CameraMarkerRegistry::count());
+    }
+
+    public function testMarkerKeepsItsChunkLoadedUntilClosed() : void{
+        $this->world = $this->createMock(World::class);
+        $this->world->method("getServer")->willReturn((new \ReflectionClass(Server::class))->newInstanceWithoutConstructor());
+        $this->world->method("isLoaded")->willReturn(true);
+
+        $this->world->expects(self::once())->method("registerChunkLoader")
+                    ->with(self::isInstanceOf(CameraMarkerEntity::class), 0, -1);
+        $this->world->expects(self::once())->method("unregisterChunkLoader")
+                    ->with(self::isInstanceOf(CameraMarkerEntity::class), 0, -1);
+
+        $marker = $this->createEntity(1.5, -3.5);
+        $marker->close();
+    }
+}

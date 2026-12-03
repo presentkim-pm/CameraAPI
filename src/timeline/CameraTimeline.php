@@ -34,13 +34,18 @@ use kim\present\cameraapi\camera\builder\CameraFovBuilder;
 use kim\present\cameraapi\camera\builder\CameraSetBuilder;
 use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
 use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
-use kim\present\cameraapi\Main;
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\event\CameraTimelinePlayEvent;
+use kim\present\cameraapi\event\CameraTimelineStopEvent;
+use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
 use pocketmine\entity\Entity;
 use pocketmine\network\mcpe\protocol\CameraShakePacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\player\Player;
 use pocketmine\scheduler\ClosureTask;
+use pocketmine\scheduler\TaskScheduler;
 
 /**
  * A reusable timeline for sequencing camera instructions.
@@ -64,8 +69,24 @@ use pocketmine\scheduler\ClosureTask;
  */
 final class CameraTimeline{
 
-    /** @var array<int, array{float, \Closure|string}> */
+    private const TICKS_PER_SECOND = 20;
+
+    /** @var \WeakMap<CameraSession, CameraTimeline>|null Timeline most recently started on each session */
+    private static ?\WeakMap $playing = null;
+
+    /**
+     * Recorded steps as [offset in seconds within the current chunk, action]. An action that is a string is the name
+     * of a signal to wait for ({@see waitUntil()}), a closure is a regular step.
+     *
+     * @var array<int, array{float, (\Closure(CameraSession): mixed)|string}>
+     */
     private array $queue = [];
+    /** @var array<string, string> lowercase name => name of camera presets that must be registered on play() */
+    private array $requiredCameraPresets = [];
+    /** @var array<string, string> lowercase name => name of aim assist presets that must be registered on play() */
+    private array $requiredAimAssistPresets = [];
+    /** @var array<string, string> lowercase name => name of HUD presets that must be registered on play() */
+    private array $requiredHudPresets = [];
     /**
      * Total logical timeline length in seconds (sum of all explicit waits).
      *
@@ -89,11 +110,15 @@ final class CameraTimeline{
     /**
      * Adds a delay before the next instruction executes.
      *
-     * @param float $seconds Delay in seconds.
+     * @param float $seconds Delay in seconds (not negative).
      *
      * @return self
+     * @throws \InvalidArgumentException If the delay is negative, NaN or infinite.
      */
     public function wait(float $seconds) : self{
+        if(!is_finite($seconds) || $seconds < 0.0){
+            throw new \InvalidArgumentException("Wait seconds must be a finite number of 0 or more, got " . $seconds);
+        }
         $this->timelineLengthSeconds += $seconds;
         $this->chunkCursorSeconds += $seconds;
         return $this;
@@ -106,9 +131,11 @@ final class CameraTimeline{
      * is received (i.e. the logical time is reset for the next chunk).
      *
      * @param string $signalName The name of the signal to wait for.
+     *
+     * @return self
      */
     public function waitUntil(string $signalName) : self{
-        $this->queue[] = [$this->chunkCursorSeconds, 'SIGNAL:' . $signalName];
+        $this->queue[] = [$this->chunkCursorSeconds, $signalName];
         $this->chunkCursorSeconds = 0.0;
         return $this;
     }
@@ -314,48 +341,98 @@ final class CameraTimeline{
     }
 
     /**
-     * @param CameraSession                             $session
-     * @param array<int, array{float, \Closure|string}> $remainingQueue
+     * Declares that this timeline needs a camera preset, which is checked by {@see play()}.
      *
-     * @internal Plays actions from the given queue until a waiting signal is
-     *           encountered or the queue is exhausted.
+     * The parser records the presets of its steps this way. It can also be used for presets that are only referenced
+     * inside custom steps. Registration is not checked here, so presets may still be registered after the timeline
+     * has been built.
      *
+     * @param string $name Name of the preset (case-insensitive).
+     *
+     * @return self
+     */
+    public function requireCameraPreset(string $name) : self{
+        $this->requiredCameraPresets[strtolower($name)] = $name;
+        return $this;
+    }
+
+    /**
+     * Declares that this timeline needs an aim assist preset, which is checked by {@see play()}.
+     *
+     * @param string $identifier Identifier of the preset (case-insensitive).
+     *
+     * @return self
+     */
+    public function requireAimAssistPreset(string $identifier) : self{
+        $this->requiredAimAssistPresets[strtolower($identifier)] = $identifier;
+        return $this;
+    }
+
+    /**
+     * Declares that this timeline needs a HUD preset, which is checked by {@see play()}.
+     *
+     * @param string $name Name of the preset (case-insensitive).
+     *
+     * @return self
+     */
+    public function requireHudPreset(string $name) : self{
+        $this->requiredHudPresets[strtolower($name)] = $name;
+        return $this;
+    }
+
+    /**
+     * Plays actions from the given queue until a waiting signal is encountered or the queue is exhausted.
+     *
+     * Actions that share a tick are run by a single scheduled task in the order they were added, and a loop restart
+     * runs after the last of them.
+     *
+     * @param CameraSession                                                      $session
+     * @param array<int, array{float, (\Closure(CameraSession): mixed)|string}> $remainingQueue
+     *
+     * @internal Called by {@see play()} and {@see CameraSession::emitSignal()}.
      */
     public function playFromQueue(CameraSession $session, array &$remainingQueue) : void{
-        $scheduler = Main::getInstance()->getScheduler();
+        $scheduler = TimelineHost::plugin()->getScheduler();
 
+        /** @var array<int, list<\Closure(CameraSession): mixed>> $groups tick => actions in order */
+        $groups = [];
+        $waitingSignal = null;
         while(($item = array_shift($remainingQueue)) !== null){
-            [$delay, $action] = $item;
-
-            if(is_string($action) && str_starts_with($action, 'SIGNAL:')){
-                $signalName = substr($action, 7);
-                $session->setWaitingSignal($signalName, $remainingQueue, $this);
-                return;
+            [$offset, $action] = $item;
+            if(is_string($action)){
+                $waitingSignal = $action;
+                break;
             }
+            $groups[self::toTicks($offset)][] = $action;
+        }
+        ksort($groups);
 
-            $tickDelay = (int) ($delay * 20);
-            if($tickDelay <= 0){
-                $action($session);
-            }else{
-                $task = $scheduler->scheduleDelayedTask(new ClosureTask(function() use ($action, $session){
-                    if($session->getPlayer() !== null && $session->getPlayer()->isConnected()){
-                        $action($session);
-                    }
-                }), $tickDelay);
-                $session->addTimelineTask($task);
-            }
+        $immediate = $groups[0] ?? [];
+        unset($groups[0]);
+        if(!$this->runActions($session, $immediate)){
+            return;
         }
 
-        if($this->loop && $this->timelineLengthSeconds > 0.0){
-            // Only the last chunk (everything after the final waitUntil(), or the whole timeline when there are no
-            // signals) is still running at this point, so the restart must wait for that chunk's length only.
-            $totalTicks = max(1, (int) ($this->chunkCursorSeconds * 20));
-            $loopTask = $scheduler->scheduleDelayedTask(new ClosureTask(function() use ($session) : void{
-                if($session->getPlayer() !== null && $session->getPlayer()->isConnected()){
-                    $this->play($session);
-                }
-            }), $totalTicks);
-            $session->addTimelineTask($loopTask);
+        // Only the last chunk (everything after the final waitUntil(), or the whole timeline when there are no
+        // signals) is still running at this point, so the restart must wait for that chunk's length only.
+        $restartTick = null;
+        if($waitingSignal === null && $this->loop && $this->timelineLengthSeconds > 0.0){
+            $restartTick = max(1, self::toTicks($this->chunkCursorSeconds));
+        }
+
+        foreach($groups as $tick => $actions){
+            $restart = $tick === $restartTick;
+            $this->schedule($scheduler, $session, $tick, $actions, $restart);
+            if($restart){
+                $restartTick = null;
+            }
+        }
+        if($restartTick !== null){
+            $this->schedule($scheduler, $session, $restartTick, [], true);
+        }
+
+        if($waitingSignal !== null){
+            $session->setWaitingSignal($waitingSignal, $remainingQueue, $this);
         }
     }
 
@@ -363,15 +440,147 @@ final class CameraTimeline{
      * Plays the timeline for the specified player.
      * This schedules queued instructions in chunks using the server scheduler.
      *
+     * The timeline that is currently playing for the session is stopped first. Steps that fail while the timeline is
+     * running are logged and stop the timeline of that session only.
+     *
      * @param Player|CameraSession $player
      *
      * @return void
+     * @throws \LogicException            If the CameraAPI plugin is not enabled.
+     * @throws \InvalidArgumentException  If a camera, aim assist or HUD preset used by the timeline is not registered.
      */
     public function play(Player|CameraSession $player) : void{
+        TimelineHost::plugin();
+        $this->assertPresetsRegistered();
+
         $session = $player instanceof CameraSession ? $player : Camera::of($player);
+        $target = $session->getPlayer();
+        if($target === null){
+            return;
+        }
+
+        $replacing = $session->isTimelinePlaying();
+        $event = new CameraTimelinePlayEvent($target, $session, $this, $replacing);
+        $event->call();
+        if($event->isCancelled()){
+            return;
+        }
+
+        if($replacing){
+            self::callStopEvent($session, self::playing()[$session] ?? null, CameraTimelineStopEvent::REASON_REPLACED);
+        }
+        $this->start($session);
+    }
+
+    private function start(CameraSession $session) : void{
         $session->stop(); // Cancel currently running timeline tasks
+        self::playing()[$session] = $this;
 
         $queueCopy = $this->queue;
         $this->playFromQueue($session, $queueCopy);
     }
+
+    /**
+     * Schedules one task that runs all the actions of a tick and then, when requested, restarts a looping timeline.
+     *
+     * @param list<\Closure(CameraSession): mixed> $actions
+     */
+    private function schedule(
+        TaskScheduler $scheduler,
+        CameraSession $session,
+        int $tick,
+        array $actions,
+        bool $restart
+    ) : void{
+        $task = $scheduler->scheduleDelayedTask(new ClosureTask(function() use ($session, $actions, $restart) : void{
+            $player = $session->getPlayer();
+            if($player === null || !$player->isConnected()){
+                return;
+            }
+            if($this->runActions($session, $actions) && $restart){
+                $this->start($session);
+            }
+        }), $tick);
+        $session->addTimelineTask($task);
+    }
+
+    /**
+     * Runs the actions in order. A failing action is logged and stops this session's timeline.
+     *
+     * Only exceptions are handled: an {@see \Error} is a programming mistake and should stay visible.
+     *
+     * @param list<\Closure(CameraSession): mixed> $actions
+     *
+     * @return bool Whether all actions ran without an exception.
+     */
+    private function runActions(CameraSession $session, array $actions) : bool{
+        foreach($actions as $action){
+            try{
+                $action($session);
+            }catch(\Exception $e){
+                $logger = TimelineHost::logger();
+                $logger?->error(
+                    "Camera timeline for " . ($session->getPlayer()?->getName() ?? "unknown player") .
+                    " was stopped because a step failed: " . $e->getMessage()
+                );
+                $logger?->logException($e);
+                self::callStopEvent($session, $this, CameraTimelineStopEvent::REASON_ERROR);
+                $session->stop();
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @param CameraTimelineStopEvent::REASON_* $reason
+     */
+    private static function callStopEvent(CameraSession $session, ?CameraTimeline $timeline, string $reason) : void{
+        $player = $session->getPlayer();
+        if($player !== null){
+            (new CameraTimelineStopEvent($player, $session, $timeline, $reason))->call();
+        }
+    }
+
+    /**
+     * @return \WeakMap<CameraSession, CameraTimeline>
+     */
+    private static function playing() : \WeakMap{
+        return self::$playing ??= new \WeakMap();
+    }
+
+    private static function toTicks(float $seconds) : int{
+        return (int) round($seconds * self::TICKS_PER_SECOND);
+    }
+
+    private function assertPresetsRegistered() : void{
+        $problems = [];
+        foreach($this->requiredCameraPresets as $name){
+            if(!CameraPresetRegistry::isRegistered($name)){
+                $registered = array_map(static fn($data) => $data->getName(), CameraPresetRegistry::getAll());
+                $problems[] = "camera preset '$name' (registered: " . implode(", ", $registered) . ")";
+            }
+        }
+        foreach($this->requiredAimAssistPresets as $identifier){
+            if(AimAssistPresetRegistry::getPreset($identifier) === null){
+                $registered = array_map(
+                    static fn($preset) => $preset->getIdentifier(),
+                    AimAssistPresetRegistry::getPresets()
+                );
+                $problems[] = "aim assist preset '$identifier' (registered: " . implode(", ", $registered) . ")";
+            }
+        }
+        foreach($this->requiredHudPresets as $name){
+            if(!HudPresetRegistry::isRegistered($name)){
+                $problems[] = "HUD preset '$name' (registered: " .
+                    implode(", ", array_keys(HudPresetRegistry::getAll())) . ")";
+            }
+        }
+        if($problems !== []){
+            throw new \InvalidArgumentException(
+                "Timeline uses unregistered presets, register them before playing: " . implode("; ", $problems)
+            );
+        }
+    }
+
 }

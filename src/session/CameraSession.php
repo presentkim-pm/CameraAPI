@@ -39,15 +39,20 @@ use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\timeline\CameraTimeline;
 use pocketmine\entity\Entity;
+use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\CameraShakePacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\PlayerFogPacket;
+use pocketmine\network\mcpe\protocol\SetHudPacket;
+use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
 use pocketmine\network\mcpe\protocol\types\camera\CameraFovInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraTargetInstruction;
+use pocketmine\network\mcpe\protocol\types\hud\HudVisibility;
 use pocketmine\player\Player;
+use pocketmine\scheduler\Task;
 use pocketmine\scheduler\TaskHandler;
 
 /**
@@ -58,11 +63,17 @@ use pocketmine\scheduler\TaskHandler;
  */
 final class CameraSession{
 
-    /** @var TaskHandler[] */
+    /** @var list<TaskHandler<Task>> */
     private array $activeTasks = [];
+    /** @var \WeakReference<Player> */
     private \WeakReference $playerRef;
     private ?string $waitingSignal = null;
-    /** @var array<int, array{float, \Closure|string}> */
+    /**
+     * Remaining timeline steps as [delay seconds, action]. The action is a closure taking this session, or the
+     * internal marker of a signal wait; its exact shape is owned by {@see CameraTimeline}.
+     *
+     * @var array<int, array{float, (\Closure(CameraSession) : void)|string}>
+     */
     private array $pausedTimelineQueue = [];
     private ?CameraTimeline $pausedTimeline = null;
     /** @var list<array{fogId: string, userProvidedId: string}> */
@@ -76,9 +87,12 @@ final class CameraSession{
     private ?int $attachedEntityId = null;
     private ?HudPreset $currentHud = null;
     private ?ClientboundControlSchemeSetPacket $currentControlScheme = null;
+    private ?CameraAimAssistPacket $currentAimAssist = null;
 
     /**
      * @param Player $player The player associated with this session.
+     *
+     * @internal Sessions are created by {@see CameraSessionManager}; use {@see \kim\present\cameraapi\Camera::of()}.
      */
     public function __construct(Player $player){
         $this->playerRef = \WeakReference::create($player);
@@ -224,6 +238,10 @@ final class CameraSession{
      * registered in {@see HudPresetRegistry}. If a name is given and no preset
      * is found, throws {@see \InvalidArgumentException}.
      *
+     * All known HUD elements are hidden first, then the elements enabled in the preset are shown again. The preset
+     * is remembered ({@see self::getCurrentHud()}) and sent again by {@see self::reapply()}. Does nothing if the
+     * player is offline.
+     *
      * @param HudPreset|string $preset       A preset instance or a registry key (e.g.
      *                                       {@see HudPresetRegistry::PRESET_CLEAR}).
      *
@@ -232,21 +250,32 @@ final class CameraSession{
      * @throws \InvalidArgumentException When a string name is passed and no preset is registered under that name.
      */
     public function hud(HudPreset|string $preset) : self{
-        if($preset instanceof HudPreset){
-            $preset->send($this);
+        if(!$preset instanceof HudPreset){
+            $preset = HudPresetRegistry::get($preset) ?? throw new \InvalidArgumentException(
+                "Unknown HUD preset: " . $preset
+            );
+        }
+
+        $player = $this->getPlayer();
+        if($player === null || !$player->isConnected()){
             return $this;
         }
 
-        if(!HudPresetRegistry::isRegistered($preset)){
-            throw new \InvalidArgumentException("Unknown HUD preset: " . $preset);
+        // Hide everything we know about, then re-enable only the elements marked visible in the preset
+        $this->sendPacket(SetHudPacket::create(HudPreset::getAllElements(), HudVisibility::HIDE));
+        $visibleElements = $preset->getVisibleElements();
+        if($visibleElements !== []){
+            $this->sendPacket(SetHudPacket::create($visibleElements, HudVisibility::RESET));
         }
-
-        HudPresetRegistry::get($preset)->send($this);
+        $this->setCurrentHud($preset);
         return $this;
     }
 
     /**
      * Creates an aim-assist builder that sends {@see CameraAimAssistPacket} to this session's player.
+     *
+     * The aim assist state sent through it is remembered ({@see self::getCurrentAimAssist()}), sent again by
+     * {@see self::reapply()} and cleared by {@see self::reset()}.
      *
      * The builder controls activation of a specific aim-assist preset (identifier), along with view angle, distance,
      * target mode and action type.
@@ -281,8 +310,8 @@ final class CameraSession{
      * Used to create smooth cinematic camera paths.
      *
      * @return CameraSplineBuilder
-     * @deprecated Causes a fatal issue where the client drops the connection due to an internal error. Do not use
-     *              until further notice.
+     * @deprecated Reported to disconnect the client on Bedrock 1.26.0; not verified with a real client on 1.26.60.
+     *              Do not use until further notice.
      */
     public function spline() : CameraSplineBuilder{
         return new CameraSplineBuilder($this);
@@ -346,7 +375,10 @@ final class CameraSession{
     }
 
     /**
-     * Stops all timeline tasks and restores the client's camera, fog and HUD to their defaults.
+     * Stops all timeline tasks and restores the client's camera, aim assist, fog and HUD to their defaults.
+     *
+     * Only state that was changed through this session is restored: no detach packet is sent if the camera was
+     * never attached, and no HUD packets if the HUD was never changed.
      *
      * Used when the plugin is disabled, so players are not left with a frozen camera, leftover fog layers or a
      * hidden HUD once nothing is controlling them anymore.
@@ -356,15 +388,30 @@ final class CameraSession{
     public function reset() : self{
         $this->stop();
         $this->clear();
-        $this->detachFromEntity();
+        if($this->attachedEntityId !== null){
+            $this->detachFromEntity();
+        }
+        if($this->currentAimAssist !== null){
+            $this->sendPacket(CameraAimAssistPacket::create(
+                "",
+                $this->currentAimAssist->getViewAngle(),
+                $this->currentAimAssist->getDistance(),
+                $this->currentAimAssist->getTargetMode(),
+                CameraAimAssistActionType::CLEAR,
+                false
+            ));
+        }
 
         if($this->fogStack !== []){
             $this->fogStack = [];
             $this->sendPacket(PlayerFogPacket::create([]));
         }
 
-        // Not looked up through HudPresetRegistry, since built-in names can be overwritten there
-        (new HudPreset())->send($this);
+        if($this->currentHud !== null){
+            // Not looked up through HudPresetRegistry, since built-in names can be overwritten there
+            $this->hud(new HudPreset());
+            $this->currentHud = null;
+        }
         return $this;
     }
 
@@ -390,6 +437,10 @@ final class CameraSession{
     private function track(ClientboundPacket $pk) : void{
         if($pk instanceof ClientboundControlSchemeSetPacket){
             $this->currentControlScheme = $pk;
+            return;
+        }
+        if($pk instanceof CameraAimAssistPacket){
+            $this->currentAimAssist = $pk->getActionType() === CameraAimAssistActionType::CLEAR ? null : $pk;
             return;
         }
         if(!$pk instanceof CameraInstructionPacket){
@@ -466,15 +517,23 @@ final class CameraSession{
     }
 
     /**
-     * @internal Called by {@see HudPreset::send()}.
+     * Returns the aim assist packet that is currently active on the client, or null if there is none
+     * (nothing was sent yet, or it was cleared).
+     */
+    public function getCurrentAimAssist() : ?CameraAimAssistPacket{
+        return $this->currentAimAssist;
+    }
+
+    /**
+     * @internal Called by {@see self::hud()}.
      */
     public function setCurrentHud(HudPreset $hud) : void{
         $this->currentHud = $hud;
     }
 
     /**
-     * Sends the remembered camera, FOV, target, attachment, HUD, control scheme and fog state to the client
-     * again.
+     * Sends the remembered camera, FOV, target, attachment, aim assist, HUD, control scheme and fog state to the
+     * client again.
      *
      * Use it when the client may have lost that state, for example after a respawn or dimension change. Eases are
      * dropped so the restored state is applied immediately instead of animating again.
@@ -536,8 +595,11 @@ final class CameraSession{
         if($this->attachedEntityId !== null){
             $this->attachToEntity($this->attachedEntityId);
         }
+        if($this->currentAimAssist !== null){
+            $this->sendPacket($this->currentAimAssist);
+        }
         if($this->currentHud !== null){
-            $this->currentHud->send($this);
+            $this->hud($this->currentHud);
         }
         if($this->currentControlScheme !== null){
             $this->sendPacket($this->currentControlScheme);
@@ -595,22 +657,29 @@ final class CameraSession{
     /**
      * Registers a timeline task to be managed by this session (cancelled when {@see self::stop()} is called).
      *
-     * @param TaskHandler $task The scheduled task handle returned by the scheduler.
+     * Handles of tasks that were cancelled or already ran are dropped from the list.
+     *
+     * @param TaskHandler<Task> $task The scheduled task handle returned by the scheduler.
      *
      * @return self
+     *
+     * @internal Called by {@see CameraTimeline} when it schedules a step.
      */
     public function addTimelineTask(TaskHandler $task) : self{
+        $this->activeTasks = array_values(array_filter(
+            $this->activeTasks,
+            static fn(TaskHandler $handler) : bool => !$handler->isCancelled()
+        ));
         $this->activeTasks[] = $task;
         return $this;
     }
 
     /**
-     * @param string                                    $signalName
-     * @param array<int, array{float, \Closure|string}> $remainingQueue
-     * @param CameraTimeline                            $timeline
+     * @param string         $signalName
+     * @param array<int, array{float, (\Closure(CameraSession) : void)|string}> $remainingQueue
+     * @param CameraTimeline $timeline
      *
      * @internal Called by {@see CameraTimeline} when a signal wait is encountered.
-     *
      */
     public function setWaitingSignal(string $signalName, array $remainingQueue, CameraTimeline $timeline) : void{
         $this->waitingSignal = $signalName;

@@ -161,8 +161,7 @@ final class AimAssistBuilder{
             );
         }
 
-        $player->getNetworkSession()->sendDataPacket($packet);
-        return $this->session;
+        return $this->session->sendPacket($packet);
     }
 }
 

@@ -27,11 +27,9 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\hud;
 
+use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\session\CameraSession;
-use kim\present\cameraapi\session\CameraSessionManager;
-use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\hud\HudElement;
-use pocketmine\network\mcpe\protocol\types\hud\HudVisibility;
 use pocketmine\player\Player;
 
 /**
@@ -107,32 +105,28 @@ final readonly class HudPreset{
     /**
      * Applies this HUD preset to the given target.
      *
-     * This method:
-     *  - First hides all known HUD elements.
-     *  - Then re-enables the elements that are flagged as visible in this preset.
+     * This delegates to {@see CameraSession::hud()}, so the preset is remembered by the player's session. When a
+     * {@see Player} is given, their session is used (and created if needed); nothing is sent if they are offline.
      *
      * @param CameraSession|Player $target
      */
     public function send(CameraSession|Player $target) : void{
-        $player = $target instanceof CameraSession ? $target->getPlayer() : $target;
-        if($player === null || !$player->isConnected()){
-            return;
+        if($target instanceof Player){
+            if(!$target->isConnected()){
+                return;
+            }
+            $target = Camera::of($target);
         }
+        $target->hud($this);
+    }
 
-        $session = $player->getNetworkSession();
-        $allElements = array_values(self::HUD_ELEMENT_MAP);
-        $visibleElements = $this->getVisibleElements();
-
-        // Hide everything we know about
-        $session->sendDataPacket(SetHudPacket::create($allElements, HudVisibility::HIDE));
-
-        // Re-enable only the elements marked true in this preset.
-        if($visibleElements !== []){
-            $session->sendDataPacket(SetHudPacket::create($visibleElements, HudVisibility::RESET));
-        }
-
-        ($target instanceof CameraSession ? $target : CameraSessionManager::getSession($player))
-            ?->setCurrentHud($this);
+    /**
+     * Returns every HUD element known to the plugin, in the order they are hidden by {@see self::send()}.
+     *
+     * @return list<HudElement>
+     */
+    public static function getAllElements() : array{
+        return array_values(self::HUD_ELEMENT_MAP);
     }
 
     /**

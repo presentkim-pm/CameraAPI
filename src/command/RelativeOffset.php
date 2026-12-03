@@ -25,7 +25,7 @@
 
 declare(strict_types=1);
 
-namespace kim\present\cameraapi\camera\builder;
+namespace kim\present\cameraapi\command;
 
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -36,7 +36,7 @@ use pocketmine\player\Player;
  * Resolving at build time (instead of when the builder method is called) keeps the result correct when the builder
  * is used inside a delayed timeline step, and removes the need to call the builder methods in a certain order.
  *
- * @internal Used by {@see CameraSetBuilder}.
+ * @internal Used by {@see CameraSet}.
  */
 final readonly class RelativeOffset{
 

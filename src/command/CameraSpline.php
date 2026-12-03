@@ -1,0 +1,216 @@
+<?php
+
+/**
+ *  ____                           _   _  ___
+ * |  _ \ _ __ ___  ___  ___ _ __ | |_| |/ (_)_ __ ___
+ * | |_) | '__/ _ \/ __|/ _ \ '_ \| __| ' /| | '_ ` _ \
+ * |  __/| | |  __/\__ \  __/ | | | |_| . \| | | | | | |
+ * |_|   |_|  \___||___/\___|_| |_|\__|_|\_\_|_| |_| |_|
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @author       PresentKim (debe3721@gmail.com)
+ * @link         https://github.com/PresentKim
+ * @license      https://www.gnu.org/licenses/lgpl-3.0 LGPL-3.0 License
+ *
+ *   (\ /)
+ *  ( . .) ♥
+ *  c(")(")
+ *
+ * @noinspection PhpUnused
+ */
+
+declare(strict_types=1);
+
+namespace kim\present\cameraapi\command;
+
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\type\EaseType;
+use kim\present\cameraapi\type\ProtocolConverter;
+use kim\present\cameraapi\utils\CameraValueGuard;
+use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\types\camera\CameraProgressOption;
+use pocketmine\network\mcpe\protocol\types\camera\CameraRotationOption;
+use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
+use pocketmine\network\mcpe\protocol\types\camera\CameraSplineInstruction;
+
+/**
+ * Moves the camera along a smooth path.
+ *
+ * The `minecraft:free` camera preset is sent along with the spline, unless it is the active one already.
+ *
+ * @deprecated Reported to disconnect the client on Bedrock 1.26.0; not verified with a real client on 1.26.60.
+ *             Do not use until further notice.
+ */
+final readonly class CameraSpline implements CameraCommand{
+
+    /**
+     * @param list<Vector3>                              $curve
+     * @param list<array{float, float, EaseType}>        $progress [value, time, ease]
+     * @param list<array{Vector3, float, EaseType}>      $rotations [rotation, time, ease]
+     */
+    private function __construct(
+        private float $time,
+        private EaseType $ease,
+        private array $curve,
+        private array $progress,
+        private array $rotations
+    ){}
+
+    /**
+     * Creates a spline command that takes 20 seconds, with a linear ease and no points yet.
+     */
+    public static function create() : self{
+        return new self(20.0, EaseType::LINEAR, [], [], []);
+    }
+
+    /**
+     * Sets how long the whole path takes.
+     *
+     * @param float $seconds Duration in seconds, greater than 0.
+     *
+     * @return self A new command; this one is not changed.
+     * @throws \InvalidArgumentException If the value is NaN, infinite, zero or negative.
+     */
+    public function time(float $seconds) : self{
+        return new self(
+            CameraValueGuard::positive($seconds, "Camera spline duration"),
+            $this->ease,
+            $this->curve,
+            $this->progress,
+            $this->rotations
+        );
+    }
+
+    /**
+     * Sets the ease of the whole path.
+     *
+     * @param EaseType $type
+     *
+     * @return self A new command; this one is not changed.
+     */
+    public function ease(EaseType $type) : self{
+        return new self($this->time, $type, $this->curve, $this->progress, $this->rotations);
+    }
+
+    /**
+     * Adds a point to the path. The path needs at least 2 points, which is checked when the command is applied.
+     *
+     * @param Vector3 $point
+     *
+     * @return self A new command; this one is not changed.
+     * @throws \InvalidArgumentException If a component is NaN or infinite.
+     */
+    public function point(Vector3 $point) : self{
+        return new self(
+            $this->time,
+            $this->ease,
+            [...$this->curve, CameraValueGuard::finiteVector($point, "Camera spline point")],
+            $this->progress,
+            $this->rotations
+        );
+    }
+
+    /**
+     * Adds a rotation key frame.
+     *
+     * @param Vector3  $rotation The rotation.
+     * @param float    $time     Time of the key frame in seconds (0 or more).
+     * @param EaseType $ease     Ease towards the key frame.
+     *
+     * @return self A new command; this one is not changed.
+     * @throws \InvalidArgumentException If the time is negative, or a value is NaN or infinite.
+     */
+    public function rotation(Vector3 $rotation, float $time, EaseType $ease = EaseType::LINEAR) : self{
+        CameraValueGuard::nonNegative($time, "Rotation key frame time");
+        CameraValueGuard::finiteVector($rotation, "Rotation key frame values");
+        return new self($this->time, $this->ease, $this->curve, $this->progress, [
+            ...$this->rotations,
+            [$rotation, $time, $ease]
+        ]);
+    }
+
+    /**
+     * Adds a progress key frame.
+     *
+     * @param float    $value Progress along the path, 0 to 1.
+     * @param float    $time  Time of the key frame in seconds (0 or more).
+     * @param EaseType $ease  Ease towards the key frame.
+     *
+     * @return self A new command; this one is not changed.
+     * @throws \InvalidArgumentException If a value is outside of its range.
+     */
+    public function progress(float $value, float $time, EaseType $ease) : self{
+        CameraValueGuard::range($value, 0.0, 1.0, "Progress key frame value");
+        CameraValueGuard::nonNegative($time, "Progress key frame time");
+        return new self($this->time, $this->ease, $this->curve, [
+            ...$this->progress,
+            [$value, $time, $ease]
+        ], $this->rotations);
+    }
+
+    /**
+     * @return list<RegistryReference>
+     */
+    public function getRequirements() : array{
+        return [RegistryReference::cameraPreset(CameraPresetRegistry::PRESET_FREE)];
+    }
+
+    /**
+     * @throws \InvalidArgumentException If the path has less than 2 points.
+     *
+     * @internal Use {@see CameraSession::apply()}.
+     */
+    public function applyTo(CameraSession $session) : void{
+        if(count($this->curve) < 2){
+            throw new \InvalidArgumentException(
+                "Camera spline must have at least 2 points to prevent client crashes."
+            );
+        }
+
+        $set = null;
+        if($session->getCameraPreset() !== CameraPresetRegistry::PRESET_FREE){
+            $set = new CameraSetInstruction(
+                CameraPresetRegistry::getNetworkId(CameraPresetRegistry::PRESET_FREE)
+                    ?? throw RegistryReference::cameraPreset(CameraPresetRegistry::PRESET_FREE)
+                        ->createUnknownException(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false
+            );
+        }
+
+        $session->sendPacket(InstructionPackets::spline(new CameraSplineInstruction(
+            $this->time,
+            ProtocolConverter::toEase($this->ease),
+            $this->curve,
+            array_map(
+                static fn(array $frame) : CameraProgressOption => new CameraProgressOption(
+                    $frame[0],
+                    $frame[1],
+                    ProtocolConverter::toEase($frame[2])
+                ),
+                $this->progress
+            ),
+            array_map(
+                static fn(array $frame) : CameraRotationOption => new CameraRotationOption(
+                    $frame[0],
+                    $frame[1],
+                    ProtocolConverter::toEase($frame[2])
+                ),
+                $this->rotations
+            ),
+            "",
+            false
+        ), $set));
+    }
+}

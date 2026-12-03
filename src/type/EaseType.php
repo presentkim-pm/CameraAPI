@@ -64,7 +64,6 @@ enum EaseType : string{
     case IN_ELASTIC = "in_elastic";
     case OUT_ELASTIC = "out_elastic";
     case IN_OUT_ELASTIC = "in_out_elastic";
-    case INVERSE_LERP = "inverse_lerp";
 
     /**
      * Returns the ease type with the given vanilla name (case-insensitive).

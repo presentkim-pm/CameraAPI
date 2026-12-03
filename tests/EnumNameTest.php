@@ -32,9 +32,11 @@ use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\EaseType;
 use kim\present\cameraapi\type\HudElement;
+use kim\present\cameraapi\type\ProtocolConverter;
 use kim\present\cameraapi\type\ShakeType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
 
 /**
  * The enums parse their names without caring about case, and a name that does not exist is reported together with
@@ -85,6 +87,15 @@ final class EnumNameTest extends TestCase{
             self::assertStringContainsString("\"nope\"", $e->getMessage());
             self::assertStringContainsString("Available:", $e->getMessage());
             self::assertStringContainsString($listed, $e->getMessage());
+        }
+    }
+
+    public function testEaseTypesAreExactlyTheOnesOfTheProtocol() : void{
+        self::assertNull(EaseType::tryFrom("inverse_lerp"));
+        // The protocol knows one more name that the vanilla list of the /camera command does not have
+        self::assertCount(count(CameraSetInstructionEaseType::cases()) - 1, EaseType::cases());
+        foreach(EaseType::cases() as $case){
+            self::assertSame($case->value, ProtocolConverter::toEase($case)->value);
         }
     }
 }

@@ -11,14 +11,16 @@ $session->apply(CameraFade::create()->in(1.0)->stay(1.0)->out(1.0));
 - **Reuse.** A command holds no player. Build it once (in a constant, a field or `onEnable()`) and apply it to any
   number of sessions and timelines.
 - **Validation.** Value errors (a negative time, NaN, a FOV outside 0-180, a fade longer than 10 seconds, ...) throw
-  `\InvalidArgumentException` **when the command is created**. 3.0 never clamps a value silently. A combination or
+  `\InvalidArgumentException` **when the command is created**. 3.0 never clamps a value silently. A pitch is checked
+  too: -90 to 90 degrees. A combination or
   an order that is not allowed (`rotationTo()` before a position, a rotation together with a facing position) throws
   `\LogicException` from the method that makes it invalid. Only an unregistered name is left for the moment of applying.
 - **Do not implement `CameraCommand`.** The interface may gain methods. For a value that is calculated when a timeline
   step runs use [`DeferredCommand`](#deferredcommand), and to run several commands in one step pass them to
   `CameraTimeline::step(...)`.
 - **Registry references.** Preset names are looked up when the command is applied, so a command may refer to a
-  preset that is registered later. `getRequirements()` lists the references (`RegistryReference`: kind, name,
+  preset that is registered later. Names are trimmed and lowercased wherever you pass them (`CameraSet::preset(" Free ")`
+  and `RegistryReference` included), so the case you write does not matter. `getRequirements()` lists the references (`RegistryReference`: kind, name,
   `isRegistered()`), and `CameraTimeline::play()` checks all of them before anything is shown.
 - **Offline players.** Applying a command to a player who is offline does nothing.
 - **Order.** `apply(...$commands)` applies the commands in the given order. If one throws (an unknown preset), the
@@ -43,6 +45,28 @@ classes they use (`kim\present\cameraapi\command\...`, `kim\present\cameraapi\ty
 | [`CameraAimAssist`](#cameraaimassist), [`CameraAimAssistPriority`](#cameraaimassistpriority) | Aim assist |
 | [`DeferredCommand`](#deferredcommand) | A command that is created each time it is applied |
 | [`CameraSpline`](#cameraspline) | Path animation (deprecated) |
+
+## Creating and undoing
+
+Every state has a factory that creates it and one that takes it back. The rule is one verb: **`clear()` removes what the
+commands of its kind did.** Two commands keep their own verb because they do not remove everything: `CameraShake::stop()`
+belongs to `start()`, and `CameraFog::remove($id)` takes one layer instead of all of them.
+
+| State | Create | Undo | What the undo removes |
+|---|---|---|---|
+| Camera preset (`set`, spline) | `CameraSet::preset()`, `CameraSpline::create()` | `CameraClear::create()` | The camera preset and the target. FOV, attachment, fog, HUD and aim assist stay. |
+| FOV | `CameraFov::set()` | `CameraFov::clear()` | The FOV, back to the client's own. |
+| Target | `CameraTarget::entity()` | `CameraTarget::clear()` | The target (`CameraClear` removes it too). |
+| Attachment | `CameraAttach::entity()` | `CameraAttach::clear()` | The attachment (`CameraClear` does not). |
+| Fog | `CameraFog::push()` | `CameraFog::clear()` / `CameraFog::remove($id)` | Every layer / the layers with that ID. |
+| HUD | `CameraHud::preset()`, `CameraHud::elements()` | `CameraHud::clear()` | Every hidden element is shown again, like `/hud @s reset`. |
+| Aim assist | `CameraAimAssist::preset()` | `CameraAimAssist::clear()` | The active aim assist preset. |
+| Aim assist priority | `CameraAimAssistPriority::create()->withActor()` | `CameraAimAssistPriority::create()` | All actor overrides (no `withActor()` call). |
+| Control scheme | `CameraControlScheme::of()` | `CameraControlScheme::of(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE)` | Nothing to clear: the client always has a scheme. |
+| Shake | `CameraShake::start()` | `CameraShake::stop($type)` | The running shake of that type. |
+| Fade | `CameraFade::create()` | none | A fade ends by itself and cannot be stopped. |
+
+`CameraSession::reset()` applies the undo of everything that the session changed (see [sessions.md](sessions.md)).
 
 ## A complete example
 
@@ -87,7 +111,9 @@ final class Showcase{
 ## CameraSet
 
 Positions and rotates the camera using a camera preset (see [presets.md](presets.md)). The preset is required and is
-looked up when the command is applied; the built-in ones are the `CameraPresetRegistry::PRESET_*` constants.
+looked up when the command is applied; the built-in ones are the `CameraPresetRegistry::PRESET_*` constants (what each
+one is for: [presets.md](presets.md#the-six-built-in-camera-presets); for a fixed camera in the world use
+`PRESET_FREE`).
 
 ```php
 $command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
@@ -102,13 +128,18 @@ $command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
 | `position(Vector3)` | Absolute camera position. |
 | `positionOffset(Vector3)` | Offset in world axes from the player's position, calculated when the command is applied. |
 | `positionLocal(Vector3, bool $followPitch = false)` | Offset in the player's view: X right, Y up, Z forward, from the feet. `$followPitch` also tilts Y and Z by the pitch. |
-| `rotation(float $pitch, float $yaw)` | Absolute rotation. Throws `\LogicException` after a `facing*()` call. |
+| `rotation(float $pitch, float $yaw)` | Absolute rotation. The pitch is -90 (up) to 90 (down), otherwise `\InvalidArgumentException`. Throws `\LogicException` after a `facing*()` call. |
 | `rotationTo(Vector3 $target)` | Rotate so that the camera looks at `$target`. Call it after `position*()`, or it throws `\LogicException`. Replaces `rotation()`; cannot be combined with `facing*()`. |
 | `facing(Vector3)`, `facingOffset(Vector3)`, `facingLocal(Vector3, bool = false)` | The point the camera faces (absolute, world offset or local offset from the player). Throws `\LogicException` after `rotation()` or `rotationTo()`, like `[pos | rot | facing]` of the vanilla command. |
 | `viewOffset(Vector2)`, `entityOffset(Vector3)` | Offsets for presets that follow an entity. |
 | `ease(EaseType, float $duration)` | Move smoothly. Duration 0 or more. |
-| `asDefault(bool = true)` | Mark the instruction as the default camera state. |
+| `asDefault(bool = true)` | Make the instruction the *default* of the preset (vanilla `... set <preset> default`): it sets no pose, so it excludes `position*()`, `rotation*()`, `facing*()`, `viewOffset()` and `entityOffset()` in either order (`\LogicException`). `asDefault(false)` takes the mark back. |
 | `removeIgnoreStartingValues(bool = true)` | Make the client discard the starting values of the preset. |
+
+The session remembers consecutive `CameraSet` commands of the same preset as one pose, as the client does: set the
+position in one command and the rotation in the next, and `reapply()` sends both again (a later value replaces an earlier
+one; a rotation and a facing position replace each other). A different preset, a default `set` and a clear start from
+scratch (see [sessions.md](sessions.md#clearing-and-resetting)).
 
 Relative positions (`positionOffset`, `positionLocal`, `facingOffset`, `facingLocal`) use the pose of the player **at the
 moment the command is applied**, so the same command works in a delayed timeline step. For an offline player nothing
@@ -116,7 +147,7 @@ is sent and nothing is thrown. Every vector component must be finite.
 
 ## CameraClear
 
-`CameraClear::create()` removes the camera instructions (set, target) so the player sees through their own eyes again.
+`CameraClear::create()` clears the camera preset and the target so the player sees through their own eyes again.
 Like the vanilla `/camera clear` it keeps the FOV, and it does not detach an attached camera (`CameraAttach::clear()`
 does). The HUD, fog, aim assist and control scheme stay as well: `CameraSession::reset()` puts them all back (see
 [sessions.md](sessions.md)).
@@ -131,8 +162,10 @@ $command = CameraFade::create()->in(1.0)->stay(2.0)->out(1.0)->color(DyeColor::W
 > else, including NaN, throws `\InvalidArgumentException`. For a value you do not control,
 > cut it yourself: `->stay(min(CameraFade::MAX_SECONDS, $seconds))`.
 
-All times default to 0.5 seconds, and the color to black. Set the color with `color(Color|DyeColor)`
-or `rgb(int $r, int $g, int $b)` (each 0-255).
+All times default to 0.5 seconds, and the color to pure black (`Color(0, 0, 0)`). The vanilla `/camera fade` command uses
+1, 0.5 and 1 seconds, so pass the times to match it. Set the color with `color(Color|DyeColor)` or
+`rgb(int $r, int $g, int $b)` (each 0-255). Note that `DyeColor::BLACK()` is a very dark gray (29, 29, 33), not black.
+A fade ends by itself; there is no command to stop it.
 
 ## CameraFov
 
@@ -149,7 +182,9 @@ $session->apply(CameraFov::clear());
 
 `CameraShake::start(float $intensity = 0.5, float $duration = 1.0, ShakeType $type = ShakeType::POSITIONAL)` and
 `CameraShake::stop(ShakeType $type = ShakeType::POSITIONAL)`. Intensity and duration must be finite and 0 or more.
-`ShakeType` is `POSITIONAL` or `ROTATIONAL`.
+`ShakeType` is `POSITIONAL` or `ROTATIONAL`. A shake stops by itself after its duration; `stop()` ends it earlier. The
+session remembers the last shake of each type, so `reset()` (and the clean-up when CameraAPI is disabled) stops a shake
+that is still running.
 
 ## CameraTarget
 
@@ -169,9 +204,13 @@ command changes that stack and sends it:
 
 | Factory | Effect |
 |---|---|
-| `CameraFog::push(string $fogId, ?string $userProvidedId = null)` | Add a layer. The ID defaults to the fog ID. Throws for an empty fog ID. |
-| `CameraFog::remove(string $userProvidedId)` | Remove the layers with that user-provided ID. |
+| `CameraFog::push(string $fogId, ?string $userProvidedId = null)` | Add a layer. The ID defaults to the fog ID. Throws `\InvalidArgumentException` for an empty fog ID or layer ID. |
+| `CameraFog::remove(string $userProvidedId)` | Remove all layers with that user-provided ID; an ID that is not in the stack does nothing. Throws for an empty ID. |
 | `CameraFog::clear()` | Remove all layers. |
+
+The stack holds at most `CameraFog::MAX_LAYERS` (16) layers, the limit of the protocol. Applying a 17th `push()` throws
+`\LogicException` and changes nothing: the size is state of the session, so the command can only find out when it is
+applied. Remove a layer first. IDs are used as written (they can be the IDs of a resource pack); they are not lowercased.
 
 ```php
 $session->apply(CameraFog::push("minecraft:fog_hell", "phase1"));
@@ -193,8 +232,17 @@ $session->apply(CameraHud::preset(HudPresetRegistry::PRESET_CLEAR));
 $session->apply(CameraHud::elements(HudElement::HOTBAR, HudElement::HEALTH));
 ```
 
-`HudElement` has 13 cases: `PAPER_DOLL`, `ARMOR`, `TOOLTIPS`, `TOUCH_CONTROLS`, `CROSSHAIR`, `HOTBAR`, `HEALTH`, `XP`,
-`FOOD`, `AIR_BUBBLES`, `HORSE_HEALTH`, `STATUS_EFFECTS`, `ITEM_TEXT`.
+`HudElement` has 13 cases:
+
+| Case | Part of the screen |
+|---|---|
+| `PAPER_DOLL` | The small figure of the player |
+| `ARMOR`, `HEALTH`, `FOOD`, `XP`, `AIR_BUBBLES`, `HORSE_HEALTH` | The armor, hearts, hunger and experience bars, the air bubbles and the health of the ridden horse |
+| `HOTBAR`, `ITEM_TEXT` | The hotbar and the name of the held item above it |
+| `CROSSHAIR` | The crosshair |
+| `TOOLTIPS` | Tooltips and text hints |
+| `TOUCH_CONTROLS` | The on-screen buttons of the touch controls |
+| `STATUS_EFFECTS` | The icons of active effects |
 
 ## CameraControlScheme
 
@@ -205,6 +253,7 @@ $session->apply(CameraHud::elements(HudElement::HOTBAR, HudElement::HEALTH));
 ## CameraAimAssist
 
 `CameraAimAssist::preset(string $preset)` activates a registered aim assist preset; `CameraAimAssist::clear()` clears the active one.
+The built-in presets are `AimAssistPresetRegistry::PRESET_DEFAULT` and `PRESET_ENTITY_ONLY`.
 
 | Method | Range |
 |---|---|
@@ -256,6 +305,8 @@ $shake = Camera::timeline()
 
 - `DeferredCommand::of(\Closure(CameraSession) : CameraCommand $factory, RegistryReference ...$requirements)`.
 - The factory gets the session, so it can use `$session->getPlayer()`. For an offline player it is not called.
+- The factory must return a `CameraCommand`. Anything else (a `null` from a forgotten `return`, an array) throws
+  `\LogicException`: `The factory of a DeferredCommand must return a CameraCommand, got null`, when the command is applied.
 - `getRequirements()` returns the references you passed. The registry cannot know what the factory will return, so name
   the presets here if you want `play()` to check them up front. Unnamed ones are still checked when the created command
   is applied (`\InvalidArgumentException`).
@@ -266,5 +317,21 @@ $shake = Camera::timeline()
 
 `CameraSpline::create(Vector3 $first, Vector3 $second)->time(float)->ease(EaseType)->point(Vector3)->rotation(Vector3, float $time, EaseType)->progress(float, float, EaseType)`.
 The two points of `create()` are the minimum (the client crashes with fewer); more come from `point()`. Applying it
-sends the `minecraft:free` preset along. **Deprecated**: client disconnects were reported on Bedrock 1.26.0 and it is
-not verified on 1.26.60. Do not use it. `reapply()` does not restore a spline.
+sends the `minecraft:free` preset along. The path is part of the command: a spline is not a preset and nothing is
+registered for it. **Deprecated**: client disconnects were reported on Bedrock 1.26.0 and it is not verified on 1.26.60.
+Do not use it. `reapply()` does not restore a spline.
+
+## EaseType
+
+`EaseType` names the easing curves of the vanilla client. Pass one to `CameraSet::ease()`, `CameraFov::ease()` or
+`CameraSpline::ease()`; the JSON `ease.type` takes the same names (any case).
+
+| Family | Names |
+|---|---|
+| Plain | `LINEAR`, `SPRING` |
+| `IN_`, `OUT_` and `IN_OUT_` plus | `QUAD`, `CUBIC`, `QUART`, `QUINT`, `SINE`, `EXPO`, `CIRC`, `BOUNCE`, `BACK`, `ELASTIC` |
+
+That makes 32 cases, for example `EaseType::IN_OUT_SINE` (value `in_out_sine`). `IN_` starts slowly and speeds up, `OUT_`
+starts fast and slows down, `IN_OUT_` does both; `BOUNCE`, `BACK` and `ELASTIC` overshoot. `EaseType::fromName()` reads a
+name in any case and `fromOrdinal()` the position in `EaseType::cases()`; both throw for an unknown value and list the
+valid names.

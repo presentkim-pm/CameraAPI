@@ -77,6 +77,8 @@ final class CameraSession{
 
     // Client state as last sent through this session (see reapply())
     private ?CameraSetInstruction $currentSet = null;
+    /** Whether the camera was last moved by a spline, which cannot be sent again (see reapply()). */
+    private bool $setIsFromSpline = false;
 
     private ?CameraFovInstruction $currentFov = null;
     private ?CameraTargetInstruction $currentTarget = null;
@@ -288,10 +290,16 @@ final class CameraSession{
         if($pk->getClear() === true){
             // Like the vanilla /camera clear: the FOV (it has its own fov_clear) and the attachment stay
             $this->currentSet = null;
+            $this->setIsFromSpline = false;
             $this->currentTarget = null;
         }
         if($pk->getSet() !== null){
             $this->currentSet = $pk->getSet();
+            $this->setIsFromSpline = false;
+        }
+        if($pk->getSpline() !== null){
+            // The camera follows the path now, whatever `set` was sent before it
+            $this->setIsFromSpline = true;
         }
         $fov = $pk->getFieldOfView();
         if($fov !== null){
@@ -418,12 +426,20 @@ final class CameraSession{
      * scheme and fog state to the client again.
      *
      * Use it when the client may have lost that state, for example after a respawn or dimension change. Eases are
-     * dropped so the restored state is applied immediately instead of animating again.
+     * dropped so the restored state is applied immediately instead of animating again. The `reapply-on-respawn`
+     * option of the config does this after a respawn and a change of world.
+     *
+     * Limits: the session remembers one `set` instruction, the last one, so a camera that the client built up from
+     * several partial `set` instructions (a position first, a rotation later) is restored from the last one only.
+     * Send the whole pose in one {@see \kim\present\cameraapi\command\CameraSet} when it has to survive a reapply.
+     * A spline is not sent again, and neither is the `set` that came before it: after a spline the camera is left
+     * alone instead of jumping to the default position of the `minecraft:free` preset. A fade and a shake are not
+     * repeated.
      *
      * @return self
      */
     public function reapply() : self{
-        if($this->currentSet !== null){
+        if($this->currentSet !== null && !$this->setIsFromSpline){
             $set = $this->currentSet;
             $this->sendPacket(InstructionPackets::set(new CameraSetInstruction(
                 $set->getPreset(),
@@ -523,6 +539,7 @@ final class CameraSession{
         if($newId === null){
             // The preset is gone, so the client has to drop the camera instead of keeping a stale preset ID
             $this->currentSet = null;
+            $this->setIsFromSpline = false;
             $this->clear();
             return;
         }

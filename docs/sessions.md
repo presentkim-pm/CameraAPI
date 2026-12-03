@@ -33,7 +33,7 @@ applied already. See [commands.md](commands.md).
 | `clear()` | Applies `CameraClear`: removes the camera set and target. FOV, attach, HUD, fog, aim assist and the control scheme stay. |
 | `stop()` | Stops the current timeline run (`getRun()?->stop()`). The camera stays as the run left it. Does nothing without a run. |
 | `reset()` | `stop()`, then puts back everything that this session changed: camera, FOV, attach, aim assist, control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`), fog and HUD. Only changed state is touched, so a fresh session sends nothing. |
-| `reapply()` | Sends the remembered state to the client again, for example after a respawn or dimension change when the client may have lost it. Eases are dropped, so the state applies at once. |
+| `reapply()` | Sends the remembered state to the client again, for example after a respawn or dimension change when the client may have lost it. Eases are dropped, so the state applies at once. Only the last `CameraSet` is remembered, and a spline (and the set before it) is not sent again. |
 | `emitSignal(string $name)` | Gives a signal to the current run (see [timelines.md](timelines.md#signals)). Dropped without a run. |
 
 CameraAPI calls `reset()` for all sessions when it is disabled, so players are not left with a frozen camera. An

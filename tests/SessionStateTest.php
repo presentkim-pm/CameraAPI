@@ -32,12 +32,14 @@ use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAttach;
+use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraControlScheme;
 use kim\present\cameraapi\command\CameraFog;
 use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\command\CameraShake;
+use kim\present\cameraapi\command\CameraSpline;
 use kim\present\cameraapi\command\CameraTarget;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
@@ -254,6 +256,51 @@ final class SessionStateTest extends PacketTestCase{
 
         $this->session->apply(CameraAttach::clear());
         self::assertNull($this->session->getAttachedEntityId());
+    }
+
+    public function testReapplyAfterASplineDoesNotMoveTheCameraToTheFreeDefault() : void{
+        $spline = CameraSpline::create(new Vector3(0, 0, 0), new Vector3(5, 5, 5));
+        $isSet = static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraInstructionPacket &&
+            $pk->getSet() !== null;
+
+        // The spline switches the camera to the free preset on its own
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FOLLOW_ORBIT), $spline);
+        $this->drain();
+        $this->session->reapply();
+        self::assertSame([], array_filter($this->drain(), $isSet), "no set is sent after a spline");
+        self::assertSame(CameraPresetRegistry::PRESET_FREE, $this->session->getCameraPreset());
+
+        // The free preset that was set before the spline is not sent again either
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(1, 2, 3)));
+        $this->session->apply($spline);
+        $this->drain();
+        $this->session->reapply();
+        self::assertSame([], array_filter($this->drain(), $isSet));
+
+        // A new set after the spline is remembered and sent again
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(4, 5, 6)));
+        $this->drain();
+        $this->session->reapply();
+        self::assertCount(1, array_filter($this->drain(), $isSet));
+
+        // And so is nothing after a clear
+        $this->session->apply($spline, CameraClear::create());
+        $this->drain();
+        $this->session->reapply();
+        self::assertSame([], array_filter($this->drain(), $isSet));
+    }
+
+    public function testReapplyOnlyRestoresTheLastSet() : void{
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(1, 2, 3)));
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->rotation(10.0, 20.0));
+        $this->drain();
+
+        $this->session->reapply();
+        $sent = $this->drain();
+        self::assertCount(1, $sent);
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
+        self::assertNull($sent[0]->getSet()?->getCameraPosition(), "the earlier position is not restored");
+        self::assertSame(20.0, $sent[0]->getSet()->getRotation()?->getYaw());
     }
 
     public function testResetRestoresTheDefaultControlScheme() : void{

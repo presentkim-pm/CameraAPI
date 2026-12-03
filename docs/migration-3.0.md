@@ -92,7 +92,7 @@ or a HUD layout (a reload, for example), call `replace()` or check `has()`. If y
 
 | 2.x | 3.0 |
 |---|---|
-| `CameraTimeline::add(\Closure)` | `call(\Closure(CameraSession) : void)` (the closure returns `void`) |
+| `CameraTimeline::add(\Closure)` | `call(\Closure(CameraSession) : mixed)` (the return value is ignored; arrow functions work) |
 | `CameraTimeline::setLoop(bool)` | `loop(bool = true)`, `isLoop()` |
 | `set()`, `fade()`, `target()`, `fov()`, `fog()`, `spline()`, `shake()`, `stopShake()`, `controlScheme()`, `attachToEntity()`, `detachFromEntity()`, `clear()` with a builder closure | `step(CameraCommand ...)` |
 | `requireCameraPreset()`, `requireAimAssistPreset()`, `requireHudPreset()` | removed: `step()` records what its commands need and `play()` checks it |
@@ -121,7 +121,55 @@ or a HUD layout (a reload, for example), call `replace()` or check `has()`. If y
 - `AimAssist::viewAngle()`: values outside 10-90 degrees were clamped, now an exception. `distance()` was already checked.
 - The JSON parser checks the same ranges while parsing, with the step in the message (`steps[2] (fade): ...`).
 
-Fix: pass values in range, or clamp them yourself (`min(10.0, $seconds)`) if the value comes from a config file.
+Fix: pass values in range, or cut them yourself if the value comes from a config file or a player:
+
+```php
+// 2.x: ->stay($seconds) silently used 10 when $seconds was 25
+$fade = CameraFade::create()->stay(min(CameraFade::MAX_SECONDS, $seconds));
+
+// 2.x: ->viewAngle(120, 5) silently used 90 and 10
+$aim = AimAssist::preset($name)->viewAngle(max(10.0, min(90.0, $h)), max(10.0, min(90.0, $v)));
+```
+
+### Closures that calculated a value on every run
+
+In 2.x a step closure ran every time the step ran, so it could build a fresh value (a random offset, the current position
+of an entity) on each lap of a loop. A 3.0 command is built once, so `->step(CameraSet::...->position($random))` repeats
+the first value. Move the calculation to where it is run:
+
+```php
+// 2.x
+$timeline->set(fn(CameraSetBuilder $b) => $b->preset(CameraPresetRegistry::PRESET_FREE)->position(self::randomSpot()));
+
+// 3.0, one command: DeferredCommand creates it again each time
+$timeline->step(DeferredCommand::of(
+    static fn(CameraSession $session) => CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(self::randomSpot()),
+    RegistryReference::cameraPreset(CameraPresetRegistry::PRESET_FREE)
+));
+
+// 3.0, several commands or other code: call()
+$timeline->call(static fn(CameraSession $session) => $session->apply(
+    CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(self::randomSpot()),
+    CameraFade::create()
+));
+```
+
+`call()` does not tell `play()` which presets it needs, so register them before the timeline can run, or use
+`DeferredCommand` with the references.
+
+### Methods that became `@internal`
+
+These stayed `public` because CameraAPI calls them itself, but they are no longer API: they may change in any release,
+and nothing replaces them for plugins. Use the commands, the registries' `register()` and the session getters instead.
+
+| 2.x | 3.0 |
+|---|---|
+| `AimAssistRegistry::getPresetIndex()`, `getCategoryIndex()` (was `AimAssistPresetRegistry`) | `@internal`: positions in the packet; `AimAssistPriority` looks them up |
+| `AimAssistRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: presets are sent on registration and on join |
+| `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()`, `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: use names |
+| `CameraSession::sendPacket()`, `setFogStack()`, `setHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()`, `setRun()`, `clearRun()` | `@internal`: use `apply()` |
+| `TimelineRun::end()`, `begin()`; `CameraTimeline::getNext()`, `toTicks()` | `@internal` |
+| `CameraMarkerRegistry::track()`, `untrack()`, `closeAll()`; `CameraMarkerEntity` | `@internal`: use `CameraMarker` |
 
 ### A nested `play()` at tick 0 no longer lets the outer timeline continue
 
@@ -170,6 +218,11 @@ final class Joined{
 - A JSON `fog` step with several operations sends one fog update per operation; the resulting stack is the same.
 - `SetHud::elements()` leaves `getHud()` `null` and reports the elements in `getVisibleHudElements()`.
 - The JSON `ease.type` still accepts a name or an ordinal; names are the vanilla ones (`EaseType` values).
+- A JSON `fov` step needs `set` or `clear`. 2.x silently used 70 degrees when both were missing.
+- A looping timeline whose laps take no time (no `wait()`, or no steps) runs one lap and finishes, instead of never
+  restarting silently. `CameraTimelineFinishEvent` is called for it.
+- Parse errors of the enums (`EaseType::fromName()` and the others, JSON ease and shake types, unknown step types) list the
+  valid names.
 
 ## Migration checklist
 
@@ -181,7 +234,10 @@ final class Joined{
 3. Rewrite registry code: builders without `set`, `*Definition` classes, `has()` instead of `isRegistered()`, `replace()`
    where you relied on overwriting.
 4. Timelines: `add()` to `call()`, `setLoop()` to `loop()`, builder-closure steps to `step()`, remove `require*Preset()`,
-   check nested `play()` calls for `include()` / `then()`.
-5. Events: `getRun()` instead of `getTimeline()` / `getSession()`, `getReplacedRun()`, `AimAssistAction`.
-6. Markers: `applyToSession()` to `apply($marker->toCommand())`.
-7. Run PHPStan against 3.0: the removed names show up as errors.
+   check nested `play()` calls for `include()` / `then()`. A step closure that calculated a value on every run needs
+   `DeferredCommand` or `call()`.
+5. Values that used to be clamped (fade above 10 seconds, aim assist view angle outside 10-90) now throw: cut them with
+   `min()` / `max()` where they come from outside.
+6. Events: `getRun() instead of `getTimeline()` / `getSession()`, `getReplacedRun()`, `AimAssistAction`.
+7. Markers: `applyToSession()` to `apply($marker->toCommand())`.
+8. Run PHPStan against 3.0: the removed names show up as errors.

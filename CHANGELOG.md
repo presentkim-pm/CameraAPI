@@ -24,11 +24,11 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `AimAssistRegistry` with `AimAssistPresetDefinition` and `AimAssistCategoryDefinition`. `CameraPresetBuilder` loses the
   `set` prefix and builds a `CameraPresetDefinition`. `HudPreset` is a named set of `HudElement` created with
   `create()` / `createHiding()`; the built-in HUD preset names are lowercase (`default`, `clear`).
-- Fade times above 10 seconds and aim assist view angles outside 10-90 degrees throw `\InvalidArgumentException`
-  instead of being clamped.
+- Fade times above 10 seconds (`CameraFade::MAX_SECONDS`) and aim assist view angles outside 10-90 degrees throw
+  `\InvalidArgumentException` instead of being clamped; cut the value with `min()` / `max()` yourself.
 - Timelines play as `TimelineRun` objects: `CameraTimeline::play()` returns `?TimelineRun`, and a session has one current
   run (`CameraSession::getRun()`). `CameraSession::isTimelinePlaying()` and `getWaitingSignal()` are removed.
-- `CameraTimeline::add()` is now `call()` (the closure returns `void`) and `setLoop()` is `loop()`. `step(CameraCommand ...)`
+- `CameraTimeline::add()` is now `call()` and `setLoop()` is `loop()`. `step(CameraCommand ...)`
   replaces the builder-closure step methods and `require*Preset()`.
 - Playing a timeline from a step of another timeline always replaces the running one, also at tick 0. The 2.x special case
   (the outer timeline kept running) is gone; join timelines with `include()` and `then()`.
@@ -37,13 +37,26 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - `CameraAimAssistToggleEvent::getActionType()` returns the new `AimAssistAction` enum.
 - `CameraMarker::applyToSession()` is replaced by `CameraMarker::toCommand()`; apply the result with
   `CameraSession::apply()`.
+- Parsing errors changed: a JSON `fov` step with neither `set` nor `clear` throws `\InvalidArgumentException` instead of
+  silently setting 70 degrees.
+- A looping timeline whose laps take no time (no `wait()`, or no steps) runs one lap and ends with
+  `CameraTimelineFinishEvent` instead of ending without any event.
 - `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only
-  makes public for its own classes. `@internal` code is not covered by semantic versioning.
+  makes public for its own classes (among them `AimAssistRegistry::getPresetIndex()` and `getCategoryIndex()`, the
+  `sendTo()` / `sendToAll()` / packet methods of the registries, `CameraMarkerEntity` and `CameraMarkerRegistry::closeAll()`).
+  `@internal` code is not covered by semantic versioning.
 
 ### ✨ Features
 - Commands can be created once and applied to any number of sessions and timelines. `CameraCommand::getRequirements()`
   lists the registry entries a command needs (`RegistryReference`), and `CameraTimeline::play()` checks them before
   anything is shown.
+- `DeferredCommand::of($factory, ...$requirements)` creates a command each time it is applied, for values that must be
+  calculated when a timeline step runs (a random offset on every lap of a loop). It replaces 2.x step closures that
+  calculated a value per run.
+- `CameraTimeline::call()` accepts closures that return a value (`fn(CameraSession $s) => $s->apply(...)`); the return
+  value is ignored.
+- The messages of `EaseType`, `ShakeType`, `ControlScheme`, `HudElement` and `AimAssistTargetMode` `fromName()`, of the
+  JSON parser (ease type, shake type, unknown step type) list the valid names. `AudioListener::fromName()` is new.
 - `CameraTimeline::include()` writes another timeline in place (waits and signal waits included), `then()` ends the run
   normally and plays the next timeline as a new run, and `setName()` names a timeline in log messages.
 - `TimelineRun` has `stop()`, `isRunning()`, `getTimeline()`, `getSession()`, `getWaitingSignal()` and `emitSignal()`; each

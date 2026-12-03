@@ -10,7 +10,7 @@ Markers need CameraAPI to be enabled (it loads the marker skin), so add `depend:
 ## Spawning
 
 ```php
-Camera::spawnMarker(Location $location, ?string $label = null, ?array $viewers = null) : CameraMarker
+Camera::spawnMarker(Location $location, ?string $label = null, ?array $viewers = null) : CameraMarker  // list<Player>|null
 ```
 
 - `$location`: world position and rotation (yaw, pitch) of the marker. The marker stands there; its eyes are where the
@@ -22,18 +22,19 @@ Camera::spawnMarker(Location $location, ?string $label = null, ?array $viewers =
 
 | Method | Meaning |
 |---|---|
-| `isAlive() : bool` | Whether the marker is still in the world. It is not after `remove()`, `CameraMarkerRegistry::closeAll()` or when its entity was closed by something else (for example an unloaded world). |
+| `isAlive() : bool` | Whether the marker is still in the world. It is not after `remove()`, after CameraAPI was disabled (it removes every marker) or when its entity was closed by something else (for example an unloaded world). |
 | `setPosition(Vector3)` | Move the marker. |
 | `lookAt(Vector3)` | Turn the marker towards a point (from its eye height). |
 | `setNameTag(string)`, `setInteractButton(string)` | Name tag and interact button text. |
-| `setViewers(?array $players)` | Change who can see it later. `null` shows it to everyone. |
+| `setViewers(?list<Player> $players)` | Change who can see it later. `null` shows it to everyone. The marker remembers the UUIDs of the players, not the objects, so a player who left holds nothing in memory and sees the marker again after rejoining. Call it again with the current list to drop them. |
 | `setOnAttack(?\Closure(CameraMarker, Player) : void)` | Called when a player left-clicks the marker. Hits from mobs, arrows and other damage are ignored. |
 | `setOnClick(?\Closure(CameraMarker, Player) : void)` | Called when a player right-clicks (interacts with) the marker. |
 | `toCommand(?EaseType $easeType = null, ?float $easeDuration = null) : CameraSet` | A command that puts the camera at the marker. |
 | `remove() : void` | Despawn the marker. Does nothing if it is already gone. |
 
 Every method except `isAlive()` and `remove()` throws `\LogicException` for a marker that is not alive.
-Check `isAlive()` before you use a marker you kept for a long time.
+Check `isAlive()` before you use a marker you kept for a long time. The marker entity behind it is not part of the API:
+everything a plugin needs is on `CameraMarker`.
 
 ## toCommand()
 
@@ -49,14 +50,13 @@ $session->apply($marker->toCommand(EaseType::IN_OUT_SINE, 1.5));
 $timeline->step($marker->toCommand());
 ```
 
-2.x had `applyToSession()`; 3.0 removed it (see the [migration guide](migration-3.0.md)).
-
 ## Registry and lifecycle
 
 - A marker keeps its chunk loaded (the chunk follows the marker when you move it), so a chunk unload does not
   silently remove it.
-- `CameraMarkerRegistry` tracks the live markers: `getAll() : list<CameraMarkerEntity>`, `count() : int` and
-  `closeAll()`, which removes all of them. CameraAPI calls `closeAll()` when it is disabled.
+- `CameraMarkerRegistry` tracks the live markers: `count() : int` is the number of them (`getAll()` returns the
+  `@internal` entity objects). CameraAPI removes every marker when it is disabled (`closeAll()` is `@internal`; to
+  remove a marker yourself call `CameraMarker::remove()`).
 
 ## A complete example
 

@@ -12,8 +12,7 @@ $session->apply(CameraFade::create()->in(1.0)->stay(1.0)->out(1.0));
   number of sessions and timelines.
 - **Validation.** Value errors (a negative time, NaN, a FOV outside 0-180, a fade longer than 10 seconds, ...) throw
   `\InvalidArgumentException` **when the command is created**. 3.0 never clamps a value silently. A pitch is checked
-  too: -90 to 90 degrees. A combination or
-  an order that is not allowed (`rotationTo()` before a position, a rotation together with a facing position) throws
+  too: -90 to 90 degrees. A combination or an order that is not allowed (`rotationTo()` before a position, a rotation together with a facing position) throws
   `\LogicException` from the method that makes it invalid. Only an unregistered name is left for the moment of applying.
 - **Do not implement `CameraCommand`.** The interface may gain methods. For a value that is calculated when a timeline
   step runs use [`DeferredCommand`](#deferredcommand), and to run several commands in one step pass them to
@@ -61,7 +60,7 @@ belongs to `start()`, and `CameraFog::remove($id)` takes one layer instead of al
 | Fog | `CameraFog::push()` | `CameraFog::clear()` / `CameraFog::remove($id)` | Every layer / the layers with that ID. |
 | HUD | `CameraHud::preset()`, `CameraHud::elements()` | `CameraHud::clear()` | Every hidden element is shown again, like `/hud @s reset`. |
 | Aim assist | `CameraAimAssist::preset()` | `CameraAimAssist::clear()` | The active aim assist preset. |
-| Aim assist priority | `CameraAimAssistPriority::create()->withActor()` | `CameraAimAssistPriority::create()` | All actor overrides (no `withActor()` call). |
+| Aim assist priority | `CameraAimAssistPriority::create()->withActor()` | `CameraAimAssistPriority::clear()` | All actor overrides (no `withActor()` call). |
 | Control scheme | `CameraControlScheme::of()` | `CameraControlScheme::of(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE)` | Nothing to clear: the client always has a scheme. |
 | Shake | `CameraShake::start()` | `CameraShake::stop($type)` | The running shake of that type. |
 | Fade | `CameraFade::create()` | none | A fade ends by itself and cannot be stopped. |
@@ -128,7 +127,7 @@ $command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
 | `position(Vector3)` | Absolute camera position. |
 | `positionOffset(Vector3)` | Offset in world axes from the player's position, calculated when the command is applied. |
 | `positionLocal(Vector3, bool $followPitch = false)` | Offset in the player's view: X right, Y up, Z forward, from the feet. `$followPitch` also tilts Y and Z by the pitch. |
-| `rotation(float $pitch, float $yaw)` | Absolute rotation. The pitch is -90 (up) to 90 (down), otherwise `\InvalidArgumentException`. Throws `\LogicException` after a `facing*()` call. |
+| `rotation(float $pitch, float $yaw)` | Absolute rotation. The pitch is -90 (up) to 90 (down) (`CameraSet::MAX_PITCH`), otherwise `\InvalidArgumentException`. Throws `\LogicException` after a `facing*()` call. |
 | `rotationTo(Vector3 $target)` | Rotate so that the camera looks at `$target`. Call it after `position*()`, or it throws `\LogicException`. Replaces `rotation()`; cannot be combined with `facing*()`. |
 | `facing(Vector3)`, `facingOffset(Vector3)`, `facingLocal(Vector3, bool = false)` | The point the camera faces (absolute, world offset or local offset from the player). Throws `\LogicException` after `rotation()` or `rotationTo()`, as in the vanilla command, where `rot` and `facing` are alternatives and the position combines with either. |
 | `viewOffset(Vector2)`, `entityOffset(Vector3)` | Offsets for presets that follow an entity. |
@@ -169,7 +168,7 @@ A fade ends by itself; there is no command to stop it.
 
 ## CameraFov
 
-`CameraFov::set(float $fov)` changes the field of view in degrees (greater than 0 and less than 180).
+`CameraFov::set(float $fov)` changes the field of view in degrees (greater than `CameraFov::MIN_FOV` (0) and less than `CameraFov::MAX_FOV` (180): both bounds are exclusive).
 `->ease(EaseType, float $duration)` makes the change gradual. `CameraFov::clear()` restores the client's FOV.
 `CameraClear` does not touch the FOV, so clear it yourself or call `reset()`.
 
@@ -181,7 +180,8 @@ $session->apply(CameraFov::clear());
 ## CameraShake
 
 `CameraShake::start(float $intensity = 0.5, float $duration = 1.0, ShakeType $type = ShakeType::POSITIONAL)` and
-`CameraShake::stop(ShakeType $type = ShakeType::POSITIONAL)`. Intensity and duration must be finite and 0 or more.
+`CameraShake::stop(ShakeType $type = ShakeType::POSITIONAL)`. The intensity is 0 to 4 (`CameraShake::MAX_INTENSITY`, the range of the official `/camerashake` command, whose default is
+0.5) and the duration must be finite and 0 or more.
 `ShakeType` is `POSITIONAL` or `ROTATIONAL`. A shake stops by itself after its duration; `stop()` ends it earlier. The
 session remembers the last shake of each type, so `reset()` (and the clean-up when CameraAPI is disabled) stops a shake
 that is still running.
@@ -205,12 +205,15 @@ command changes that stack and sends it:
 | Factory | Effect |
 |---|---|
 | `CameraFog::push(string $fogId, ?string $userProvidedId = null)` | Add a layer. The ID defaults to the fog ID. Throws `\InvalidArgumentException` for an empty fog ID or layer ID. |
-| `CameraFog::remove(string $userProvidedId)` | Remove all layers with that user-provided ID; an ID that is not in the stack does nothing. Throws for an empty ID. |
+| `CameraFog::remove(string $userProvidedId)` | Remove **all** layers with that user-provided ID; an ID that is not in the stack does nothing. Throws for an empty ID. |
 | `CameraFog::clear()` | Remove all layers. |
 
 The stack holds at most `CameraFog::MAX_LAYERS` (16) layers, the limit of the protocol. Applying a 17th `push()` throws
 `\LogicException` and changes nothing: the size is state of the session, so the command can only find out when it is
-applied. Remove a layer first. IDs are used as written (they can be the IDs of a resource pack); they are not lowercased.
+applied. Remove a layer first. IDs are used as written (they can be the IDs of a resource pack): they are case-sensitive
+and not lowercased, so `"Phase1"` and `"phase1"` are different layers. There is no "pop the last layer": `remove()` takes
+every layer with the ID, and `clear()` takes all. A command applied to an offline player sends nothing and does not
+change the stack that the session remembers.
 
 ```php
 $session->apply(CameraFog::push("minecraft:fog_hell", "phase1"));
@@ -225,7 +228,8 @@ $session->apply(CameraFog::remove("phase1"));
 `CameraHud::preset(string $name)` applies a preset of `HudPresetRegistry` (looked up when applied; built-in names are
 `HudPresetRegistry::PRESET_DEFAULT` and `PRESET_CLEAR`). `CameraHud::elements(HudElement ...$visible)` shows only the given
 elements without registering a preset. Both hide everything first and then show the visible elements.
-`CameraHud::clear()` shows every element again, like the vanilla `/hud @s reset`.
+`CameraHud::clear()` shows every element again, like the vanilla `/hud @s reset`. Afterwards `getVisibleHudElements()`
+returns all 13 elements, not `null`: `null` only means that the HUD was never changed through the session.
 
 ```php
 $session->apply(CameraHud::preset(HudPresetRegistry::PRESET_CLEAR));
@@ -281,8 +285,8 @@ Overrides the priority of single actors of a registered category:
 `CameraAimAssistPriority::create()->withActor(string $preset, string $category, string $actor, int $priority)`. Empty
 names throw `\InvalidArgumentException` at once. The positions the protocol needs are calculated when the command is
 applied, and the session calculates them again when an aim assist preset or category changes. Applying throws
-`\InvalidArgumentException` for an unknown preset or category, or an actor the category does not list. A command
-without `withActor()` calls takes the overrides back. The session remembers the last priority command only, sends it
+`\InvalidArgumentException` for an unknown preset or category, or an actor the category does not list. `CameraAimAssistPriority::clear()`
+(a command without `withActor()` calls, like `create()` itself) takes the overrides back. The session remembers the last priority command only, sends it
 again with `reapply()` and `reset()` takes it back.
 
 ## DeferredCommand
@@ -292,6 +296,7 @@ position on every lap of a loop. `DeferredCommand` calls a factory **each time i
 factory returns to that session:
 
 ```php
+$center = new Vector3(0, 70, 0); // the point the camera moves around
 $shake = Camera::timeline()
     ->step(DeferredCommand::of(
         static fn(CameraSession $session) => CameraSet::preset(CameraPresetRegistry::PRESET_FREE)

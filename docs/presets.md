@@ -71,7 +71,8 @@ CameraPresetBuilder::create(string $name) : CameraPresetBuilder
 ```
 
 Every method returns the builder, validates its value (`\InvalidArgumentException` for NaN, infinity, a pitch outside
--90 to 90, a negative radius, rotation speed or listening radius) and accepts `null` to leave a value unset, so it is
+-90 to 90 (also in `startingRotation()`), a negative radius, rotation speed or listening radius, an empty name already in
+`create()`) and accepts `null` to leave a value unset, so it is
 inherited from the parent. `build()` returns an immutable `CameraPresetDefinition`.
 
 | Method | Type | Meaning |
@@ -93,8 +94,8 @@ inherited from the parent. `build()` returns an immutable `CameraPresetDefinitio
 | `aimAssist(?PresetAimAssist)` | | Aim assist settings of the preset (`presetId`, `targetMode`, `viewAngle`, `distance`). |
 | `controlScheme(?ControlScheme)` | | Control scheme (input controls) of the preset. |
 | `applyInheritedStartingRotation(bool)` | | Inherit the starting rotation from the previous camera (Bedrock 1.26.60+). |
-| `startingRotation(?Vector2)` | (pitch, yaw) | Starting rotation (Bedrock 1.26.60+). |
-| `build()` | `CameraPresetDefinition` | Throws when the name is empty. |
+| `startingRotation(?Vector2)` | (pitch, yaw), pitch -90 to 90 | Starting rotation (Bedrock 1.26.60+). |
+| `build()` | `CameraPresetDefinition` | Throws when the parent is the preset itself. |
 
 `CameraPresetDefinition` has a getter for each field (`getName()`, `getParent()`, `getX()`, ...). Its constructor, like
 those of the aim assist definitions, is `@internal`: use the builder.
@@ -104,6 +105,12 @@ preset. CameraAPI accepts any registered name (an unregistered parent only logs 
 other built-in presets as a parent, as the example below does with `PRESET_FOLLOW_ORBIT`, and what a preset's
 `controlScheme` does with each of them was not verified on Bedrock `1.26.60`: test your preset with a client before you
 rely on it.
+
+A preset cannot be its own parent (`build()` throws `\InvalidArgumentException`), and `register()`, `registerAll()` and
+`replace()` throw `\LogicException` when the parent chain leads back to the preset, because the client could never
+resolve it. A parent that is not registered is still only a warning.
+
+CameraAPI does not register `minecraft:control_scheme_camera`. Whether the client knows such a preset is not verified.
 
 `CameraPresetRegistry::registerAll(CameraPresetDefinition ...$definitions)` registers the presets in the given order, so
 a preset may use an earlier one of the same call as its parent. Like every `registerAll()` it is all or nothing and sends

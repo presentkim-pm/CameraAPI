@@ -31,6 +31,7 @@ use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\event\CameraAimAssistToggleEvent;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
+use kim\present\cameraapi\marker\CameraMarkerRegistry;
 use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\utils\PluginConfig;
 use kim\present\register\resourcepack\ExperimentFlags;
@@ -96,6 +97,7 @@ final class Main extends PluginBase implements Listener{
     }
 
     protected function onDisable() : void{
+        CameraMarkerRegistry::closeAll();
         CameraSessionManager::close();
     }
 

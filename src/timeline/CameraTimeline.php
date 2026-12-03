@@ -63,6 +63,8 @@ use pocketmine\player\Player;
 final class CameraTimeline{
 
     private const TICKS_PER_SECOND = 20;
+    /** How many runs one play() ends before it gives up, see {@see play()}. */
+    private const MAX_REPLACED_RUNS = 16;
 
     /**
      * What this timeline does, in order. Each entry writes itself into a {@see TimelinePlan}.
@@ -242,6 +244,11 @@ final class CameraTimeline{
      * {@see CameraTimelinePlayEvent} is called for it and a listener can cancel it. It is not played when the run is
      * stopped or fails. No step can be added after this call.
      *
+     * The presets of the whole chain were checked when the first timeline was played. If playing the next timeline
+     * fails anyway (a preset was unregistered in the meantime, or a listener threw), nothing is thrown to the code
+     * that ended the run: the failure is only written to the server log, and the session has no run afterwards. A
+     * listener that cancels {@see CameraTimelinePlayEvent} ends the chain silently.
+     *
      * Use it to continue with a different timeline, for example `$intro->then($main)`.
      *
      * @param CameraTimeline $timeline The timeline to play next.
@@ -261,6 +268,14 @@ final class CameraTimeline{
     /**
      * Enables or disables looping this timeline. When enabled, the sequence restarts after its last step, in the same
      * run, until the run is stopped.
+     *
+     * A lap that takes time (a {@see wait()}) restarts after its trailing wait. A lap that only waits for signals
+     * ({@see waitUntil()}) takes as long as the signal needs: it restarts on the tick after its last step, so the
+     * timeline runs one lap per signal. A lap with neither takes no time, it would restart in the same tick for
+     * ever, so it runs once and finishes.
+     *
+     * Signals that arrive while the run is not waiting for them are remembered, and a restart keeps them: a signal
+     * emitted during the trailing wait of a lap is used by the next lap. They are dropped when the run ends.
      *
      * @param bool $loop Whether to loop.
      *
@@ -286,14 +301,17 @@ final class CameraTimeline{
      * Plays the timeline for a player and returns the run, which can be stopped or asked whether it still runs.
      *
      * Steps at the start of the timeline run before this method returns, so the run may have ended already. The run
-     * that is currently playing for the session is replaced ({@see CameraTimelineStopEvent::REASON_REPLACED}).
+     * that is currently playing for the session is replaced ({@see CameraTimelineStopEvent::REASON_REPLACED}). If a
+     * listener of that stop event plays yet another timeline on the session, that run is replaced as well, so the
+     * session never has more than one running run.
      * Steps that fail while the timeline is running are logged and end that run only.
      *
      * @param Player|CameraSession $player The player, or the session of the player.
      *
      * @return TimelineRun|null The run, or null when {@see CameraTimelinePlayEvent} was cancelled or the player is
      *                          offline.
-     * @throws \LogicException            If the CameraAPI plugin is not enabled.
+     * @throws \LogicException            If the CameraAPI plugin is not enabled, or listeners of
+     *                                    {@see CameraTimelineStopEvent} keep playing timelines on the session.
      * @throws \InvalidArgumentException  If a camera, aim assist or HUD preset used by the timeline, by a timeline
      *                                    included in it or by a timeline that follows it with {@see then()} is not
      *                                    registered. Nothing has been played then.
@@ -313,8 +331,17 @@ final class CameraTimeline{
             return null;
         }
 
-        // A listener may have changed what is running, so the run to replace is looked up again
-        $session->getRun()?->end(CameraTimelineStopEvent::REASON_REPLACED);
+        // A stop listener may play another timeline on the session, which would then be a second run. So the old runs
+        // are ended until none is left, and only then is the new run tracked: the session has one running run.
+        for($replaced = 0; ($old = $session->getRun()) !== null; ++$replaced){
+            if($replaced >= self::MAX_REPLACED_RUNS){
+                throw new \LogicException(
+                    "Listeners of CameraTimelineStopEvent keep playing timelines on the session, " .
+                    "the run cannot be replaced"
+                );
+            }
+            $old->end(CameraTimelineStopEvent::REASON_REPLACED);
+        }
 
         $run = new TimelineRun($session, $this, $plan);
         $session->trackRun($run);

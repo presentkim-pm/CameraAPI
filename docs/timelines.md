@@ -34,7 +34,9 @@ A closure that returns `void` is fine too. Use `step()` when all you do is apply
 Steps at the very beginning of a timeline run before `play()` returns, so the returned run may have ended already.
 A wait at the end of a timeline is not waited for, except in a loop (the restart delay) and before `then()`. A loop whose
 laps take no time (no `wait()` at all, or no steps) cannot restart in the same tick for ever: it runs one lap and finishes
-(`CameraTimelineFinishEvent`).
+(`CameraTimelineFinishEvent`). A loop with a `waitUntil()` takes the time of its signals: it runs one lap per signal.
+
+If the player is gone at the next scheduled step without the session being closed, the run ends with `REASON_QUIT`.
 
 ### A complete example
 
@@ -114,7 +116,8 @@ closure and also in the first tick of a step. Joining timelines is done with `in
 
 `waitUntil("name")` pauses the run when it gets there. A signal emitted earlier is remembered by that run and resumes it
 as soon as it arrives. Remembered signals belong to the run: they are dropped when it ends, and a new run starts
-without any. A loop forgets them at each restart.
+without any. A loop keeps them when it restarts, so a signal that arrives during the trailing `wait()` of a lap is used
+by the next lap. A signal is remembered once, however often it was emitted.
 
 ```php
 <?php

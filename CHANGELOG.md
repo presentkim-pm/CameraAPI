@@ -82,6 +82,13 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   gained a duplicate check. `CameraHud::elements()` shows a list of elements without registering a preset.
 
 ### 🐛 Fixes
+- `CameraTimeline::play()` ends the runs of a session until none is left before it tracks the new run. A listener of
+  `CameraTimelineStopEvent` (`REASON_REPLACED`) that played another timeline on the session used to leave an orphan run
+  that could not be stopped; now the session has one running run, and listeners that never stop playing make `play()`
+  throw `\LogicException`.
+- A looping timeline with only `waitUntil()` runs one lap per signal instead of finishing after the first lap, and a loop
+  keeps the signals that arrived during the trailing `wait()` of a lap for the next lap. A run whose player is gone at
+  its next step ends with `REASON_QUIT`.
 - The eye height of a marker is 1.62 blocks like a player, for `CameraMarker::toCommand()` and `lookAt()` alike. Both used
   the 0.25 blocks of the small hitbox, so the camera sat at the feet of the fake player that the client draws with eyes
   1.62 blocks up. **`toCommand()` puts the camera about 1.37 blocks higher than 2.2.0.**

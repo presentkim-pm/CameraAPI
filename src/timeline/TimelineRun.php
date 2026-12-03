@@ -119,7 +119,9 @@ final class TimelineRun{
      * where it paused.
      *
      * Otherwise the signal is remembered, so a run that has not reached its wait yet resumes as soon as it gets there.
-     * Remembered signals are dropped when the run ends. Does nothing if the run is not running anymore.
+     * That includes a looping run that is in the trailing wait of a lap: its next lap uses the signal. Remembered
+     * signals are dropped when the run ends, not when a loop restarts. A signal is remembered once, however often it
+     * was emitted. Does nothing if the run is not running anymore.
      *
      * @param string $signalName The name of the signal.
      *
@@ -211,7 +213,8 @@ final class TimelineRun{
         // Only the last chunk (everything after the final waitUntil(), or the whole timeline when there are no
         // signals) is still running at this point, so the restart must wait for that chunk's length only.
         $restartTick = null;
-        if($waitingSignal === null && $this->loop && $this->plan->getLengthSeconds() > 0.0){
+        $takesTime = $this->plan->getLengthSeconds() > 0.0 || $this->plan->hasSignalWait();
+        if($waitingSignal === null && $this->loop && $takesTime){
             $restartTick = max(1, CameraTimeline::toTicks($this->plan->getTailSeconds()));
         }
         // The last group of the last chunk ends the run, unless it restarts
@@ -280,14 +283,18 @@ final class TimelineRun{
         $handler = null;
         $task = function() use ($actions, $restart, $ends, &$handler) : void{
             $player = $this->session->getPlayer();
-            if(!$this->running || $player === null || !$player->isConnected()){
+            if(!$this->running){
+                return;
+            }
+            if($player === null || !$player->isConnected()){
+                // The player left without the session closing the run, so no step can reach them anymore
+                $this->end(CameraTimelineStopEvent::REASON_QUIT);
                 return;
             }
             $completed = $this->runActions($actions);
             if($completed && $ends){
                 $this->finish($handler);
             }elseif($completed && $restart){
-                $this->latchedSignals = [];
                 $this->playFrom($this->plan->getQueue());
             }
         };

@@ -50,6 +50,7 @@ final class TimelinePlan{
     private array $requirements = [];
     /** @var array<int, true> ids of the timelines that are being written, to stop an include cycle */
     private array $writing = [];
+    private bool $hasSignal = false;
     private float $lengthSeconds = 0.0;
     private float $cursorSeconds = 0.0;
 
@@ -70,6 +71,7 @@ final class TimelinePlan{
 
     public function signal(string $signalName) : void{
         $this->queue[] = [$this->cursorSeconds, $signalName];
+        $this->hasSignal = true;
         $this->cursorSeconds = 0.0;
     }
 
@@ -106,6 +108,13 @@ final class TimelinePlan{
      */
     public function getLengthSeconds() : float{
         return $this->lengthSeconds;
+    }
+
+    /**
+     * Whether a lap of the plan waits for a signal, so it takes time even without any wait.
+     */
+    public function hasSignalWait() : bool{
+        return $this->hasSignal;
     }
 
     /**

@@ -66,7 +66,7 @@ not call it again.
 | Constant | Reason |
 |---|---|
 | `REASON_STOPPED` | `TimelineRun::stop()` or `CameraSession::stop()` (also called by `reset()`) |
-| `REASON_REPLACED` | Another timeline was played on the session |
+| `REASON_REPLACED` | Another timeline was played on the session. If a listener plays yet another timeline on the session, that run is replaced too, so the session never has two running runs. Listeners that keep doing so make `play()` throw `\LogicException` |
 | `REASON_ERROR` | A step threw (the error is logged) |
 | `REASON_QUIT` | The player left the server |
 | `REASON_DISABLED` | CameraAPI was disabled |
@@ -75,7 +75,7 @@ not call it again.
 
 Called when a run has run all of its steps (and a trailing wait that is followed by `then()`). It is not called for a
 stopped, replaced or failed run, nor when a looping timeline restarts. A looping timeline without any `wait()` takes no
-time per lap, so it runs once and finishes. `getRun()` returns the run. When the timeline
+time per lap, so it runs once and finishes; with a `waitUntil()` it takes the time of its signals instead. `getRun()` returns the run. When the timeline
 ends with `then()`, the next timeline is played after this event.
 
 ```php

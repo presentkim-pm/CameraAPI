@@ -683,4 +683,178 @@ final class TimelineRunTest extends TimelineTestCase{
         self::assertSame([], $this->order);
         self::assertNotEmpty(array_filter($this->logged, static fn(string $m) => str_contains($m, "no luck")));
     }
+
+    /**
+     * Asserts that of all the given runs only $expected still runs, and that it is the run of the session.
+     *
+     * @param list<\kim\present\cameraapi\timeline\TimelineRun> $runs
+     */
+    private function assertOnlyRunning(array $runs, ?\kim\present\cameraapi\timeline\TimelineRun $expected) : void{
+        $running = array_values(array_filter($runs, static fn($run) : bool => $run->isRunning()));
+        self::assertSame($expected === null ? [] : [$expected], $running);
+        self::assertSame($expected, $this->session->getRun());
+    }
+
+    public function testReplacedListenerPlayingAnotherTimelineLeavesOneRun() : void{
+        $runs = [];
+        $b = (new CameraTimeline())->call($this->mark("b0"))->wait(1.0)->call($this->mark("b1"));
+        $first = true;
+        $this->listen(CameraTimelineStopEvent::class, function($event) use ($b, &$first, &$runs) : void{
+            if($first && $event->getReason() === CameraTimelineStopEvent::REASON_REPLACED){
+                $first = false;
+                $runs[] = $b->play($event->getRun()->getSession());
+            }
+        });
+        $runs[] = (new CameraTimeline())->wait(5.0)->call($this->mark("a"))->play($this->session);
+        $c = (new CameraTimeline())->wait(0.5)->call($this->mark("c"))->play($this->session);
+        $runs[] = $c;
+
+        self::assertCount(3, $runs);
+        $this->assertOnlyRunning($runs, $c);
+        $this->tick(40);
+        self::assertSame(["b0", "c"], $this->order);
+        self::assertNull($this->session->getRun());
+    }
+
+    public function testStoppedListenerPlayingAnotherTimelineLeavesOneRun() : void{
+        $runs = [];
+        $b = (new CameraTimeline())->call($this->mark("b0"))->wait(1.0)->call($this->mark("b1"));
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use ($b, &$runs){
+            $stopped = $event->getReason() === CameraTimelineStopEvent::REASON_STOPPED;
+            if($stopped && $event->getRun()->getTimeline() !== $b){
+                $runs[] = $b->play($event->getRun()->getSession());
+            }
+        });
+        $a = (new CameraTimeline())->wait(5.0)->call($this->mark("a"))->play($this->session);
+        self::assertNotNull($a);
+        $runs[] = $a;
+        $a->stop();
+
+        self::assertCount(2, $runs);
+        $this->assertOnlyRunning($runs, $runs[1]);
+        $this->session->stop();
+        $this->assertOnlyRunning($runs, null);
+        $this->tick(40);
+        self::assertSame(["b0"], $this->order);
+    }
+
+    public function testFinishListenerPlayingAnotherTimelineLeavesOneRun() : void{
+        $runs = [];
+        $a = null;
+        $b = (new CameraTimeline())->call($this->mark("b0"))->wait(1.0)->call($this->mark("b1"));
+        $next = (new CameraTimeline())->call($this->mark("n0"))->wait(1.0)->call($this->mark("n1"));
+        $this->listen(CameraTimelineFinishEvent::class, function($event) use ($b, &$a, &$runs){
+            if($event->getRun()->getTimeline() === $a){
+                $runs[] = $b->play($event->getRun()->getSession());
+            }
+        });
+        $a = (new CameraTimeline())->call($this->mark("a"))->then($next);
+        $first = $a->play($this->session);
+        self::assertNotNull($first);
+        $runs[] = $first;
+
+        // The timeline of then() replaces the one the listener played
+        self::assertCount(2, $runs);
+        $running = $this->session->getRun();
+        self::assertNotNull($running);
+        self::assertSame($next, $running->getTimeline());
+        $runs[] = $running;
+        $this->assertOnlyRunning($runs, $running);
+        $this->tick(40);
+        self::assertSame(["a", "b0", "n0", "n1"], $this->order);
+    }
+
+    public function testPlayListenerPlayingAnotherTimelineLeavesOneRun() : void{
+        $runs = [];
+        $b = (new CameraTimeline())->call($this->mark("b0"))->wait(1.0)->call($this->mark("b1"));
+        $first = true;
+        $this->listen(CameraTimelinePlayEvent::class, function($event) use ($b, &$first, &$runs){
+            if($first){
+                $first = false;
+                $runs[] = $b->play($event->getSession());
+            }
+        });
+        $a = (new CameraTimeline())->call($this->mark("a0"))->wait(1.0)->call($this->mark("a1"))->play($this->session);
+        self::assertNotNull($a);
+        $runs[] = $a;
+
+        self::assertCount(2, $runs);
+        $this->assertOnlyRunning($runs, $a);
+        $this->tick(40);
+        self::assertSame(["b0", "a0", "a1"], $this->order);
+    }
+
+    public function testReplacedListenersThatNeverStopPlayingAreRejected() : void{
+        $runs = [];
+        $b = (new CameraTimeline())->wait(1.0)->call($this->mark("b"));
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use ($b, &$runs){
+            if($event->getReason() === CameraTimelineStopEvent::REASON_REPLACED){
+                $runs[] = $b->play($event->getRun()->getSession());
+            }
+        });
+        (new CameraTimeline())->wait(5.0)->call($this->mark("a"))->play($this->session);
+
+        $this->expectException(\LogicException::class);
+        try{
+            (new CameraTimeline())->wait(1.0)->play($this->session);
+        }finally{
+            // Whatever the listeners left behind is a single run
+            self::assertLessThanOrEqual(1, count(array_filter($runs, static fn($run) : bool => $run?->isRunning())));
+        }
+    }
+
+    public function testLoopWithOnlySignalWaitsRunsOneLapPerSignal() : void{
+        $run = (new CameraTimeline())->call($this->mark("lap"))->waitUntil("go")->loop()->play($this->session);
+        self::assertNotNull($run);
+        self::assertSame(["lap"], $this->order);
+        self::assertSame("go", $run->getWaitingSignal());
+
+        $run->emitSignal("go");
+        $this->tick(1);
+        self::assertSame(["lap", "lap"], $this->order);
+        self::assertTrue($run->isRunning());
+        self::assertSame("go", $run->getWaitingSignal());
+
+        $run->emitSignal("go");
+        $this->tick(1);
+        self::assertSame(["lap", "lap", "lap"], $this->order);
+        $this->tick(40);
+        self::assertSame(["lap", "lap", "lap"], $this->order);
+        $run->stop();
+    }
+
+    public function testLoopKeepsASignalThatArrivedDuringTheTailOfALap() : void{
+        $run = (new CameraTimeline())->waitUntil("go")->call($this->mark("x"))->wait(1.0)->loop()->play($this->session);
+        self::assertNotNull($run);
+        $run->emitSignal("go");
+        self::assertSame(["x"], $this->order);
+
+        $this->tick(10);
+        $run->emitSignal("go");
+        $this->tick(10);
+        self::assertSame(["x", "x"], $this->order, "The next lap uses the signal of the tail");
+        $this->tick(40);
+        self::assertSame(["x", "x"], $this->order);
+        self::assertSame("go", $run->getWaitingSignal());
+        $run->stop();
+        self::assertNull($run->getWaitingSignal());
+    }
+
+    public function testRunEndsWithQuitWhenThePlayerIsGoneAtTheNextStep() : void{
+        $reasons = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+        $player = SwitchableStubPlayer::create($this->createStub(NetworkSession::class));
+        $session = new CameraSession($player);
+        $run = (new CameraTimeline())->wait(1.0)->call($this->mark("never"))->play($session);
+        self::assertNotNull($run);
+
+        $player->setConnected(false);
+        $this->tick(40);
+        self::assertFalse($run->isRunning());
+        self::assertNull($session->getRun());
+        self::assertSame([CameraTimelineStopEvent::REASON_QUIT], $reasons);
+        self::assertSame([], $this->order);
+    }
 }

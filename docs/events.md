@@ -12,8 +12,9 @@ the single session of a player, so these events are how plugins notice and contr
 
 ## CameraTimelinePlayEvent
 
-Called by `CameraTimeline::play()` after the presets were checked and before anything runs, and for a timeline that
-follows `then()`. It is not called when a looping timeline restarts: that stays in the same run.
+Called by `CameraTimeline::play()` after the presets were checked and the player was found to be connected, and before
+anything runs, and for a timeline that follows `then()`. For a player who is offline or disconnected `play()` returns
+`null` first, so the event is not called. It is not called when a looping timeline restarts: that stays in the same run.
 
 | Method | Meaning |
 |---|---|

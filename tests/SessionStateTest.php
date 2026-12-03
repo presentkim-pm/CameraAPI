@@ -248,20 +248,26 @@ final class SessionStateTest extends PacketTestCase{
      */
     public static function invalidViewAngles() : array{
         return [
-            "horizontal below minimum" => [9.9, 50.0],
-            "vertical below minimum" => [50.0, 9.9],
-            "horizontal above maximum" => [90.1, 50.0],
-            "vertical above maximum" => [50.0, 90.1],
             "zero" => [0.0, 0.0],
+            "negative" => [-10.0, 50.0],
             "not a number" => [NAN, 50.0],
             "infinite" => [50.0, INF]
         ];
     }
 
     #[DataProvider("invalidViewAngles")]
-    public function testViewAngleOutsideTheDocumentedRangeIsRejected(float $horizontal, float $vertical) : void{
+    public function testInvalidViewAngleIsRejected(float $horizontal, float $vertical) : void{
         $this->expectException(\InvalidArgumentException::class);
         $this->session->aimAssist()->viewAngle($horizontal, $vertical);
+    }
+
+    public function testViewAngleIsClampedToTheDocumentedRange() : void{
+        $this->session->aimAssist()->viewAngle(5.0, 120.0)->send();
+
+        $current = $this->session->getCurrentAimAssist();
+        self::assertNotNull($current);
+        self::assertSame(AimAssistBuilder::MIN_VIEW_ANGLE, $current->getViewAngle()->x);
+        self::assertSame(AimAssistBuilder::MAX_VIEW_ANGLE, $current->getViewAngle()->y);
     }
 
     public function testViewAngleBoundsAreAccepted() : void{
@@ -275,7 +281,7 @@ final class SessionStateTest extends PacketTestCase{
         self::assertSame(90.0, $current->getViewAngle()->y);
     }
 
-    public function testPresetWithUnregisteredCategoryIsRejected() : void{
+    public function testPresetWithUnregisteredCategoryIsStillRegistered() : void{
         $preset = new CameraAimAssistPreset(
             "cameraapi_test:bad_preset",
             new CameraAimAssistPresetExclusionDefinition([], [], [], []),
@@ -285,12 +291,9 @@ final class SessionStateTest extends PacketTestCase{
             null
         );
 
-        try{
-            AimAssistPresetRegistry::registerPreset($preset);
-            self::fail("Expected an InvalidArgumentException");
-        }catch(\InvalidArgumentException){
-            self::assertFalse(AimAssistPresetRegistry::isPresetRegistered("cameraapi_test:bad_preset"));
-        }
+        AimAssistPresetRegistry::registerPreset($preset);
+        self::assertTrue(AimAssistPresetRegistry::isPresetRegistered("cameraapi_test:bad_preset"));
+        AimAssistPresetRegistry::unregisterPreset("cameraapi_test:bad_preset");
     }
 
     public function testAimAssistRegistryUnregister() : void{

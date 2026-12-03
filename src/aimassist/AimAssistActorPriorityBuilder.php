@@ -76,7 +76,7 @@ final class AimAssistActorPriorityBuilder{
 
         $actorIndex = null;
         $category = AimAssistPresetRegistry::getCategory($categoryId);
-        foreach($category?->getPriorities()->getEntities() ?? [] as $index => $entity){
+        foreach(array_values($category?->getPriorities()->getEntities() ?? []) as $index => $entity){
             if($entity->getIdentifier() === $actorId){
                 $actorIndex = $index;
                 break;

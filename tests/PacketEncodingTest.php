@@ -126,6 +126,18 @@ final class PacketEncodingTest extends PacketTestCase{
         self::assertEqualsWithDelta(0.2, $fade->getColor()->getBlue(), 0.0001);
     }
 
+    public function testCameraFadeIsPureBlackByDefault() : void{
+        $this->session->apply(CameraFade::create());
+
+        $fade = $this->sentInstruction()->getFade();
+        self::assertSame(0.0, $fade?->getColor()?->getRed());
+        self::assertSame(0.0, $fade->getColor()->getGreen());
+        self::assertSame(0.0, $fade->getColor()->getBlue());
+        self::assertSame(0.5, $fade->getTime()?->getFadeInTime());
+        self::assertSame(0.5, $fade->getTime()->getStayTime());
+        self::assertSame(0.5, $fade->getTime()->getFadeOutTime());
+    }
+
     public function testCameraFadeWithDyeColor() : void{
         $this->session->apply(CameraFade::create()->color(DyeColor::WHITE()));
         self::assertNotNull($this->sentInstruction()->getFade());

@@ -58,6 +58,10 @@ final readonly class CameraFade implements CameraCommand{
     /**
      * Creates a fade with the default times and color.
      *
+     * The default is a fade to pure black (0, 0, 0): 0.5 seconds to fade in, 0.5 seconds to stay and 0.5 seconds to
+     * fade out. The vanilla `/camera fade` command uses 1, 0.5 and 1 seconds, so pass the times explicitly to match
+     * it.
+     *
      * @return self A command that starts a fade with default values.
      */
     public static function create() : self{
@@ -155,7 +159,7 @@ final readonly class CameraFade implements CameraCommand{
      * @internal Use {@see CameraSession::apply()}.
      */
     public function applyTo(CameraSession $session) : void{
-        $rgb = ColorUtils::normalizeRgb($this->color ?? DyeColor::BLACK());
+        $rgb = ColorUtils::normalizeRgb($this->color ?? new Color(0, 0, 0));
         $session->sendPacket(InstructionPackets::fade(new CameraFadeInstruction(
             new CameraFadeInstructionTime($this->in, $this->stay, $this->out),
             new CameraFadeInstructionColor($rgb[0], $rgb[1], $rgb[2])

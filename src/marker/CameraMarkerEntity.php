@@ -283,6 +283,9 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
      * Players who are no longer allowed to see it get the marker despawned, and allowed players in range get it
      * spawned. Markers are visible to everyone by default.
      *
+     * Players are remembered by their UUID, not by object, so a player who left holds nothing in memory and sees the
+     * marker again after rejoining. Call this again with the current list to drop them.
+     *
      * @param Player[]|null $players The players that may see the marker; null to show it to everyone.
      */
     public function setViewers(?array $players) : void{

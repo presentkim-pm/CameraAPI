@@ -90,8 +90,7 @@ final class CameraMarkerRegistry{
      */
     public static function closeAll() : void{
         foreach(self::getAll() as $entity){
-            $entity->close();
+            $entity->close(); // removes itself with untrack()
         }
-        self::$entities = [];
     }
 }

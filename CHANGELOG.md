@@ -13,7 +13,7 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `Camera` prefix, so none is confused with an enum of `type`. The 2.x builder methods of `CameraSession` (`set()`,
   `fade()`, `fov()`, `target()`, `fog()`, `spline()`, `shake()`, `hud()`, `aimAssist()`, ...), the classes in
   `camera\builder`, `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder` and `HudPresetBuilder`
-  are removed. `CameraFade::colorRgb()` is `rgb()`.
+  are removed. `CameraFadeBuilder::colorRgb()` is `CameraFade::rgb()`.
 - The factories that remove a state are all named `clear()`: `CameraTarget::clear()`, `CameraAttach::clear()`,
   `CameraAimAssist::clear()`, `CameraFov::clear()`. `CameraHud::reset()` shows every HUD element again.
 - Wrong combinations throw `\LogicException` when the command is built: `rotationTo()` needs a position first, a rotation

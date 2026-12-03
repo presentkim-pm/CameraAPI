@@ -335,7 +335,8 @@ final class TimelineRun{
     }
 
     /**
-     * Ends a run that ran its last step. {@see CameraTimelineFinishEvent} is called, then the timeline set with {@see CameraTimeline::then()} is played as a new run.
+     * Ends a run that ran its last step. {@see CameraTimelineFinishEvent} is called, then the timeline set with
+     * {@see CameraTimeline::then()} is played as a new run.
      *
      * @param TaskHandler<covariant Task>|null $handler The task that ran the last step, if it was scheduled.
      */

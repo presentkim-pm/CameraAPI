@@ -140,8 +140,8 @@ final class CameraTimelineParser{
             "wait" => $timeline->wait(self::float($step, "seconds", 0.0)),
             "waitUntil" => $timeline->waitUntil(self::requireString($step, "signal")),
             "shake" => $timeline->shake(
-                self::float($step, "intensity", 0.5),
-                self::float($step, "duration", 1.0),
+                self::nonNegativeOrNull($step, "intensity") ?? 0.5,
+                self::nonNegativeOrNull($step, "duration") ?? 1.0,
                 self::parseShakeType($step)
             ),
             "stopShake" => $timeline->stopShake(self::parseShakeType($step)),
@@ -301,9 +301,9 @@ final class CameraTimelineParser{
      * @param array<mixed>   $step
      */
     private static function addFadeStep(CameraTimeline $timeline, array $step) : void{
-        $in = self::floatOrNull($step, "in");
-        $stay = self::floatOrNull($step, "stay");
-        $out = self::floatOrNull($step, "out");
+        $in = self::nonNegativeOrNull($step, "in");
+        $stay = self::nonNegativeOrNull($step, "stay");
+        $out = self::nonNegativeOrNull($step, "out");
         $rgb = self::intList($step, "color", 3, 0, 255);
 
         $timeline->add(
@@ -473,7 +473,7 @@ final class CameraTimelineParser{
         }else{
             throw new \InvalidArgumentException("Invalid ease type: " . var_export($type, true));
         }
-        return [$easeType, self::float($ease, "duration", 0.0)];
+        return [$easeType, self::nonNegativeOrNull($ease, "duration") ?? 0.0];
     }
 
     /**
@@ -509,6 +509,19 @@ final class CameraTimelineParser{
     private static function floatOrNull(array $data, string $key) : ?float{
         $value = $data[$key] ?? null;
         return $value === null ? null : self::toFloat($value, "'$key'");
+    }
+
+    /**
+     * Reads a duration or amount that cannot be negative.
+     *
+     * @param array<mixed> $data
+     */
+    private static function nonNegativeOrNull(array $data, string $key) : ?float{
+        $value = self::floatOrNull($data, $key);
+        if($value !== null && $value < 0.0){
+            throw new \InvalidArgumentException("'$key' must not be negative, got $value");
+        }
+        return $value;
     }
 
     private static function toFloat(mixed $value, string $label) : float{

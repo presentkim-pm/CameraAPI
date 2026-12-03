@@ -313,6 +313,9 @@ final class TimelineSchedulingTest extends TimelineTestCase{
             "negative wait" => ['{"steps": [{"type": "wait", "seconds": -1}]}'],
             "non numeric wait" => ['{"steps": [{"type": "wait", "seconds": "soon"}]}'],
             "step is not an object" => ['{"steps": ["clear"]}'],
+            "negative fade time" => ['{"steps": [{"type": "fade", "in": -0.5}]}'],
+            "negative ease duration" => ['{"steps": [{"type": "fov", "set": 60, "ease": {"type": "linear", "duration": -1}}]}'],
+            "negative shake duration" => ['{"steps": [{"type": "shake", "duration": -2}]}'],
         ];
     }
 

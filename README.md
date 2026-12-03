@@ -122,7 +122,7 @@
     - On `PlayerQuitEvent`, it stops and removes the session.
   - When `StartGamePacket` or `ResourcePackStackPacket` is sent, the plugin automatically enables the
     `experimental_creator_cameras` experiment flag (see [Configuration](#configuration)).
-  - When the plugin is disabled, every session is reset (camera, aim assist, fog and HUD return to their defaults) and
+  - When the plugin is disabled, every session is reset (camera, FOV, aim assist, fog, HUD and control scheme return to their defaults) and
     all camera markers are closed.
 
 ### Configuration
@@ -1325,7 +1325,9 @@ with your own categories / presets if you need per‑item aim‑assist behavior.
   - It also registers `cameraapi:aim_assist_entity_only` (category `cameraapi:entity_only`), a preset that only targets
     entities.
   - The built-in entries are broadcast once after setup. After that, every registry change calls
-    `AimAssistPresetRegistry::sendToAll()`, which sends the full category + preset list to all online players.
+    `AimAssistPresetRegistry::sendToAll()`, which sends the full category + preset list to all online players that have
+    a session. A player who has not joined yet has no session and is skipped; the join handler below sends the list.
+    `CameraPresetRegistry::sendToAll()` works the same way.
   - On `PlayerJoinEvent` (priority `LOWEST`), `Main` calls `AimAssistPresetRegistry::sendTo($player)` so the joining
     client receives the current list before other plugins' join handlers run.
 

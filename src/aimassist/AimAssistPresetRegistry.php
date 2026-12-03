@@ -528,11 +528,16 @@ final class AimAssistPresetRegistry{
     }
 
     /**
-     * Sends the registered categories and presets to every online player.
+     * Sends the registered categories and presets to every online player that has a session. A player who has not
+     * joined yet (no session) is skipped: the client is not ready for the packet before the game started, and the
+     * plugin sends the lists when the player joins.
      */
     public static function sendToAll() : void{
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
-            self::sendTo($player);
+            // A player without a session has not joined yet and gets the list in the join handler of the plugin
+            if(Camera::get($player) !== null){
+                self::sendTo($player);
+            }
         }
     }
 

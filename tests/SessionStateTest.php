@@ -40,6 +40,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
+use pocketmine\network\mcpe\protocol\CameraAimAssistPresetsPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
@@ -439,6 +440,22 @@ final class SessionStateTest extends PacketTestCase{
         $clear = $this->sentOne(CameraAimAssistPacket::class);
         self::assertInstanceOf(CameraAimAssistPacket::class, $clear);
         self::assertSame(CameraAimAssistActionType::CLEAR, $clear->getActionType());
+    }
+
+    public function testAimAssistRegistryOnlyBroadcastsToPlayersWithASession() : void{
+        $this->setOnlinePlayers([$this->player]);
+        try{
+            AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:early");
+            self::assertSame([], $this->sent);
+
+            CameraSessionManager::createSession($this->player);
+            AimAssistPresetRegistry::registerPresetDirect("cameraapi_test:later");
+            self::assertCount(1, $this->sent);
+            self::assertInstanceOf(CameraAimAssistPresetsPacket::class, $this->sent[0]);
+        }finally{
+            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:early");
+            AimAssistPresetRegistry::unregisterPreset("cameraapi_test:later");
+        }
     }
 
     public function testBuiltInAimAssistEntriesCannotBeUnregistered() : void{

@@ -90,9 +90,12 @@ final class Main extends PluginBase implements Listener{
         CameraPresetRegistry::init();
         CameraSessionManager::init();
 
-        // Players who are already online (e.g. the plugin was enabled after startup) never fire PlayerJoinEvent
+        // Players who are already online (e.g. the plugin was enabled after startup) never fire PlayerJoinEvent.
+        // The registries only broadcast to players with a session, so they get the presets here.
         foreach($this->getServer()->getOnlinePlayers() as $player){
             CameraSessionManager::createSession($player);
+            AimAssistPresetRegistry::sendTo($player);
+            CameraPresetRegistry::sendTo($player);
         }
     }
 

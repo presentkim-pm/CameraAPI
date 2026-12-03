@@ -7,6 +7,10 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- `CameraPresetRegistry::sendToAll()` and `AimAssistPresetRegistry::sendToAll()` only send to players that have a
+  session, so registering a preset while a player is still logging in no longer sends packets before the game started.
+  Those players get the lists from the join handler (`LOWEST`), as before. Players who are online when the plugin
+  enables get them from `onEnable()`.
 - More value validation, which throws `InvalidArgumentException`: `CameraSession::shake()` / `stopShake()` and the
   same `CameraTimeline` methods accept only `CameraShakePacket::TYPE_POSITIONAL` / `TYPE_ROTATIONAL`, and the shake
   intensity and duration must be finite and 0 or more. The `CameraPresetBuilder` setters reject NaN and infinite

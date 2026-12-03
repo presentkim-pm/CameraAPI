@@ -164,4 +164,16 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         self::assertInstanceOf(CameraInstructionPacket::class, $clear);
         self::assertTrue($clear->getClear());
     }
+
+    public function testSendToAllSkipsPlayersWithoutASession() : void{
+        $this->setOnlinePlayers([$this->player]);
+
+        $this->register("cameraapi_test:early");
+        self::assertSame([], $this->sent, "a player without a session is not sent anything");
+
+        CameraSessionManager::createSession($this->player);
+        $this->register("cameraapi_test:later");
+        self::assertCount(1, $this->sent);
+        self::assertInstanceOf(CameraPresetsPacket::class, $this->sent[0]);
+    }
 }

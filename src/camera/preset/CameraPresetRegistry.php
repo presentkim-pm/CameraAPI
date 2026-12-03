@@ -408,11 +408,16 @@ final class CameraPresetRegistry{
     }
 
     /**
-     * Broadcasts the full list of camera presets to all players currently online.
+     * Broadcasts the full list of camera presets to all online players that have a session. A player who has not
+     * joined yet (no session) is skipped: the client is not ready for the packet before the game started, and the
+     * plugin sends the list when the player joins.
      */
     public static function sendToAll() : void{
         foreach(Server::getInstance()->getOnlinePlayers() as $player){
-            self::sendTo($player);
+            // A player without a session has not joined yet and gets the list in the join handler of the plugin
+            if(Camera::get($player) !== null){
+                self::sendTo($player);
+            }
         }
     }
 

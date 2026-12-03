@@ -28,7 +28,8 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\aimassist\AimAssistCategoryDefinition;
-use kim\present\cameraapi\aimassist\AimAssistRegistry;
+use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
+use kim\present\cameraapi\aimassist\AimAssistSync;
 use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
@@ -37,15 +38,15 @@ use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAimAssistPriority;
 use kim\present\cameraapi\command\CameraAttach;
 use kim\present\cameraapi\command\CameraClear;
+use kim\present\cameraapi\command\CameraControlScheme;
 use kim\present\cameraapi\command\CameraFade;
 use kim\present\cameraapi\command\CameraFog;
 use kim\present\cameraapi\command\CameraFov;
+use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\command\CameraShake;
 use kim\present\cameraapi\command\CameraSpline;
 use kim\present\cameraapi\command\CameraTarget;
-use kim\present\cameraapi\command\CameraControlScheme;
-use kim\present\cameraapi\command\CameraHud;
 use kim\present\cameraapi\type\AimAssistTargetMode;
 use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ControlScheme;
@@ -361,7 +362,7 @@ final class PacketEncodingTest extends PacketTestCase{
     }
 
     public function testAimAssistPresetsPacket() : void{
-        $packet = $this->assertRoundTrip(AimAssistRegistry::createCameraAimAssistPresetsPacket());
+        $packet = $this->assertRoundTrip(AimAssistSync::createPacket());
         self::assertInstanceOf(CameraAimAssistPresetsPacket::class, $packet);
         self::assertNotEmpty($packet->getCategories());
         self::assertNotEmpty($packet->getPresets());
@@ -388,7 +389,7 @@ final class PacketEncodingTest extends PacketTestCase{
     }
 
     public function testAimAssistActorPriority() : void{
-        AimAssistRegistry::registerCategory(
+        AimAssistCategoryRegistry::register(
             new AimAssistCategoryDefinition("cameraapi_test:animals", entities: ["minecraft:cow" => 60])
         );
         try{
@@ -413,7 +414,7 @@ final class PacketEncodingTest extends PacketTestCase{
                 80
             ));
         }finally{
-            AimAssistRegistry::unregisterCategory("cameraapi_test:animals");
+            AimAssistCategoryRegistry::unregister("cameraapi_test:animals");
         }
     }
 }

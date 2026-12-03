@@ -27,7 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\command;
 
-use kim\present\cameraapi\aimassist\AimAssistRegistry;
+use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
 use pocketmine\network\mcpe\protocol\CameraAimAssistActorPriorityPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActorPriorityData;
@@ -86,6 +87,56 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
     }
 
     /**
+     * Returns this command without the overrides whose preset, category or actor is not registered any more.
+     *
+     * @return self A new command.
+     *
+     * @internal Called by {@see CameraSession::refreshAimAssistPriority()} after a registry changed.
+     */
+    public function retainRegistered() : self{
+        return new self(array_values(array_filter(
+            $this->entries,
+            static fn(array $entry) : bool => self::resolve(...$entry) !== null
+        )));
+    }
+
+    /**
+     * Whether the command has no overrides.
+     */
+    public function isEmpty() : bool{
+        return $this->entries === [];
+    }
+
+    /**
+     * Looks up the positions the client needs.
+     *
+     * @return CameraAimAssistActorPriorityData|null Null if the preset, the category or the actor is not registered.
+     */
+    private static function resolve(
+        string $preset,
+        string $category,
+        string $actor,
+        int $priority
+    ) : ?CameraAimAssistActorPriorityData{
+        $presetIndex = AimAssistPresetRegistry::getIndex($preset);
+        $categoryIndex = AimAssistCategoryRegistry::getIndex($category);
+        if($presetIndex === null || $categoryIndex === null){
+            return null;
+        }
+        $actorIndex = array_search($actor, array_map(
+            strval(...),
+            array_keys(AimAssistCategoryRegistry::get($category)?->getEntities() ?? [])
+        ), true);
+        if($actorIndex === false){
+            return null;
+        }
+        return new CameraAimAssistActorPriorityData($presetIndex, $categoryIndex, $actorIndex, $priority);
+    }
+
+    /**
+     * Sends the overrides. The session remembers the command, sends it again with {@see CameraSession::reapply()},
+     * and calculates the positions again when a preset or category is unregistered or replaced.
+     *
      * @throws \InvalidArgumentException If the preset or the category is not registered, or the actor is not listed in
      *                                   the category.
      *
@@ -94,20 +145,31 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
     public function applyTo(CameraSession $session) : void{
         $data = [];
         foreach($this->entries as [$preset, $category, $actor, $priority]){
-            $presetIndex = AimAssistRegistry::getPresetIndex($preset)
-                ?? throw RegistryReference::aimAssistPreset($preset)->createUnknownException();
-            $categoryIndex = AimAssistRegistry::getCategoryIndex($category)
-                ?? throw RegistryReference::aimAssistCategory($category)->createUnknownException();
-
-            $actorIndex = array_search($actor, array_map(
-                strval(...),
-                array_keys(AimAssistRegistry::getCategory($category)?->getEntities() ?? [])
-            ), true);
-            if($actorIndex === false){
-                throw new \InvalidArgumentException("Actor $actor is not listed in aim assist category $category");
-            }
-            $data[] = new CameraAimAssistActorPriorityData($presetIndex, $categoryIndex, $actorIndex, $priority);
+            $data[] = self::resolve($preset, $category, $actor, $priority)
+                ?? throw self::createUnresolvedException($preset, $category, $actor);
+        }
+        $player = $session->getPlayer();
+        if($player === null || !$player->isConnected()){
+            return;
         }
         $session->sendPacket(CameraAimAssistActorPriorityPacket::create($data));
+        $session->recordAimAssistPriority($this->entries === [] ? null : $this);
+    }
+
+    /**
+     * Creates the exception that names what could not be found.
+     */
+    private static function createUnresolvedException(
+        string $preset,
+        string $category,
+        string $actor
+    ) : \InvalidArgumentException{
+        $references = [RegistryReference::aimAssistPreset($preset), RegistryReference::aimAssistCategory($category)];
+        foreach($references as $reference){
+            if(!$reference->isRegistered()){
+                return $reference->createUnknownException();
+            }
+        }
+        return new \InvalidArgumentException("Actor $actor is not listed in aim assist category $category");
     }
 }

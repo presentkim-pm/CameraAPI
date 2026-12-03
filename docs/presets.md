@@ -1,19 +1,21 @@
 # Presets and registries
 
-CameraAPI keeps three registries. Camera presets and aim assist presets are synchronized with the clients, HUD presets
-only live on the server:
+CameraAPI keeps four registries. Camera presets, aim assist presets and aim assist categories are synchronized with the
+clients, HUD presets only live on the server:
 
 | Registry | Entry (definition) | Built-in entries |
 |---|---|---|
 | `kim\present\cameraapi\camera\preset\CameraPresetRegistry` | `CameraPresetDefinition`, built with `CameraPresetBuilder` | the six `PRESET_*` constants, e.g. `PRESET_FREE` (`minecraft:free`) |
-| `kim\present\cameraapi\aimassist\AimAssistRegistry` | `AimAssistPresetDefinition` and `AimAssistCategoryDefinition` | presets `minecraft:aim_assist_default` and `cameraapi:aim_assist_entity_only`; four categories (`DefaultAimAssistPresetIds`) |
+| `kim\present\cameraapi\aimassist\AimAssistPresetRegistry` | `AimAssistPresetDefinition`, built with `AimAssistPresetBuilder` | `minecraft:aim_assist_default` and `cameraapi:aim_assist_entity_only` (`DefaultAimAssistPresetIds`) |
+| `kim\present\cameraapi\aimassist\AimAssistCategoryRegistry` | `AimAssistCategoryDefinition`, built with `AimAssistCategoryBuilder` | four categories (`DefaultAimAssistPresetIds`) |
 | `kim\present\cameraapi\hud\HudPresetRegistry` | `HudPreset` | `default` (everything visible) and `clear` (everything hidden) |
 
-## Rules shared by all three
+## Rules shared by all four
 
 | Method | Behavior |
 |---|---|
 | `register(definition) : void` | Adds an entry. Throws `\InvalidArgumentException` when the name is taken: `The camera preset "x" is already registered`. It never overwrites. |
+| `registerAll(definition ...) : void` | Adds several entries, all or none, and sends the lists once. |
 | `replace(definition) : void` | Swaps the definition of a registered entry and keeps its position. Throws when the name is not registered or the entry is built in. |
 | `unregister(string $name) : bool` | Removes an entry. `false` when it was not registered. Throws for built-in entries. |
 | `get(string $name)` | The definition, or `null`. |
@@ -29,9 +31,7 @@ only live on the server:
   time. Commands and timelines look names up when they are applied or played.
 - `register()` for a name that is taken is the usual mistake of a plugin that reloads its presets: check `has()`, call
   `replace()`, or `unregister()` first.
-- `AimAssistRegistry` uses the same methods with a suffix, for the two kinds of entries: `registerPreset`, `replacePreset`,
-  `unregisterPreset`, `getPreset`, `hasPreset`, `getPresets` and `registerCategory`, `replaceCategory`, `unregisterCategory`,
-  `getCategory`, `hasCategory`, `getCategories`.
+- The client takes the aim assist categories and presets in one packet, so a change of either registry sends both.
 
 ## Camera presets
 
@@ -124,9 +124,10 @@ declare(strict_types=1);
 
 namespace example;
 
-use kim\present\cameraapi\aimassist\AimAssistCategoryDefinition;
-use kim\present\cameraapi\aimassist\AimAssistPresetDefinition;
-use kim\present\cameraapi\aimassist\AimAssistRegistry;
+use kim\present\cameraapi\aimassist\AimAssistCategoryBuilder;
+use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
+use kim\present\cameraapi\aimassist\AimAssistPresetBuilder;
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\command\CameraAimAssist;
 use pocketmine\plugin\PluginBase;
@@ -139,17 +140,15 @@ final class BowAssist extends PluginBase{
 
     protected function onEnable() : void{
         // Register the category first: a preset that refers to an unknown category only logs a warning
-        AimAssistRegistry::registerCategory(new AimAssistCategoryDefinition(
-            name: self::CATEGORY,
-            entities: ["minecraft:zombie" => 60],
-            blocks: ["example:target_dummy" => 70],
-            defaultEntityPriority: 30
-        ));
-        AimAssistRegistry::registerPreset(new AimAssistPresetDefinition(
-            name: self::PRESET,
-            itemSettings: ["minecraft:bow" => self::CATEGORY],
-            defaultItemSettings: self::CATEGORY
-        ));
+        AimAssistCategoryRegistry::register(AimAssistCategoryBuilder::create(self::CATEGORY)
+            ->entity("minecraft:zombie", 60)
+            ->block("example:target_dummy", 70)
+            ->defaultEntityPriority(30)
+            ->build());
+        AimAssistPresetRegistry::register(AimAssistPresetBuilder::create(self::PRESET)
+            ->itemSetting("minecraft:bow", self::CATEGORY)
+            ->defaultItemSettings(self::CATEGORY)
+            ->build());
     }
 
     public function activate(Player $player) : void{
@@ -158,14 +157,18 @@ final class BowAssist extends PluginBase{
 }
 ```
 
-- `AimAssistCategoryDefinition` takes `entities`, `blocks`, `blockTags` and `entityTypeFamilies` (all
-  `array<string, int>`: identifier => priority) and `defaultEntityPriority` / `defaultBlockPriority`. The order of
-  `entities` is the order `CameraAimAssistPriority` refers to.
-- `AimAssistPresetDefinition` takes `exclusionBlocks`, `exclusionEntities`, `exclusionBlockTags`,
-  `exclusionEntityTypeFamilies`, `liquidTargetingList` (lists of identifiers), `itemSettings` (item => category),
-  `defaultItemSettings` and `defaultHandSettings` (category names).
-- `unregisterPreset()` clears the aim assist of the sessions that used it. `unregisterCategory()` throws
-  `\LogicException` while a registered preset still refers to the category. Both throw for built-in entries.
+- `AimAssistCategoryBuilder`: `entity(id, priority)`, `block()`, `blockTag()`, `entityTypeFamily()`,
+  `defaultEntityPriority()`, `defaultBlockPriority()`. The order of the `entity()` calls is the order
+  `CameraAimAssistPriority` refers to. Empty identifiers and priorities that do not fit 32 bits throw
+  `\InvalidArgumentException`.
+- `AimAssistPresetBuilder`: `exclusionBlocks(...$ids)`, `exclusionEntities()`, `exclusionBlockTags()`,
+  `exclusionEntityTypeFamilies()`, `liquidTargeting()`, `itemSetting(item, category)`, `defaultItemSettings(category)`
+  and `defaultHandSettings(category)`.
+- `AimAssistPresetRegistry::unregister()` clears the aim assist of the sessions that used the preset.
+  `AimAssistCategoryRegistry::unregister()` throws `\LogicException` while a registered preset still refers to the
+  category. Both throw for built-in entries.
+- The session remembers the last `CameraAimAssistPriority` and sends it again with `reapply()` and when the lists change
+  (the client refers to presets, categories and actors by position); overrides whose entry is gone are dropped.
 - Built-in names are in `DefaultAimAssistPresetIds`: `MINECRAFT_DEFAULT`, `ENTITY_ONLY` and the categories
   `CATEGORY_BUCKET`, `CATEGORY_EMPTY_HAND`, `CATEGORY_DEFAULT`, `CATEGORY_ENTITY_ONLY`.
 - Applying an unknown name throws `Unknown aim assist preset 'x' (registered: ...)`.

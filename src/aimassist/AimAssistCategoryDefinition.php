@@ -30,14 +30,16 @@ namespace kim\present\cameraapi\aimassist;
 /**
  * An aim assist category: priorities of entities and blocks, referred to by aim assist presets.
  *
- * An immutable value object that is registered in {@see AimAssistRegistry::registerCategory()}. The name is
- * normalized to lowercase.
+ * An immutable value object that is registered in {@see AimAssistCategoryRegistry::register()}. The name is
+ * normalized to lowercase. Use {@see AimAssistCategoryBuilder} to create one.
  */
 final readonly class AimAssistCategoryDefinition{
 
     private string $name;
 
     /**
+     * Prefer {@see AimAssistCategoryBuilder}, which also validates the values.
+     *
      * @param string                $name                  Name of the category, e.g. "myplugin:bosses"
      *                                                     (case-insensitive).
      * @param array<string, int>    $entities              Entity identifier => priority. The order matters: it is

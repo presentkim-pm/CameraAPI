@@ -29,13 +29,14 @@ namespace kim\present\cameraapi\session;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraAimAssist;
+use kim\present\cameraapi\command\CameraAimAssistPriority;
 use kim\present\cameraapi\command\CameraAttach;
 use kim\present\cameraapi\command\CameraClear;
 use kim\present\cameraapi\command\CameraCommand;
-use kim\present\cameraapi\command\CameraFov;
-use kim\present\cameraapi\command\InstructionPackets;
 use kim\present\cameraapi\command\CameraControlScheme;
+use kim\present\cameraapi\command\CameraFov;
 use kim\present\cameraapi\command\CameraHud;
+use kim\present\cameraapi\command\InstructionPackets;
 use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\timeline\TimelineRun;
 use kim\present\cameraapi\type\ControlScheme;
@@ -82,6 +83,7 @@ final class CameraSession{
     private ?array $hudElements = null;
     private ?ClientboundControlSchemeSetPacket $currentControlScheme = null;
     private ?CameraAimAssistPacket $currentAimAssist = null;
+    private ?CameraAimAssistPriority $currentAimAssistPriority = null;
 
     /**
      * @param Player $player The player associated with this session.
@@ -197,6 +199,10 @@ final class CameraSession{
             $this->apply(CameraAttach::clear());
         }
         $this->clearAimAssist();
+        if($this->currentAimAssistPriority !== null){
+            // An empty list of overrides takes the earlier ones back
+            $this->apply(CameraAimAssistPriority::create());
+        }
 
         if($this->currentControlScheme !== null){
             $default = ProtocolConverter::toControlScheme(ControlScheme::LOCKED_PLAYER_RELATIVE_STRAFE);
@@ -225,7 +231,7 @@ final class CameraSession{
      *
      * @return self
      *
-     * @internal Called by {@see \kim\present\cameraapi\aimassist\AimAssistRegistry::unregisterPreset()}; apply
+     * @internal Called by {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry::unregister()}; apply
      *           {@see CameraAimAssist::clear()} instead.
      */
     public function clearAimAssist() : self{
@@ -370,6 +376,28 @@ final class CameraSession{
     }
 
     /**
+     * @param CameraAimAssistPriority|null $priority The overrides that are active on the client, or null for none.
+     *
+     * @internal Called by {@see CameraAimAssistPriority}.
+     */
+    public function recordAimAssistPriority(?CameraAimAssistPriority $priority) : void{
+        $this->currentAimAssistPriority = $priority;
+    }
+
+    /**
+     * Sends the last {@see CameraAimAssistPriority} again, without the overrides whose preset, category or actor is
+     * not registered any more. The client refers to presets, categories and actors by their position, which changes
+     * when a registry is changed.
+     *
+     * @internal Called after the aim assist presets and categories were sent to the player.
+     */
+    public function refreshAimAssistPriority() : void{
+        if($this->currentAimAssistPriority !== null){
+            $this->apply($this->currentAimAssistPriority->retainRegistered());
+        }
+    }
+
+    /**
      * @param string|null      $name     Name of the applied HUD preset, if it was applied by name.
      * @param list<HudElement> $elements The visible elements.
      *
@@ -381,8 +409,8 @@ final class CameraSession{
     }
 
     /**
-     * Sends the remembered camera, FOV, target, attachment, aim assist, HUD, control scheme and fog state to the
-     * client again.
+     * Sends the remembered camera, FOV, target, attachment, aim assist (and its priority overrides), HUD, control
+     * scheme and fog state to the client again.
      *
      * Use it when the client may have lost that state, for example after a respawn or dimension change. Eases are
      * dropped so the restored state is applied immediately instead of animating again.
@@ -418,6 +446,9 @@ final class CameraSession{
         }
         if($this->currentAimAssist !== null){
             $this->sendPacket($this->currentAimAssist);
+        }
+        if($this->currentAimAssistPriority !== null){
+            $this->apply($this->currentAimAssistPriority->retainRegistered());
         }
         if($this->hudElements !== null){
             $name = $this->hudName;

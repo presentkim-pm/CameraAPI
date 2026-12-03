@@ -40,7 +40,7 @@ final readonly class PresetAimAssist{
 
     /**
      * @param string|null           $presetId   Identifier of an aim assist preset registered in
-     *                                          {@see \kim\present\cameraapi\aimassist\AimAssistRegistry}.
+     *                                          {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry}.
      * @param AimAssistTargetMode|null $targetMode How the target is chosen.
      * @param Vector2|null          $viewAngle  Horizontal and vertical view angle in degrees.
      * @param float|null            $distance   Distance in blocks.

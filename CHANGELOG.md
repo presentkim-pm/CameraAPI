@@ -27,11 +27,12 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   `kim\present\cameraapi\type`. The session getters return them: `getCameraPreset()`, `getFov()`, `getTargetEntityId()`,
   `getHud()`, `getControlScheme()`, `getAimAssistPreset()`, `getFogStack()` (`list<FogLayer>`). The `getCurrent*()`
   getters and `sendPacket()` are removed from the API.
-- The three registries share one shape (`register`, `replace`, `unregister`, `get`, `has`, `getAll`). `register()` throws
-  for a name that is taken (the aim assist and HUD registries used to overwrite), built-in entries cannot be replaced or
-  unregistered, names are lowercase, and numeric preset IDs are no longer public. `AimAssistPresetRegistry` is replaced by
-  `AimAssistRegistry` with `AimAssistPresetDefinition` and `AimAssistCategoryDefinition`. `CameraPresetBuilder` loses the
-  `set` prefix and builds a `CameraPresetDefinition`. `HudPreset` is a named set of `HudElement` created with
+- The registries share one shape (`register`, `registerAll`, `replace`, `unregister`, `get`, `has`, `getAll`).
+  `register()` throws for a name that is taken (the aim assist and HUD registries used to overwrite), built-in entries
+  cannot be replaced or unregistered, names are lowercase, and numeric preset IDs are no longer public. The aim assist
+  registry is split in two: `AimAssistPresetRegistry` (`AimAssistPresetDefinition`, built with `AimAssistPresetBuilder`)
+  and `AimAssistCategoryRegistry` (`AimAssistCategoryDefinition`, built with `AimAssistCategoryBuilder`).
+  `CameraPresetBuilder` loses the `set` prefix and builds a `CameraPresetDefinition`. `HudPreset` is a named set of `HudElement` created with
   `create()` / `createHiding()`; the built-in HUD preset names are lowercase (`default`, `clear`).
 - Fade times above 10 seconds (`CameraFade::MAX_SECONDS`) and aim assist view angles outside 10-90 degrees throw
   `\InvalidArgumentException` instead of being clamped; cut the value with `min()` / `max()` yourself.
@@ -51,7 +52,7 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - A looping timeline whose laps take no time (no `wait()`, or no steps) runs one lap and ends with
   `CameraTimelineFinishEvent` instead of ending without any event.
 - `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only
-  makes public for its own classes (among them `AimAssistRegistry::getPresetIndex()` and `getCategoryIndex()`, the
+  makes public for its own classes (among them `AimAssistPresetRegistry::getIndex()` and `AimAssistCategoryRegistry::getIndex()`, the
   `sendTo()` / `sendToAll()` / packet methods of the registries, `CameraMarkerEntity` and `CameraMarkerRegistry::closeAll()`).
   `@internal` code is not covered by semantic versioning.
 
@@ -73,10 +74,13 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - `CameraTimelineStopEvent::REASON_QUIT` and `REASON_DISABLED` tell a player leaving and the plugin being disabled apart
   from a stop by code.
 - `CameraTimelineParser::registerStepType()` and `unregisterStepType()` let plugins add step types to JSON timelines.
-- `AimAssistRegistry`, `CameraPresetRegistry` and `HudPresetRegistry` gained `replace()` and `has()`; `HudPresetRegistry`
+- `AimAssistPresetRegistry`, `AimAssistCategoryRegistry`, `CameraPresetRegistry` and `HudPresetRegistry` gained `replace()` and `has()`; `HudPresetRegistry`
   gained a duplicate check. `CameraHud::elements()` shows a list of elements without registering a preset.
 
 ### 🐛 Fixes
+- The session remembers the last `CameraAimAssistPriority`, sends it again with `reapply()` and calculates the positions of
+  its preset, category and actor again when an aim assist preset or category is unregistered or replaced; `reset()`
+  takes the overrides back.
 - `CameraAimAssistPriority` looks up the positions of the preset, category and actor when it is applied, not when it is built,
   so unregistering an entry in between can no longer leave it with stale positions.
 - `CameraSession::emitSignal()` goes to the current run only. It no longer keeps a signal on the session for a timeline

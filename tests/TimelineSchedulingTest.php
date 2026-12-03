@@ -27,11 +27,11 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
-use kim\present\cameraapi\Main;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\event\CameraTimelineFinishEvent;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
+use kim\present\cameraapi\Main;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\timeline\CameraTimeline;
 use kim\present\cameraapi\timeline\CameraTimelineParser;

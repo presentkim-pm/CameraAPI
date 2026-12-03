@@ -27,7 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\command;
 
-use kim\present\cameraapi\aimassist\AimAssistRegistry;
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\AimAssistTargetMode;
@@ -66,7 +66,7 @@ final readonly class CameraAimAssist implements CameraCommand{
     /**
      * Creates a command that activates an aim assist preset.
      *
-     * @param string $preset Name of a preset in {@see AimAssistRegistry}, e.g.
+     * @param string $preset Name of a preset in {@see AimAssistPresetRegistry}, e.g.
      *                       {@see DefaultAimAssistPresetIds::MINECRAFT_DEFAULT}. It is looked up when the command is
      *                       applied.
      *
@@ -168,7 +168,7 @@ final readonly class CameraAimAssist implements CameraCommand{
         $name = null;
         if($this->preset !== null){
             // Send the name as registered: the registry stores it in lowercase
-            $name = AimAssistRegistry::getPreset($this->preset)?->getName()
+            $name = AimAssistPresetRegistry::get($this->preset)?->getName()
                 ?? throw RegistryReference::aimAssistPreset($this->preset)->createUnknownException();
         }
         $player = $session->getPlayer();

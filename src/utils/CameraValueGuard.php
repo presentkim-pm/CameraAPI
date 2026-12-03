@@ -157,6 +157,23 @@ final class CameraValueGuard{
         return $value;
     }
 
+    /**
+     * Requires an integer that fits a signed 32-bit field of the protocol.
+     *
+     * @param int    $value The value to check.
+     * @param string $label A short description of the value for the error message.
+     *
+     * @return int The same value.
+     *
+     * @throws \InvalidArgumentException If the value does not fit a signed 32-bit integer.
+     */
+    public static function int32(int $value, string $label) : int{
+        if($value < -2147483648 || $value > 2147483647){
+            throw new \InvalidArgumentException("$label must fit a signed 32-bit integer, got $value");
+        }
+        return $value;
+    }
+
     private static function format(float $value) : string{
         return is_nan($value) ? "NaN" : (string) $value;
     }

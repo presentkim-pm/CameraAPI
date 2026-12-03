@@ -242,7 +242,7 @@ Camera::timeline()
 | **Command** | An immutable value object in `kim\present\cameraapi\command`. Value errors (negative times, a FOV outside 0-180, ...) throw `\InvalidArgumentException` when you create the command. | [docs/commands.md](docs/commands.md) |
 | **Session** | `Camera::of($player)`: applies commands with `apply()`, remembers the client state (`getCameraPreset()`, `getFov()`, ...) and has `clear()`, `reset()`, `reapply()`. One session per player, shared by all plugins. | [docs/sessions.md](docs/sessions.md) |
 | **Timeline** | `Camera::timeline()`: steps, waits, signals and your own code. `play()` returns a `TimelineRun`. Join timelines with `include()` and `then()`. | [docs/timelines.md](docs/timelines.md) |
-| **Registry** | `CameraPresetRegistry`, `AimAssistRegistry`, `HudPresetRegistry`: the same methods (`register`, `replace`, `unregister`, `get`, `has`, `getAll`) and rules everywhere. | [docs/presets.md](docs/presets.md) |
+| **Registry** | `CameraPresetRegistry`, `AimAssistPresetRegistry`, `AimAssistCategoryRegistry`, `HudPresetRegistry`: the same methods (`register`, `registerAll`, `replace`, `unregister`, `get`, `has`, `getAll`) and rules everywhere. | [docs/presets.md](docs/presets.md) |
 | **Marker** | `Camera::spawnMarker()`: an in-world fake player that marks a camera pose and turns into a command with `toCommand()`. | [docs/markers.md](docs/markers.md) |
 
 Two rules explain most errors. **Value errors** are found when a command is created. **Registry errors** (a preset
@@ -286,7 +286,7 @@ PHP cannot find CameraAPI's classes. Check, in order:
 |---|---|
 | `Unknown camera preset 'x' (registered: ...)` | The preset is not registered (names are case-insensitive). Register it in `onEnable()`. |
 | `Unknown HUD preset 'x' (registered: default, clear, ...)` | Register a `HudPreset` first, or use `HudPresetRegistry::PRESET_DEFAULT` / `PRESET_CLEAR`. |
-| `Unknown aim assist preset 'x' (registered: ...)` | Register an `AimAssistPresetDefinition`, or use `DefaultAimAssistPresetIds::MINECRAFT_DEFAULT`. |
+| `Unknown aim assist preset 'x' (registered: ...)` | Register an aim assist preset (`AimAssistPresetBuilder`), or use `DefaultAimAssistPresetIds::MINECRAFT_DEFAULT`. |
 | `Invalid control scheme: "x"` | Only in JSON: use one of the `ControlScheme` names (any case). In code use the enum. |
 | `The camera preset "x" is already registered` | `register()` never overwrites. Check `has()` first or use `replace()`. The same message exists for HUD presets and aim assist presets and categories. |
 | `rotationTo() needs a camera position` | Add `position()`, `positionOffset()` or `positionLocal()` to the same `CameraSet`. |

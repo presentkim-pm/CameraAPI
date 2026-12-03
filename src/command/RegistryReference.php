@@ -27,7 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\command;
 
-use kim\present\cameraapi\aimassist\AimAssistRegistry;
+use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 
@@ -105,8 +106,8 @@ final readonly class RegistryReference{
     public function isRegistered() : bool{
         return match($this->kind){
             RegistryKind::CAMERA_PRESET => CameraPresetRegistry::has($this->name),
-            RegistryKind::AIM_ASSIST_PRESET => AimAssistRegistry::hasPreset($this->name),
-            RegistryKind::AIM_ASSIST_CATEGORY => AimAssistRegistry::hasCategory($this->name),
+            RegistryKind::AIM_ASSIST_PRESET => AimAssistPresetRegistry::has($this->name),
+            RegistryKind::AIM_ASSIST_CATEGORY => AimAssistCategoryRegistry::has($this->name),
             RegistryKind::HUD_PRESET => HudPresetRegistry::has($this->name)
         };
     }
@@ -119,8 +120,8 @@ final readonly class RegistryReference{
     public function getRegisteredNames() : array{
         return array_keys(match($this->kind){
             RegistryKind::CAMERA_PRESET => CameraPresetRegistry::getAll(),
-            RegistryKind::AIM_ASSIST_PRESET => AimAssistRegistry::getPresets(),
-            RegistryKind::AIM_ASSIST_CATEGORY => AimAssistRegistry::getCategories(),
+            RegistryKind::AIM_ASSIST_PRESET => AimAssistPresetRegistry::getAll(),
+            RegistryKind::AIM_ASSIST_CATEGORY => AimAssistCategoryRegistry::getAll(),
             RegistryKind::HUD_PRESET => HudPresetRegistry::getAll()
         });
     }

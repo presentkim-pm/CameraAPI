@@ -41,7 +41,8 @@ use pocketmine\Server;
 /**
  * Registry of all camera presets, which synchronizes them with the clients.
  *
- * The registry follows the same rules as {@see \kim\present\cameraapi\aimassist\AimAssistRegistry} and
+ * The registry follows the same rules as {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry},
+ * {@see \kim\present\cameraapi\aimassist\AimAssistCategoryRegistry} and
  * {@see \kim\present\cameraapi\hud\HudPresetRegistry}: {@see self::register()} rejects a name that is taken,
  * {@see self::replace()} needs a name that is registered, names are case-insensitive (normalized to lowercase), and
  * the built-in presets can be neither replaced nor unregistered.

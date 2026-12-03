@@ -30,8 +30,8 @@ namespace kim\present\cameraapi\aimassist;
 /**
  * An aim assist preset: what the aim assist targets and ignores, and which category applies to which item.
  *
- * An immutable value object that is registered in {@see AimAssistRegistry::registerPreset()}. The name and the
- * category names are normalized to lowercase.
+ * An immutable value object that is registered in {@see AimAssistPresetRegistry::register()}. The name and the
+ * category names are normalized to lowercase. Use {@see AimAssistPresetBuilder} to create one.
  */
 final readonly class AimAssistPresetDefinition{
 
@@ -42,6 +42,8 @@ final readonly class AimAssistPresetDefinition{
     private ?string $defaultHandSettings;
 
     /**
+     * Prefer {@see AimAssistPresetBuilder}, which also validates the values.
+     *
      * @param string               $name                        Name of the preset, e.g. "myplugin:bosses"
      *                                                          (case-insensitive).
      * @param list<string>         $exclusionBlocks             Blocks that are never targeted.

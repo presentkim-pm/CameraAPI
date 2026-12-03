@@ -78,7 +78,7 @@ Camera::of($player)->apply(
 | `getAll()` as a list of `CameraPresetData` | `getAll() : array<string, CameraPresetDefinition>` |
 | `getIdByName()`, `CameraPresetData::getId()`, `VanillaCameraPresetIds` | removed: IDs are internal, use names |
 | `CameraPresetRegistry::createUnknownPresetMessage()` | removed: `RegistryReference::describe()` / `createUnknownException()` |
-| `AimAssistPresetRegistry`: `registerPreset(CameraAimAssistPreset)`, `registerPresetDirect()`, `registerCategoryDirect()`, `isPresetRegistered()`, overwrote on register | `AimAssistRegistry`: `registerPreset(AimAssistPresetDefinition)`, `replacePreset()`, `hasPreset()`, ...; built-ins are protected; `register*` throws on duplicates |
+| `AimAssistPresetRegistry`: `registerPreset(CameraAimAssistPreset)`, `registerPresetDirect()`, `registerCategoryDirect()`, `isPresetRegistered()`, overwrote on register | `AimAssistPresetRegistry` (`AimAssistPresetBuilder` / `AimAssistPresetDefinition`) and `AimAssistCategoryRegistry` (`AimAssistCategoryBuilder` / `AimAssistCategoryDefinition`), each with `register()`, `registerAll()`, `replace()`, `unregister()`, `get()`, `has()`, `getAll()`; built-ins are protected; `register()` throws on duplicates |
 | `HudPresetRegistry::register($name, $preset)` (overwrote) | `register(HudPreset)` throws on duplicates; `replace()`; `isRegistered()` is `has()` |
 | `new HudPreset(health: false, ...)`, `HudPreset::fromVisibleElements()`, `HudPresetBuilder` | `HudPreset::create($name, ...$visible)` / `HudPreset::createHiding($name, ...$hidden)`, then register |
 | built-in HUD names `DEFAULT`, `CLEAR` (uppercase) | `default`, `clear` (lowercase; the constants `PRESET_DEFAULT`, `PRESET_CLEAR` keep their names) |
@@ -86,7 +86,7 @@ Camera::of($player)->apply(
 Duplicate names are now an error for all three registries. If your plugin relied on `register()` overwriting a preset
 or a HUD layout (a reload, for example), call `replace()` or check `has()`. If you passed protocol DTOs
 (`CameraAimAssistCategory`, `CameraAimAssistPreset`, ...) to the aim assist registry, build
-`AimAssistCategoryDefinition` and `AimAssistPresetDefinition` instead; see [presets.md](presets.md).
+`AimAssistCategoryBuilder` and `AimAssistPresetBuilder` instead; see [presets.md](presets.md).
 
 ## Timelines and events
 
@@ -164,8 +164,8 @@ and nothing replaces them for plugins. Use the commands, the registries' `regist
 
 | 2.x | 3.0 |
 |---|---|
-| `AimAssistRegistry::getPresetIndex()`, `getCategoryIndex()` (was `AimAssistPresetRegistry`) | `@internal`: positions in the packet; `CameraAimAssistPriority` looks them up |
-| `AimAssistRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: presets are sent on registration and on join |
+| `AimAssistPresetRegistry::getPresetIndex()`, `getCategoryIndex()` (now `AimAssistPresetRegistry::getIndex()`, `AimAssistCategoryRegistry::getIndex()`) | `@internal`: positions in the packet; `CameraAimAssistPriority` looks them up |
+| `AimAssistPresetRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` (now in `AimAssistSync`) | `@internal`: presets are sent on registration and on join |
 | `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()`, `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: use names |
 | `CameraSession::sendPacket()`, `setFogStack()`, `setHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()`, `setRun()`, `clearRun()` | `@internal`: use `apply()` |
 | `TimelineRun::end()`, `begin()`; `CameraTimeline::getNext()`, `toTicks()` | `@internal` |

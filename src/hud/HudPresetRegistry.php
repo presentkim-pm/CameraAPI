@@ -31,7 +31,8 @@ namespace kim\present\cameraapi\hud;
  * Registry of HUD presets.
  *
  * The registry follows the same rules as {@see \kim\present\cameraapi\camera\preset\CameraPresetRegistry} and
- * {@see \kim\present\cameraapi\aimassist\AimAssistRegistry}: {@see self::register()} rejects a name that is taken,
+ * {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry}:
+ * {@see self::register()} rejects a name that is taken,
  * {@see self::replace()} needs a name that is registered, names are case-insensitive (normalized to lowercase), and
  * the built-in presets can be neither replaced nor unregistered. Nothing is sent to the clients when the registry
  * changes: a preset is sent when it is applied.
@@ -73,6 +74,26 @@ final class HudPresetRegistry{
             throw new \InvalidArgumentException("The HUD preset \"$name\" is already registered");
         }
         self::$members[$name] = $preset;
+    }
+
+    /**
+     * Registers several HUD presets in order. Either all presets are registered or, if one is invalid, none of them.
+     *
+     * @param HudPreset ...$presets The presets.
+     *
+     * @throws \InvalidArgumentException If a name is already registered (or repeated in the call).
+     */
+    public static function registerAll(HudPreset ...$presets) : void{
+        self::checkInit();
+        $before = self::$members;
+        try{
+            foreach($presets as $preset){
+                self::register($preset);
+            }
+        }catch(\InvalidArgumentException $e){
+            self::$members = $before;
+            throw $e;
+        }
     }
 
     /**

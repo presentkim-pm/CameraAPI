@@ -94,7 +94,6 @@ final class PacketEncodingTest extends PacketTestCase{
                 ->rotation(10.0, 20.0)
                 ->viewOffset(new Vector2(0.5, 0.25))
                 ->entityOffset(new Vector3(0, 1, 0))
-                ->asDefault()
         );
 
         $set = $this->sentInstruction()->getSet();
@@ -104,8 +103,22 @@ final class PacketEncodingTest extends PacketTestCase{
         self::assertSame(1.5, $set->getEase()->getDuration());
         self::assertSame(2.0, $set->getCameraPosition()?->y);
         self::assertSame(20.0, $set->getRotation()?->getYaw());
-        self::assertTrue($set->getDefault());
+        self::assertNotTrue($set->getDefault());
         self::assertSame(CameraPresetRegistry::PRESET_FREE, $this->session->getCameraPreset());
+    }
+
+    public function testCameraSetAsDefaultCarriesNoPose() : void{
+        $this->session->apply(
+            CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->ease(EaseType::LINEAR, 1.0)->asDefault()
+        );
+
+        $set = $this->sentInstruction()->getSet();
+        self::assertTrue($set?->getDefault());
+        self::assertNull($set->getCameraPosition());
+        self::assertNull($set->getRotation());
+        self::assertNull($set->getFacingPosition());
+        self::assertNull($set->getViewOffset());
+        self::assertNull($set->getEntityOffset());
     }
 
     public function testCameraSetMinimal() : void{

@@ -110,8 +110,10 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If the command is {@see asDefault()}.
      */
     public function position(Vector3 $position) : self{
+        $this->assertNotDefault("position()");
         return new self(
             $this->preset,
             CameraValueGuard::finiteVector($position, "Camera position"),
@@ -133,8 +135,10 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If the command is {@see asDefault()}.
      */
     public function positionOffset(Vector3 $offset) : self{
+        $this->assertNotDefault("positionOffset()");
         CameraValueGuard::finiteVector($offset, "Camera position offset");
         return new self(
             $this->preset,
@@ -163,8 +167,10 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If the command is {@see asDefault()}.
      */
     public function positionLocal(Vector3 $offset, bool $followPitch = false) : self{
+        $this->assertNotDefault("positionLocal()");
         CameraValueGuard::finiteVector($offset, "Camera position offset");
         return new self(
             $this->preset,
@@ -185,17 +191,19 @@ final readonly class CameraSet implements CameraCommand{
      *
      * A rotation and a facing position exclude each other, like `[pos | rot | facing]` of the vanilla command.
      *
-     * @param float $pitch Pitch angle (vertical).
-     * @param float $yaw   Yaw angle (horizontal).
+     * @param float $pitch Pitch angle (vertical) in degrees, -90 (up) to 90 (down).
+     * @param float $yaw   Yaw angle (horizontal) in degrees.
      *
      * @return self A new command; this one is not changed.
-     * @throws \InvalidArgumentException If a value is NaN or infinite.
+     * @throws \InvalidArgumentException If the pitch is outside of -90 to 90, or a value is NaN or infinite.
      * @throws \LogicException           If a facing position is set already ({@see facing()},
-     *                                   {@see facingOffset()}, {@see facingLocal()}).
+     *                                   {@see facingOffset()}, {@see facingLocal()}), or the command is
+     *                                   {@see asDefault()}.
      */
     public function rotation(float $pitch, float $yaw) : self{
-        CameraValueGuard::finite($pitch, "Camera pitch");
+        CameraValueGuard::range($pitch, -90.0, 90.0, "Camera pitch");
         CameraValueGuard::finite($yaw, "Camera yaw");
+        $this->assertNotDefault("rotation()");
         $this->assertNoFacing("rotation()");
         return new self(
             $this->preset,
@@ -222,10 +230,12 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
-     * @throws \LogicException           If no camera position is set yet, or a facing position is set already
-     *                                   ({@see facing()}, {@see facingOffset()}, {@see facingLocal()}).
+     * @throws \LogicException           If no camera position is set yet, a facing position is set already
+     *                                   ({@see facing()}, {@see facingOffset()}, {@see facingLocal()}), or the
+     *                                   command is {@see asDefault()}.
      */
     public function rotationTo(Vector3 $target) : self{
+        $this->assertNotDefault("rotationTo()");
         CameraValueGuard::finiteVector($target, "Camera look-at target");
         if($this->position === null){
             throw new \LogicException(
@@ -257,9 +267,11 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
-     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}).
+     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}), or the
+     *                                   command is {@see asDefault()}.
      */
     public function facing(Vector3 $position) : self{
+        $this->assertNotDefault("facing()");
         $this->assertNoRotation("facing()");
         return new self(
             $this->preset,
@@ -282,9 +294,11 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
-     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}).
+     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}), or the
+     *                                   command is {@see asDefault()}.
      */
     public function facingOffset(Vector3 $offset) : self{
+        $this->assertNotDefault("facingOffset()");
         CameraValueGuard::finiteVector($offset, "Camera facing offset");
         $this->assertNoRotation("facingOffset()");
         return new self(
@@ -310,9 +324,11 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
-     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}).
+     * @throws \LogicException           If a rotation is set already ({@see rotation()}, {@see rotationTo()}), or the
+     *                                   command is {@see asDefault()}.
      */
     public function facingLocal(Vector3 $offset, bool $followPitch = false) : self{
+        $this->assertNotDefault("facingLocal()");
         CameraValueGuard::finiteVector($offset, "Camera facing offset");
         $this->assertNoRotation("facingLocal()");
         return new self(
@@ -361,8 +377,10 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If the command is {@see asDefault()}.
      */
     public function viewOffset(Vector2 $offset) : self{
+        $this->assertNotDefault("viewOffset()");
         return new self(
             $this->preset,
             $this->position,
@@ -384,8 +402,10 @@ final readonly class CameraSet implements CameraCommand{
      *
      * @return self A new command; this one is not changed.
      * @throws \InvalidArgumentException If a component is NaN or infinite.
+     * @throws \LogicException           If the command is {@see asDefault()}.
      */
     public function entityOffset(Vector3 $offset) : self{
+        $this->assertNotDefault("entityOffset()");
         return new self(
             $this->preset,
             $this->position,
@@ -401,13 +421,21 @@ final readonly class CameraSet implements CameraCommand{
     }
 
     /**
-     * Marks this instruction as the default camera state.
+     * Marks this instruction as the default camera state: the client goes back to the values of the preset, like the
+     * vanilla `/camera ... set <preset> default`.
      *
-     * @param bool $value
+     * A default instruction carries no pose, so it cannot be combined with a position, rotation, facing position, view
+     * offset or entity offset, like the vanilla command. Pass `false` to take the mark back.
+     *
+     * @param bool $value True to mark the instruction as the default; false to take the mark back.
      *
      * @return self A new command; this one is not changed.
+     * @throws \LogicException If a position, rotation, facing position, view offset or entity offset is set already.
      */
     public function asDefault(bool $value = true) : self{
+        if($value){
+            $this->assertNoPose();
+        }
         return new self(
             $this->preset,
             $this->position,
@@ -442,6 +470,33 @@ final readonly class CameraSet implements CameraCommand{
             $this->default,
             $remove
         );
+    }
+
+    /**
+     * @throws \LogicException If the command is marked as the default.
+     */
+    private function assertNotDefault(string $method) : void{
+        if($this->default === true){
+            throw new \LogicException(
+                "$method cannot be combined with asDefault(): a default instruction carries no position, rotation, " .
+                "facing position, view offset or entity offset. Call asDefault(false) first to take the mark back"
+            );
+        }
+    }
+
+    /**
+     * @throws \LogicException If a position, rotation, facing position, view offset or entity offset is set.
+     */
+    private function assertNoPose() : void{
+        if(
+            $this->position !== null || $this->rotation !== null || $this->facing !== null ||
+            $this->viewOffset !== null || $this->entityOffset !== null
+        ){
+            throw new \LogicException(
+                "asDefault() cannot be combined with a position, rotation, facing position, view offset or entity " .
+                "offset: a default instruction carries none of them"
+            );
+        }
     }
 
     /**

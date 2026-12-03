@@ -266,6 +266,41 @@ final class TimelineTest extends TimelineTestCase{
         }
     }
 
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function invalidSetProvider() : array{
+        return [
+            "pitch above 90" => [["preset" => "minecraft:free", "rotation" => [120, 0]]],
+            "pitch below -90" => [["preset" => "minecraft:free", "rotation" => [-91, 0]]],
+            "default with a position" => [["preset" => "minecraft:free", "position" => [0, 1, 2], "default" => true]],
+            "default with a rotation" => [["preset" => "minecraft:free", "rotation" => [0, 1], "default" => true]],
+            "rotation with facing" => [["preset" => "minecraft:free", "rotation" => [0, 1], "facing" => [1, 2, 3]]]
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $step
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider("invalidSetProvider")]
+    public function testSetStepsWithInvalidPosesAreRejectedAsInvalidArgument(array $step) : void{
+        try{
+            CameraTimelineParser::fromArray(["steps" => [["type" => "set"] + $step]]);
+            self::fail("expected an exception");
+        }catch(\InvalidArgumentException $e){
+            self::assertStringStartsWith("steps[0] (set): ", $e->getMessage());
+        }
+    }
+
+    public function testDefaultSetStepWithoutAPoseIsAccepted() : void{
+        $timeline = CameraTimelineParser::fromArray(
+            ["steps" => [["type" => "set", "preset" => "minecraft:free", "default" => true]]]
+        );
+        $timeline->play($this->session);
+        $pk = $this->sentOne(CameraInstructionPacket::class);
+        self::assertTrue($pk->getSet()?->getDefault());
+    }
+
     public function testLoopFlagOfTheDataIsApplied() : void{
         self::assertTrue(CameraTimelineParser::fromArray(["loop" => true, "steps" => []])->isLoop());
         self::assertFalse(CameraTimelineParser::fromArray(["steps" => []])->isLoop());

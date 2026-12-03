@@ -246,11 +246,28 @@ final class CameraTimelineParser{
      * Parses a "set" step.
      *
      * Schema: preset, position, facing, rotation [pitch, yaw], viewOffset [x, y], entityOffset [x, y, z], default,
-     * ease: { type, duration }
+     * ease: { type, duration }. The pitch is -90 to 90; `rotation` excludes `facing`, and `default: true` excludes
+     * every pose field.
      *
      * @param array<mixed> $step
+     *
+     * @throws \InvalidArgumentException If a value is invalid or the fields exclude each other.
      */
     private static function parseSet(array $step) : CameraSet{
+        try{
+            return self::buildSet($step);
+        }catch(\LogicException $e){
+            // Fields that exclude each other (rotation and facing, default and a position) are a mistake of the data
+            throw new \InvalidArgumentException($e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * @param array<mixed> $step
+     *
+     * @throws \LogicException If the fields exclude each other.
+     */
+    private static function buildSet(array $step) : CameraSet{
         $command = CameraSet::preset(self::requireString($step, "preset"));
 
         $position = self::vector3($step, "position");

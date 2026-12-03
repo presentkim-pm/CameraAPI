@@ -179,6 +179,80 @@ final class CameraCommandTest extends PacketTestCase{
         $create();
     }
 
+    /**
+     * @return array<string, array{\Closure() : CameraSet}>
+     */
+    public static function defaultWithAPose() : array{
+        $base = static fn() : CameraSet => CameraSet::preset(CameraPresetRegistry::PRESET_FREE);
+        $v = new Vector3(1, 2, 3);
+        return [
+            "default after position" => [static fn() => $base()->position($v)->asDefault()],
+            "default after positionOffset" => [static fn() => $base()->positionOffset($v)->asDefault()],
+            "default after rotation" => [static fn() => $base()->rotation(0.0, 90.0)->asDefault()],
+            "default after facing" => [static fn() => $base()->facing($v)->asDefault()],
+            "default after view offset" => [static fn() => $base()->viewOffset(new Vector2(1, 1))->asDefault()],
+            "default after entity offset" => [static fn() => $base()->entityOffset($v)->asDefault()],
+            "position after default" => [static fn() => $base()->asDefault()->position($v)],
+            "positionLocal after default" => [static fn() => $base()->asDefault()->positionLocal($v)],
+            "rotation after default" => [static fn() => $base()->asDefault()->rotation(0.0, 90.0)],
+            "rotationTo after default" => [static fn() => $base()->asDefault()->rotationTo($v)],
+            "facing after default" => [static fn() => $base()->asDefault()->facing($v)],
+            "facingLocal after default" => [static fn() => $base()->asDefault()->facingLocal($v)],
+            "view offset after default" => [static fn() => $base()->asDefault()->viewOffset(new Vector2(1, 1))],
+            "entity offset after default" => [static fn() => $base()->asDefault()->entityOffset($v)]
+        ];
+    }
+
+    /**
+     * @param \Closure() : CameraSet $create
+     */
+    #[DataProvider("defaultWithAPose")]
+    public function testDefaultExcludesPositionRotationFacingAndOffsets(\Closure $create) : void{
+        $this->expectException(\LogicException::class);
+        $create();
+    }
+
+    public function testDefaultCanBeTakenBackAndStillCarriesTheEaseAndTheIgnoreFlag() : void{
+        $free = CameraPresetRegistry::PRESET_FREE;
+        $this->session->apply(CameraSet::preset($free)->asDefault()->asDefault(false)->position(new Vector3(1, 2, 3)));
+        self::assertNotNull($this->sentSet()->getCameraPosition());
+        self::assertNotTrue($this->sentSet()->getDefault());
+
+        $this->sent = [];
+        $this->session->apply(
+            CameraSet::preset($free)->ease(EaseType::LINEAR, 1.0)->removeIgnoreStartingValues()->asDefault()
+        );
+        self::assertTrue($this->sentSet()->getDefault());
+        self::assertNull($this->sentSet()->getCameraPosition());
+    }
+
+    /**
+     * @return array<string, array{float}>
+     */
+    public static function pitchOutOfRange() : array{
+        return [
+            "above 90" => [90.5],
+            "below -90" => [-90.5],
+            "far above" => [9999.0],
+            "NaN" => [NAN],
+            "infinite" => [INF]
+        ];
+    }
+
+    #[DataProvider("pitchOutOfRange")]
+    public function testPitchOutsideOfMinus90To90IsRejected(float $pitch) : void{
+        $this->expectException(\InvalidArgumentException::class);
+        CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->rotation($pitch, 0.0);
+    }
+
+    public function testPitchOfTheBoundariesIsAccepted() : void{
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->rotation(-90.0, 720.0));
+        self::assertSame(-90.0, $this->sentSet()->getRotation()?->getPitch());
+        $this->sent = [];
+        $this->session->apply(CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->rotation(90.0, -30.0));
+        self::assertSame(90.0, $this->sentSet()->getRotation()?->getPitch());
+    }
+
     public function testRotationVariantsReplaceEachOtherAndSoDoFacingVariants() : void{
         $this->placePlayer($this->player, 0.0, 64.0, 0.0);
         $base = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(0, 64, 0));

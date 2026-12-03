@@ -30,6 +30,7 @@ namespace kim\present\cameraapi\command;
 use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\session\CameraSessionInternals;
 use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\network\mcpe\protocol\CameraAimAssistActorPriorityPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActorPriorityData;
@@ -49,11 +50,22 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
     private function __construct(private array $entries){}
 
     /**
-     * Creates a command without overrides.
+     * Creates a command without overrides, to add them with {@see withActor()}.
      *
-     * @return self A command that clears the aim assist priority overrides of the player.
+     * Applied as it is, the command clears the overrides, like {@see clear()}.
+     *
+     * @return self A command without overrides.
      */
     public static function create() : self{
+        return new self([]);
+    }
+
+    /**
+     * Creates a command that clears the aim assist priority overrides of the player.
+     *
+     * @return self A command without overrides: applying it removes the overrides that were sent before.
+     */
+    public static function clear() : self{
         return new self([]);
     }
 
@@ -96,7 +108,7 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
      *
      * @return self A new command.
      *
-     * @internal Called by {@see CameraSession::refreshAimAssistPriority()} after a registry changed.
+     * @internal Called by {@see CameraSessionInternals::refreshAimAssistPriority()} after a registry changed.
      */
     public function retainRegistered() : self{
         return new self(array_values(array_filter(
@@ -107,6 +119,8 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
 
     /**
      * Whether the command has no overrides.
+     *
+     * @internal Used by the session to tell whether there is anything to remember.
      */
     public function isEmpty() : bool{
         return $this->entries === [];

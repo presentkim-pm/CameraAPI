@@ -427,6 +427,31 @@ final class RegistryRulesTest extends PacketTestCase{
         CameraSessionManager::removeSession($this->player);
     }
 
+    public function testClearTakesTheAimAssistPriorityBackAndForgetsIt() : void{
+        AimAssistCategoryRegistry::register(
+            AimAssistCategoryBuilder::create("cameraapi_test:cat2")->entity("minecraft:cow", 10)->build()
+        );
+        $this->session->apply(CameraAimAssistPriority::create()->withActor(
+            AimAssistPresetRegistry::PRESET_DEFAULT,
+            "cameraapi_test:cat2",
+            "minecraft:cow",
+            70
+        ));
+        $this->sent = [];
+
+        $clear = CameraAimAssistPriority::clear();
+        self::assertTrue($clear->isEmpty());
+        self::assertSame([], $clear->getRequirements());
+        $this->session->apply($clear);
+        $sent = $this->sentPriorities();
+        self::assertCount(1, $sent);
+        self::assertSame([], $sent[0]->getPriorityData());
+
+        $this->sent = [];
+        $this->session->reapply();
+        self::assertSame([], $this->sentPriorities(), "nothing is remembered any more");
+    }
+
     public function testResetTakesTheAimAssistPriorityBack() : void{
         AimAssistCategoryRegistry::register(
             AimAssistCategoryBuilder::create("cameraapi_test:cat1")->entity("minecraft:cow", 10)->build()

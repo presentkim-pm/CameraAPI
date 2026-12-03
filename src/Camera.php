@@ -54,6 +54,10 @@ final class Camera{
      * This is the main entry point for the CameraAPI plugin.
      * It retrieves the existing session or creates a new one if necessary.
      *
+     * For a player who is no longer connected and has no session (for example, after they quit), nothing is
+     * created or stored: a detached session is returned instead. It is safe to call on, but it sends no packets
+     * and is not kept, so it does not leak. Use {@see Camera::get()} to find out whether a session exists.
+     *
      * Example usage:
      * Camera::of($player)->fade()->in(1.0)->send();
      *
@@ -63,10 +67,24 @@ final class Camera{
      */
     public static function of(Player $player) : CameraSession{
         $session = CameraSessionManager::getSession($player);
-        if($session === null){
-            return CameraSessionManager::createSession($player);
+        if($session !== null){
+            return $session;
         }
-        return $session;
+        if(!$player->isConnected()){
+            return new CameraSession($player);
+        }
+        return CameraSessionManager::createSession($player);
+    }
+
+    /**
+     * Returns the existing camera session of a player without creating one.
+     *
+     * @param Player $player The target player.
+     *
+     * @return CameraSession|null The session, or null if the player has none (not joined yet, or already quit).
+     */
+    public static function get(Player $player) : ?CameraSession{
+        return CameraSessionManager::getSession($player);
     }
 
     /**

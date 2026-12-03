@@ -149,7 +149,9 @@ final class CameraPresetRegistry{
     /**
      * Adds a preset to the member list without sending anything.
      *
-     * @throws \InvalidArgumentException If the name is empty or already registered, or the parent is not registered.
+     * A parent that is not registered yet only logs a warning.
+     *
+     * @throws \InvalidArgumentException If the name is empty or already registered.
      */
     private static function add(CameraPreset $preset) : CameraPresetData{
         $name = self::normalizeName($preset->getName());
@@ -162,8 +164,9 @@ final class CameraPresetRegistry{
 
         $parent = self::normalizeName($preset->getParent());
         if($parent !== "" && !isset(self::$members[$parent])){
-            throw new \InvalidArgumentException(
-                "The parent \"$parent\" of camera preset \"$name\" is not registered. " .
+            // Allowed for compatibility, but the client cannot resolve the inheritance until the parent is sent
+            \GlobalLogger::get()->warning(
+                "The parent \"$parent\" of camera preset \"$name\" is not registered yet. " .
                 "Register the parent first (registered presets: " . self::listNames() . ")"
             );
         }

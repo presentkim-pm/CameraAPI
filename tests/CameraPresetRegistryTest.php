@@ -30,12 +30,12 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         $this->registered[] = $name;
     }
 
-    public function testUnregisteredParentIsRejected() : void{
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("cameraapi_test:nothing");
-        CameraPresetRegistry::register(
+    public function testUnregisteredParentIsStillRegistered() : void{
+        $data = CameraPresetRegistry::register(
             CameraPresetBuilder::create("cameraapi_test:orphan")->setParent("cameraapi_test:nothing")->build()
         );
+        self::assertSame("cameraapi_test:nothing", $data->getPreset()->getParent());
+        CameraPresetRegistry::unregister("cameraapi_test:orphan");
     }
 
     public function testVanillaAndCustomParentsAreAccepted() : void{
@@ -122,7 +122,7 @@ final class CameraPresetRegistryTest extends PacketTestCase{
         try{
             CameraPresetRegistry::registerAll(
                 CameraPresetBuilder::create("cameraapi_test:ok")->build(),
-                CameraPresetBuilder::create("cameraapi_test:bad")->setParent("cameraapi_test:missing")->build()
+                CameraPresetBuilder::create("cameraapi_test:ok")->build()
             );
             self::fail("Expected an InvalidArgumentException");
         }catch(\InvalidArgumentException){

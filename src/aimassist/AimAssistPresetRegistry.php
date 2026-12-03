@@ -284,15 +284,17 @@ final class AimAssistPresetRegistry{
      *
      * @param CameraAimAssistPreset $preset
      *
-     * @throws \InvalidArgumentException If the preset refers to a category that is not registered. Register the
-     *                                   categories first.
+     * A preset that refers to a category that is not registered yet is still registered, and a warning is logged.
+     * Register the categories first.
      */
     public static function registerPreset(CameraAimAssistPreset $preset) : void{
         self::checkInit();
         foreach(self::getReferencedCategories($preset) as $category){
             if(!isset(self::$categories[$category])){
-                throw new \InvalidArgumentException(
-                    "Aim assist preset " . $preset->getIdentifier() . " refers to unregistered category $category"
+                // Allowed for compatibility: the category can still be registered afterwards
+                \GlobalLogger::get()->warning(
+                    "Aim assist preset " . $preset->getIdentifier() . " refers to category $category, " .
+                    "which is not registered yet. Register the categories first"
                 );
             }
         }

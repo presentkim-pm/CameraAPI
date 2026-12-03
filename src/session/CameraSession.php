@@ -35,6 +35,7 @@ use kim\present\cameraapi\camera\builder\CameraFovBuilder;
 use kim\present\cameraapi\camera\builder\CameraSetBuilder;
 use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
 use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
+use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\timeline\CameraTimeline;
@@ -614,9 +615,25 @@ final class CameraSession{
     }
 
     /**
-     * Stops all active timeline tasks associated with this session.
+     * Stops the timeline running for this session, calling {@see CameraTimelineStopEvent} when one was running.
+     *
+     * @return self For chaining.
      */
     public function stop() : self{
+        if($this->isTimelinePlaying()){
+            CameraTimeline::onSessionStopped($this);
+        }
+        return $this->cancelTimelineTasks();
+    }
+
+    /**
+     * Cancels the scheduled steps of the running timeline without calling {@see CameraTimelineStopEvent}.
+     *
+     * @return self For chaining.
+     *
+     * @internal Called by {@see CameraTimeline}, which calls the stop event with its own reason.
+     */
+    public function cancelTimelineTasks() : self{
         foreach($this->activeTasks as $task){
             if(!$task->isCancelled()){
                 $task->cancel();

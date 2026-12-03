@@ -204,6 +204,21 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         ], $reasons);
     }
 
+    public function testSessionStopCallsStopEventOnlyWhenATimelineRuns() : void{
+        $reasons = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+
+        $this->session->stop();
+        self::assertSame([], $reasons);
+
+        (new CameraTimeline())->wait(5.0)->add($this->mark("first"))->play($this->session);
+        $this->session->stop();
+        self::assertSame([CameraTimelineStopEvent::REASON_STOPPED], $reasons);
+        self::assertFalse($this->session->isTimelinePlaying());
+    }
+
     public function testPlayEventCanCancelAndShowsReplacement() : void{
         $replacing = [];
         $this->listen(CameraTimelinePlayEvent::class, function(CameraTimelinePlayEvent $event) use (&$replacing) : void{

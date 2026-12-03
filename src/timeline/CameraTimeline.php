@@ -473,7 +473,7 @@ final class CameraTimeline{
     }
 
     private function start(CameraSession $session) : void{
-        $session->stop(); // Cancel currently running timeline tasks
+        $session->cancelTimelineTasks();
         self::playing()[$session] = $this;
 
         $queueCopy = $this->queue;
@@ -525,11 +525,21 @@ final class CameraTimeline{
                 );
                 $logger?->logException($e);
                 self::callStopEvent($session, $this, CameraTimelineStopEvent::REASON_ERROR);
-                $session->stop();
+                $session->cancelTimelineTasks();
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * Calls {@see CameraTimelineStopEvent} with {@see CameraTimelineStopEvent::REASON_STOPPED} for a timeline that is
+     * stopped through {@see CameraSession::stop()}.
+     *
+     * @internal Called by {@see CameraSession::stop()}.
+     */
+    public static function onSessionStopped(CameraSession $session) : void{
+        self::callStopEvent($session, self::playing()[$session] ?? null, CameraTimelineStopEvent::REASON_STOPPED);
     }
 
     /**

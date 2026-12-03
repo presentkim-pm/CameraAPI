@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Fixes
+- `CameraSession::reapply()` keeps the `removeIgnoreStartingValues()` setting of the remembered camera `set` instead
+  of always sending `false`.
+
 ## 2.1.1 (2026-12-03)
 
 ### 🐛 Fixes

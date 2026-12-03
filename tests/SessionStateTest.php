@@ -198,6 +198,19 @@ final class SessionStateTest extends PacketTestCase{
         CameraSessionManager::removeSession($player);
     }
 
+    public function testReapplyKeepsTheIgnoreStartingValuesFlag() : void{
+        $this->session->set()->preset(CameraPresetRegistry::PRESET_FREE)->removeIgnoreStartingValues()->send();
+        $this->drain();
+
+        $this->session->reapply();
+        $sent = array_values(array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraInstructionPacket
+        ));
+        self::assertCount(1, $sent);
+        self::assertTrue($sent[0]->getSet()?->isIgnoringStartingValuesComponent());
+    }
+
     public function testAimAssistStateIsReappliedAndReset() : void{
         $this->session->aimAssist()
             ->preset(DefaultAimAssistPresetIds::ENTITY_ONLY)

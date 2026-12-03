@@ -559,7 +559,7 @@ final class CameraSession{
                     $set->getViewOffset(),
                     $set->getEntityOffset(),
                     $set->getDefault(),
-                    false
+                    $set->isIgnoringStartingValuesComponent()
                 ),
                 clear: null,
                 fade: null,

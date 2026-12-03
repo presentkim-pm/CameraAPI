@@ -29,6 +29,8 @@ namespace kim\present\cameraapi\utils;
 
 /**
  * Typed view of the plugin's config.yml.
+ *
+ * @internal Not part of the API; may change in any release.
  */
 final readonly class PluginConfig{
 

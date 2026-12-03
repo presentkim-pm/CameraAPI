@@ -115,6 +115,8 @@ final class Main extends PluginBase implements Listener{
      * higher) join handler arrive after the presets they refer to, and use the session created here.
      *
      * @priority LOWEST
+     *
+     * @internal Event handler of the plugin.
      */
     public function onPlayerJoin(PlayerJoinEvent $event) : void{
         $player = $event->getPlayer();
@@ -123,12 +125,20 @@ final class Main extends PluginBase implements Listener{
         CameraPresetRegistry::sendTo($player);
     }
 
-    /** @priority MONITOR */
+    /**
+     * @priority MONITOR
+     *
+     * @internal Event handler of the plugin.
+     */
     public function onPlayerQuit(PlayerQuitEvent $event) : void{
         CameraSessionManager::removeSession($event->getPlayer());
     }
 
-    /** @priority MONITOR */
+    /**
+     * @priority MONITOR
+     *
+     * @internal Event handler of the plugin.
+     */
     public function onDataPacketReceive(DataPacketReceiveEvent $event) : void{
         $packet = $event->getPacket();
         if(!$packet instanceof ClientCameraAimAssistPacket){

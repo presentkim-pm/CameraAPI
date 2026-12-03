@@ -85,6 +85,8 @@ final class CameraMarkerRegistry{
      * Closes every marker entity (despawning it from all viewers and releasing the chunks it kept loaded).
      *
      * Call this when the plugin is disabled.
+     *
+     * @internal Called by the plugin when it is disabled.
      */
     public static function closeAll() : void{
         foreach(self::getAll() as $entity){

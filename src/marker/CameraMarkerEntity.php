@@ -65,6 +65,8 @@ use Ramsey\Uuid\UuidInterface;
  * configurable skin, so no custom resource pack is required. It is immobile,
  * does not save with chunks, and is damage-immune. Use {@see CameraMarker} to
  * control it; the plugin must call {@see self::setSkin()} before spawning any marker.
+ *
+ * @internal Created by {@see \kim\present\cameraapi\Camera::spawnMarker()}; use {@see CameraMarker} instead of calling its methods.
  */
 final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEntity, ChunkLoader{
 

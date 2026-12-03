@@ -36,6 +36,8 @@ use pocketmine\color\Color;
  * This class provides a collection of static-like helper methods to convert
  * and normalize various color objects used within the application.
  * It is designed to be a final, stateless utility.
+ *
+ * @internal Not part of the API; may change in any release.
  */
 final class ColorUtils{
 

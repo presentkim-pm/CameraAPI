@@ -466,6 +466,62 @@ final class TimelineRunTest extends TimelineTestCase{
         self::assertNull($this->session->getRun());
     }
 
+    public function testAnErrorInAScheduledStepEndsTheRunWithAnErrorAndIsThrownAgain() : void{
+        $reasons = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+        $run = (new CameraTimeline())
+            ->wait(1.0)
+            ->call(static function() : void{
+                throw new \TypeError("programming mistake");
+            })
+            ->play($this->session);
+        self::assertNotNull($run);
+
+        try{
+            $this->tick(20);
+            self::fail("the error was swallowed");
+        }catch(\TypeError $e){
+            self::assertSame("programming mistake", $e->getMessage());
+        }
+        self::assertFalse($run->isRunning());
+        self::assertNull($this->session->getRun());
+        self::assertSame([CameraTimelineStopEvent::REASON_ERROR], $reasons);
+    }
+
+    public function testAnErrorInTheFirstStepEndsTheRunBeforePlayThrowsIt() : void{
+        $reasons = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+        $timeline = (new CameraTimeline())->call(static function() : void{
+            throw new \TypeError("first step");
+        });
+        try{
+            $timeline->play($this->session);
+            self::fail("the error was swallowed");
+        }catch(\TypeError){
+            self::assertNull($this->session->getRun());
+            self::assertSame([CameraTimelineStopEvent::REASON_ERROR], $reasons);
+        }
+    }
+
+    public function testAFinishedRunLeavesNoCycleBehindItsTasks() : void{
+        $run = (new CameraTimeline())->wait(1.0)->call($this->mark("a"))->play($this->session);
+        self::assertNotNull($run);
+        /** @var list<object> $tasks */
+        $tasks = (new \ReflectionProperty($run, "tasks"))->getValue($run);
+        $handlers = array_map(static fn(object $handler) : \WeakReference => \WeakReference::create($handler), $tasks);
+        unset($tasks);
+
+        $this->tick(30);
+        self::assertFalse($run->isRunning());
+        foreach($handlers as $handler){
+            self::assertNull($handler->get(), "a task handler is kept alive by its own closure");
+        }
+    }
+
     // The cases the second review found with the 2.x nested play(), now written with the run model
 
     public function testLoopingIntroIsIncludedOnceAndTheMainTimelineFollows() : void{

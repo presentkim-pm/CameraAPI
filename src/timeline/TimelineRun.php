@@ -288,20 +288,25 @@ final class TimelineRun{
         /** @var TaskHandler<covariant Task>|null $handler */
         $handler = null;
         $task = function() use ($actions, $restart, $ends, &$handler) : void{
-            $player = $this->session->getPlayer();
-            if(!$this->running){
-                return;
-            }
-            if($player === null || !$player->isConnected()){
-                // The player left without the session closing the run, so no step can reach them anymore
-                $this->end(CameraTimelineStopEvent::REASON_QUIT);
-                return;
-            }
-            $completed = $this->runActions($actions);
-            if($completed && $ends){
-                $this->finish($handler);
-            }elseif($completed && $restart){
-                $this->playFrom($this->plan->getQueue());
+            try{
+                $player = $this->session->getPlayer();
+                if(!$this->running){
+                    return;
+                }
+                if($player === null || !$player->isConnected()){
+                    // The player left without the session closing the run, so no step can reach them anymore
+                    $this->end(CameraTimelineStopEvent::REASON_QUIT);
+                    return;
+                }
+                $completed = $this->runActions($actions);
+                if($completed && $ends){
+                    $this->finish($handler);
+                }elseif($completed && $restart){
+                    $this->playFrom($this->plan->getQueue());
+                }
+            }finally{
+                // The handler holds this closure through its task, so drop the reference that points back at it
+                $handler = null;
             }
         };
         $handler = $scheduler->scheduleDelayedTask(new ClosureTask($task), $tick);
@@ -316,7 +321,8 @@ final class TimelineRun{
      * Runs the steps in order. A failing step is logged and ends this run with
      * {@see CameraTimelineStopEvent::REASON_ERROR}.
      *
-     * Only exceptions are handled: an {@see \Error} is a programming mistake and should stay visible.
+     * An {@see \Error} is a programming mistake and stays visible: the run is ended with the same reason, so it
+     * does not stay as a run that never continues, and the error is thrown again.
      *
      * Stops early, without an error, when a step ended the run: by stopping it, or by playing another timeline.
      *
@@ -342,6 +348,9 @@ final class TimelineRun{
                 $logger?->logException($e);
                 $this->end(CameraTimelineStopEvent::REASON_ERROR);
                 return false;
+            }catch(\Error $e){
+                $this->end(CameraTimelineStopEvent::REASON_ERROR);
+                throw $e;
             }
         }
         return $this->running;

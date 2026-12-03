@@ -80,7 +80,8 @@ final readonly class CameraHud implements CameraCommand{
      * Creates a command that takes the HUD changes back and shows every HUD element again, like the vanilla
      * `/hud @s reset`. Like the other `clear()` commands it removes what the commands of its kind did.
      *
-     * Unlike {@see CameraHud::preset()} it needs no registry entry, so it cannot fail.
+     * Unlike {@see CameraHud::preset()} it needs no registry entry, so it cannot fail. Afterwards
+     * {@see CameraSession::getVisibleHudElements()} returns every element, not null.
      *
      * @return self A command that shows every HUD element again.
      */

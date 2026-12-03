@@ -204,7 +204,8 @@ final class CameraSession{
 
     /**
      * Returns the HUD elements that are visible after the last {@see \kim\present\cameraapi\command\CameraHud}, or
-     * null if the HUD was never changed through this session.
+     * null if the HUD was never changed through this session. After
+     * {@see \kim\present\cameraapi\command\CameraHud::clear()} it is the list of every element, not null.
      *
      * @return list<HudElement>|null The visible elements, or null if the HUD was never changed.
      */
@@ -242,8 +243,8 @@ final class CameraSession{
      * clear start the pose from scratch. A spline is not sent again, and neither is the `set` that came before it:
      * after a spline the camera is left alone instead of jumping to the default position of the `minecraft:free`
      * preset. A target or an attachment is sent again only if its entity is in the world of the player, otherwise
-     * the session forgets it. A fade and a shake are not
-     * repeated.
+     * the session forgets it. Only the world is checked: an entity in a chunk the player cannot see (far away or
+     * not loaded) is not filtered out. A fade and a shake are not repeated.
      *
      * @return self This session, for chaining.
      */

@@ -4,7 +4,7 @@ A `CameraTimeline` is a reusable definition of what happens to a player's camera
 `TimelineRun` for one player, so the same timeline can run for any number of players at once and can be played again
 after it ended.
 
-```php
+```text
 Camera::timeline() : CameraTimeline
 ```
 
@@ -281,7 +281,7 @@ Rules:
 
 ### Custom step types
 
-```php
+```text
 CameraTimelineParser::registerStepType(string $type, \Closure(array<string, mixed>, CameraTimeline) : mixed $handler)
 CameraTimelineParser::unregisterStepType(string $type) : bool
 ```

@@ -37,7 +37,7 @@ clients, HUD presets only live on the server:
 
 ## Camera presets
 
-```php
+```text
 CameraPresetBuilder::create(string $name) : CameraPresetBuilder
 ```
 
@@ -182,7 +182,7 @@ final class BowAssist extends PluginBase{
 
 A `HudPreset` is a named set of `HudElement` cases. Applying it hides everything first and then shows its elements.
 
-```php
+```text
 HudPreset::create(string $name, HudElement ...$visible)        // shows only these
 HudPreset::createHiding(string $name, HudElement ...$hidden)   // shows everything except these
 ```

@@ -117,7 +117,7 @@ When the client reports that its aim assist was switched on or off, CameraAPI st
 
 ## Registering listeners
 
-Register listeners in `onEnable()` as usual:
+Register listeners in `onEnable()` of your plugin as usual (`CutsceneGuard` is the class of the example above):
 
 ```php
 $this->getServer()->getPluginManager()->registerEvents(new CutsceneGuard(), $this);

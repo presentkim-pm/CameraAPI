@@ -9,8 +9,8 @@ Markers need CameraAPI to be enabled (it loads the marker skin), so add `depend:
 
 ## Spawning
 
-```php
-Camera::spawnMarker(Location $location, ?string $label = null, ?array $viewers = null) : CameraMarker  // list<Player>|null
+```text
+Camera::spawnMarker(Location $location, ?string $label = null, ?list<Player> $viewers = null) : CameraMarker
 ```
 
 - `$location`: world position and rotation (yaw, pitch) of the marker. The marker stands there; its eyes are where the

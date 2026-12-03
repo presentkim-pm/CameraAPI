@@ -18,7 +18,7 @@ Every example below uses the namespaces `kim\present\cameraapi\command\...`, `..
 
 2.x:
 
-```php
+```text
 Camera::of($player)->set()
     ->preset(CameraPresetRegistry::PRESET_FREE)
     ->position(new Vector3(0, 70, 0))
@@ -131,7 +131,7 @@ Fix: pass values in range, or cut them yourself if the value comes from a config
 // 2.x: ->stay($seconds) silently used 10 when $seconds was 25
 $fade = CameraFade::create()->stay(min(CameraFade::MAX_SECONDS, $seconds));
 
-// 2.x: ->viewAngle(120, 5) silently used 90 and 10
+// 2.x: ->viewAngle(120, 5) silently used 90 and 10 ($h and $v are floats from your config)
 $aim = CameraAimAssist::preset($name)->viewAngle(max(10.0, min(90.0, $h)), max(10.0, min(90.0, $v)));
 ```
 
@@ -141,11 +141,15 @@ In 2.x a step closure ran every time the step ran, so it could build a fresh val
 of an entity) on each lap of a loop. A 3.0 command is built once, so `->step(CameraSet::...->position($random))` repeats
 the first value. Move the calculation to where it is run:
 
-```php
+```text
 // 2.x
 $timeline->set(fn(CameraSetBuilder $b) => $b->preset(CameraPresetRegistry::PRESET_FREE)->position(self::randomSpot()));
+```
 
-// 3.0, one command: DeferredCommand creates it again each time
+3.0, one command: `DeferredCommand` creates it again each time (`randomSpot()` is your own method that returns a
+`Vector3`):
+
+```php
 $timeline->step(DeferredCommand::of(
     static fn(CameraSession $session) => CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(self::randomSpot()),
     RegistryReference::cameraPreset(CameraPresetRegistry::PRESET_FREE)

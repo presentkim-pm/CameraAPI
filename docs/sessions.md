@@ -18,7 +18,7 @@ and `CameraSessionManager` are `@internal`.
 
 ## Applying commands
 
-```php
+```text
 CameraSession::apply(CameraCommand ...$commands) : self
 ```
 

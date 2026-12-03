@@ -90,10 +90,10 @@ Positions and rotates the camera using a camera preset (see [presets.md](presets
 looked up when the command is applied; the built-in ones are the `CameraPresetRegistry::PRESET_*` constants.
 
 ```php
-CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
+$command = CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
     ->position(new Vector3(100.0, 70.0, 100.0))
     ->rotation(30.0, 90.0)
-    ->ease(EaseType::IN_OUT_SINE, 2.0)
+    ->ease(EaseType::IN_OUT_SINE, 2.0);
 ```
 
 | Method | Meaning |
@@ -124,7 +124,7 @@ does). The HUD, fog, aim assist and control scheme stay as well: `CameraSession:
 ## CameraFade
 
 ```php
-CameraFade::create()->in(1.0)->stay(2.0)->out(1.0)->color(DyeColor::WHITE())
+$command = CameraFade::create()->in(1.0)->stay(2.0)->out(1.0)->color(DyeColor::WHITE());
 ```
 
 > **Limit: 10 seconds.** `in()`, `stay()` and `out()` each accept 0 to `CameraFade::MAX_SECONDS` (`10.0`). Anything

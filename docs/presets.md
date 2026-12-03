@@ -27,6 +27,9 @@ clients, HUD presets only live on the server:
 - **Names are case-insensitive** and stored in lowercase (surrounding spaces are trimmed). Definitions normalize their name
   in the constructor, so `getName()`, the registry key and what the client receives always agree. Look names up in any case.
 - **Built-in entries cannot be replaced or unregistered.**
+- **Values are checked twice.** The builders check a value when you pass it (an exception names the method), and the
+  constructors of the definitions check the same rules again (finite numbers, ranges, non-empty names and identifiers).
+  Those constructors are `@internal`: build definitions with the builders. No way leads to an invalid entry in a registry.
 - **Numeric IDs are not public.** The client refers to presets by their position in the list that is sent; that is an
   internal detail (`@internal`), refer to presets by name.
 - **Register early.** Do it in `onEnable()`. Registering later is allowed and the lists are sent to the players online at that
@@ -34,23 +37,49 @@ clients, HUD presets only live on the server:
 - `register()` for a name that is taken is the usual mistake of a plugin that reloads its presets: check `has()`, call
   `replace()`, or `unregister()` first.
 - The client takes the aim assist categories and presets in one packet, so a change of either registry sends both.
+  Sending is done by `RegistrySync`, which is `@internal`: you only register, replace and unregister.
 
 ## Camera presets
+
+### The six built-in camera presets
+
+They are registered first and in this order (the client refers to them by position), and they cannot be replaced or
+unregistered. Use them as the `CameraSet::preset()` of a command, or as the `parent()` of your own preset.
+
+| Constant | Name | What it is for |
+|---|---|---|
+| `PRESET_FREE` | `minecraft:free` | A camera that stands at a position you give and looks where you say, not tied to any entity. The one for cutscenes and fixed cameras. Its defaults are position 0, 0, 0, rotation 0, 0 and sound heard from the camera. |
+| `PRESET_FOLLOW_ORBIT` | `minecraft:follow_orbit` | A camera that follows a target entity from a distance, a `radius` of 10 blocks by default. Pair it with `CameraTarget` or `CameraAttach`. |
+| `PRESET_FIXED_BOOM` | `minecraft:fixed_boom` | A camera on a boom with the offsets of the preset (`viewOffset`, `entityOffset`, both 0 by default) that follows the target. Pair it with `CameraTarget` or `CameraAttach`. |
+| `PRESET_FIRST_PERSON` | `minecraft:first_person` | The view through the player's eyes. |
+| `PRESET_THIRD_PERSON` | `minecraft:third_person` | The third person view from behind the player. |
+| `PRESET_THIRD_PERSON_FRONT` | `minecraft:third_person_front` | The third person view from the front, looking back at the player. |
+
+The client defines how each of them behaves; CameraAPI only registers the names and the defaults that you can read
+with `CameraPresetRegistry::get()`.
+
+A **free** camera is a fixed place in the world (give it `position()` and `rotation()` or `rotationTo()`); the
+**follow** presets (`follow_orbit`, `fixed_boom`) move with an entity, so they need a target or an attachment and take
+no position. The first person and the two third person presets are the views the player can switch between, so you
+rarely set them. `follow_orbit`, `fixed_boom` and attaching to entities need the `experimental_creator_cameras`
+experiment (see the [README](../README.md#configuration)).
+
+### The builder
 
 ```text
 CameraPresetBuilder::create(string $name) : CameraPresetBuilder
 ```
 
-Every method returns the builder, validates its value (`\InvalidArgumentException` for NaN, infinity, a negative
-radius, rotation speed or listening radius) and accepts `null` to leave a value unset, so it is inherited from the
-parent. `build()` returns an immutable `CameraPresetDefinition`.
+Every method returns the builder, validates its value (`\InvalidArgumentException` for NaN, infinity, a pitch outside
+-90 to 90, a negative radius, rotation speed or listening radius) and accepts `null` to leave a value unset, so it is
+inherited from the parent. `build()` returns an immutable `CameraPresetDefinition`.
 
 | Method | Type | Meaning |
 |---|---|---|
 | `parent(string)` | name | Inherit from a registered preset. A parent that is not registered yet only logs a warning. |
 | `position(Vector3)` | | Shorthand for `x()`, `y()` and `z()`. |
 | `x(?float)`, `y(?float)`, `z(?float)` | | Position of the camera relative to the target or origin. |
-| `pitch(?float)`, `yaw(?float)` | | Start rotation. |
+| `pitch(?float)`, `yaw(?float)` | pitch -90 to 90 | Start rotation. |
 | `rotationSpeed(?float)` | 0 or more | Rotation speed of the camera. |
 | `snapToTarget(?bool)` | | Whether the camera snaps to the target entity. |
 | `horizontalRotationLimit(?Vector2)`, `verticalRotationLimit(?Vector2)` | (min, max) | Rotation limits. |
@@ -67,8 +96,14 @@ parent. `build()` returns an immutable `CameraPresetDefinition`.
 | `startingRotation(?Vector2)` | (pitch, yaw) | Starting rotation (Bedrock 1.26.60+). |
 | `build()` | `CameraPresetDefinition` | Throws when the name is empty. |
 
-`CameraPresetDefinition` has a public constructor with all fields and a getter for each (`getName()`, `getParent()`,
-`getX()`, ...), but prefer the builder.
+`CameraPresetDefinition` has a getter for each field (`getName()`, `getParent()`, `getX()`, ...). Its constructor, like
+those of the aim assist definitions, is `@internal`: use the builder.
+
+**Parents.** The Microsoft documentation lets a custom preset inherit from `minecraft:free` or from another custom
+preset. CameraAPI accepts any registered name (an unregistered parent only logs a warning). Whether the client honors the
+other built-in presets as a parent, as the example below does with `PRESET_FOLLOW_ORBIT`, and what a preset's
+`controlScheme` does with each of them was not verified on Bedrock `1.26.60`: test your preset with a client before you
+rely on it.
 
 `CameraPresetRegistry::registerAll(CameraPresetDefinition ...$definitions)` registers the presets in the given order, so
 a preset may use an earlier one of the same call as its parent. Like every `registerAll()` it is all or nothing and sends
@@ -169,9 +204,11 @@ final class BowAssist extends PluginBase{
 - `AimAssistPresetBuilder`: `exclusionBlocks(...$ids)`, `exclusionEntities()`, `exclusionBlockTags()`,
   `exclusionEntityTypeFamilies()`, `liquidTargeting()`, `itemSetting(item, category)`, `defaultItemSettings(category)`
   and `defaultHandSettings(category)`.
-- `AimAssistPresetRegistry::unregister()` clears the aim assist of the sessions that used the preset.
-  `AimAssistCategoryRegistry::unregister()` throws `\LogicException` while a registered preset still refers to the
-  category. Both throw for built-in entries.
+- `AimAssistPresetRegistry::unregister()` clears the aim assist of the sessions that used the preset. It throws
+  `\LogicException` while a registered camera preset still names it in its `aimAssist()` (`PresetAimAssist`): replace
+  or unregister the camera preset first, like the parent rule of camera presets.
+  `AimAssistCategoryRegistry::unregister()` throws `\LogicException` while a registered aim assist preset still refers
+  to the category. Both throw `\InvalidArgumentException` for built-in entries.
 - The session remembers the last `CameraAimAssistPriority` and sends it again with `reapply()` and when the lists change
   (the client refers to presets, categories and actors by position); overrides whose entry is gone are dropped.
 - Built-in names are constants of the registries: `AimAssistPresetRegistry::PRESET_DEFAULT`, `PRESET_ENTITY_ONLY` and

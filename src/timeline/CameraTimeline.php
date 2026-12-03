@@ -125,10 +125,14 @@ final class CameraTimeline{
     }
 
     /**
-     * Pauses the timeline until a specific signal is emitted for the session.
+     * Pauses the timeline at this point until a specific signal is emitted for the session.
      *
-     * Subsequent actions are scheduled relative to the moment the signal
-     * is received (i.e. the logical time is reset for the next chunk).
+     * The pause starts when the timeline reaches this point, i.e. after the waits before it have elapsed. A signal
+     * that was emitted before that is remembered and resumes the timeline as soon as the point is reached. Remembered
+     * signals are dropped when the timeline stops, is replaced or ends.
+     *
+     * Subsequent actions are scheduled relative to the moment the timeline resumes (i.e. the logical time is reset
+     * for the next chunk).
      *
      * @param string $signalName The name of the signal to wait for.
      *
@@ -381,7 +385,8 @@ final class CameraTimeline{
     }
 
     /**
-     * Plays actions from the given queue until a waiting signal is encountered or the queue is exhausted.
+     * Plays actions from the given queue until a waiting signal is encountered or the queue is exhausted. A waiting
+     * signal pauses the timeline when its offset is reached, not when the queue is started.
      *
      * Actions that share a tick are run by a single scheduled task in the order they were added, and a loop restart
      * runs after the last of them.
@@ -405,6 +410,14 @@ final class CameraTimeline{
                 break;
             }
             $groups[self::toTicks($offset)][] = $action;
+        }
+        if($waitingSignal !== null){
+            // The pause begins when the chunk reaches the signal, after the steps before it. A signal emitted earlier
+            // is remembered by the session and resumes right away.
+            $paused = $remainingQueue;
+            $groups[self::toTicks($offset)][] = function(CameraSession $session) use ($waitingSignal, $paused) : void{
+                $session->reachSignal($waitingSignal, $paused, $this);
+            };
         }
         ksort($groups);
 
@@ -435,10 +448,6 @@ final class CameraTimeline{
         }
         if($restartTick !== null){
             $this->schedule($scheduler, $session, $restartTick, [], true, $generation);
-        }
-
-        if($waitingSignal !== null){
-            $session->setWaitingSignal($waitingSignal, $remainingQueue, $this);
         }
     }
 

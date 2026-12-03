@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### 🐛 Fixes
+- `CameraTimeline::waitUntil()` pauses when the timeline reaches it instead of when playback starts. Before, the
+  `wait()`s ahead of it were skipped and the steps after it could run before the steps ahead of it. A signal emitted
+  before the timeline gets there is remembered and resumes it on arrival (also when a step at the start of a resumed
+  part emits the next signal); remembered signals are dropped when the timeline stops, is replaced or ends.
+  `CameraSession::getWaitingSignal()` is therefore `null` until the pause is reached.
 - `CameraSession::reapply()` keeps the `removeIgnoreStartingValues()` setting of the remembered camera `set` instead
   of always sending `false`.
 

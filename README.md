@@ -640,7 +640,7 @@ $timeline->play($player);
 
 - **Method overview**
   - `wait(float $seconds) : self` – throws `\InvalidArgumentException` for a negative, NaN or infinite value.
-  - `waitUntil(string $signalName) : self` – pause the timeline until the given signal is emitted for that player's `CameraSession` (see below).
+  - `waitUntil(string $signalName) : self` – when the timeline reaches this point, pause it until the given signal is emitted for that player's `CameraSession` (see below).
   - `add(\Closure(CameraSession): mixed $action) : self` – run your own code at this point of the timeline; the closure
     receives the player's session (the return value is ignored).
   - `set(\Closure(CameraSetBuilder): mixed $setup) : self`
@@ -694,8 +694,12 @@ This avoids per-tick polling and integrates cleanly with PocketMine-MP's single-
 **Concept**
 
 - In the middle of a timeline, insert `->waitUntil("some_signal")`.
-- The timeline stops scheduling further actions when it reaches that point.
+- The timeline pauses when it **reaches** that point, i.e. after the `wait()`s before it have elapsed.
 - Later, another plugin or event handler calls `$session->emitSignal("some_signal")` for each player that should resume.
+- A signal emitted **before** the timeline reaches the `waitUntil()` is remembered: the timeline resumes as soon as it
+  gets there, and the steps and waits before the `waitUntil()` still play in order. Remembered signals are dropped when
+  the timeline stops, is replaced or ends, and when a timeline starts (so emit the signal after `play()`).
+- The steps after the `waitUntil()` are timed from the moment the timeline resumes.
 
 **Example – boss spawn cutscene**
 
@@ -733,7 +737,8 @@ public function onBossSpawn(BossSpawnEvent $event) : void{
 ```
 
 **Notes**  
-- `waitUntil()` executes the timeline in **chunks (segments between signals)** and stops scheduling the next chunk until the specified signal is emitted.  
+- `waitUntil()` executes the timeline in **chunks (segments between signals)** and does not start the next chunk until the specified signal is emitted (or was emitted earlier).  
+- `getWaitingSignal()` is only set while the timeline is actually paused on the signal, not from `play()` on.  
 - This allows you to implement complex cutscene state machines **without any per-tick polling**.
 
 #### 3.2 Data-driven timelines (JSON)

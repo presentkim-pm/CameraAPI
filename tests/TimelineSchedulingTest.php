@@ -205,6 +205,10 @@ final class TimelineSchedulingTest extends TimelineTestCase{
             ->add($this->mark("c"));
 
         $timeline->play($this->session);
+        self::assertNull($this->session->getWaitingSignal(), "the pause starts when the wait before it has elapsed");
+        $this->tick(9);
+        self::assertNull($this->session->getWaitingSignal());
+        $this->tick(1);
         self::assertSame("go", $this->session->getWaitingSignal());
         $this->tick(100);
         self::assertSame(["a", "b"], $this->order);
@@ -219,6 +223,83 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         self::assertSame(["a", "b"], $this->order);
         $this->tick(1);
         self::assertSame(["a", "b", "c"], $this->order);
+    }
+
+    public function testSignalEmittedBeforeTheWaitIsReachedDoesNotSkipEarlierSteps() : void{
+        (new CameraTimeline())
+            ->add($this->mark("a"))
+            ->wait(3.0)
+            ->add($this->mark("c"))
+            ->wait(2.0)
+            ->waitUntil("x")
+            ->add($this->mark("b"))
+            ->play($this->session);
+
+        $this->tick(20);
+        $this->session->emitSignal("x");
+        $this->tick(79);
+        self::assertSame(["a", "c"], $this->order);
+        self::assertNull($this->session->getWaitingSignal());
+
+        $this->tick(1);
+        self::assertSame(["a", "c", "b"], $this->order, "the remembered signal resumes as soon as the wait is reached");
+        self::assertFalse($this->session->isTimelinePlaying());
+    }
+
+    public function testSignalEmittedBeforePlayingIsDiscarded() : void{
+        $this->session->emitSignal("x");
+        (new CameraTimeline())->waitUntil("x")->add($this->mark("b"))->play($this->session);
+        self::assertSame([], $this->order);
+        self::assertSame("x", $this->session->getWaitingSignal());
+    }
+
+    public function testRememberedSignalIsDroppedWhenTheTimelineStops() : void{
+        $timeline = (new CameraTimeline())->wait(1.0)->waitUntil("x")->add($this->mark("b"));
+        $timeline->play($this->session);
+        $this->session->emitSignal("x");
+        $this->session->stop();
+
+        $timeline->play($this->session);
+        $this->tick(30);
+        self::assertSame([], $this->order);
+        self::assertSame("x", $this->session->getWaitingSignal());
+    }
+
+    public function testRememberedSignalIsDroppedWhenTheTimelineIsReplaced() : void{
+        (new CameraTimeline())->wait(1.0)->waitUntil("x")->add($this->mark("old"))->play($this->session);
+        $this->session->emitSignal("x");
+
+        (new CameraTimeline())->wait(0.5)->waitUntil("x")->add($this->mark("new"))->play($this->session);
+        $this->tick(30);
+        self::assertSame([], $this->order);
+        self::assertSame("x", $this->session->getWaitingSignal());
+    }
+
+    public function testSignalEmittedByTheFirstStepOfAResumedChunkIsRemembered() : void{
+        (new CameraTimeline())
+            ->waitUntil("a")
+            ->add(fn(CameraSession $session) => $session->emitSignal("b"))
+            ->waitUntil("b")
+            ->add($this->mark("c"))
+            ->play($this->session);
+
+        $this->session->emitSignal("a");
+        self::assertSame(["c"], $this->order);
+        self::assertNull($this->session->getWaitingSignal());
+    }
+
+    public function testSignalWaitAfterAWaitKeepsTheDelayBeforeIt() : void{
+        (new CameraTimeline())
+            ->wait(1.0)
+            ->add($this->mark("before"))
+            ->waitUntil("x")
+            ->add($this->mark("after"))
+            ->play($this->session);
+        $this->session->emitSignal("x");
+        $this->tick(19);
+        self::assertSame([], $this->order);
+        $this->tick(1);
+        self::assertSame(["before", "after"], $this->order);
     }
 
     public function testFailingStepIsLoggedAndStopsOnlyThatSession() : void{

@@ -69,6 +69,8 @@ final class CameraSession{
     /** @var \WeakReference<Player> */
     private \WeakReference $playerRef;
     private ?string $waitingSignal = null;
+    /** @var array<string, true> Signals emitted while the timeline was not waiting for them */
+    private array $latchedSignals = [];
     /**
      * Remaining timeline steps as [delay seconds, action]. The action is a closure taking this session, or the
      * internal marker of a signal wait; its exact shape is owned by {@see CameraTimeline}.
@@ -651,6 +653,7 @@ final class CameraSession{
         $this->activeTasks = [];
 
         $this->waitingSignal = null;
+        $this->latchedSignals = [];
         $this->pausedTimelineQueue = [];
         $this->pausedTimeline = null;
 
@@ -758,8 +761,31 @@ final class CameraSession{
     }
 
     /**
-     * Emits a signal to this session. If the session is currently waiting for
-     * the given signal, the paused timeline will resume from where it stopped.
+     * Pauses the timeline on a signal wait it has reached. A signal that was emitted earlier is used up and the
+     * timeline continues right away.
+     *
+     * @param string                                                             $signalName
+     * @param array<int, array{float, (\Closure(CameraSession) : mixed)|string}> $remainingQueue
+     * @param CameraTimeline                                                     $timeline
+     *
+     * @internal Called by {@see CameraTimeline} when it reaches a signal wait.
+     */
+    public function reachSignal(string $signalName, array $remainingQueue, CameraTimeline $timeline) : void{
+        if(isset($this->latchedSignals[$signalName])){
+            unset($this->latchedSignals[$signalName]);
+            $timeline->playFromQueue($this, $remainingQueue);
+            return;
+        }
+        $this->setWaitingSignal($signalName, $remainingQueue, $timeline);
+    }
+
+    /**
+     * Emits a signal to this session. If the session is currently waiting for the given signal, the paused timeline
+     * resumes from where it stopped.
+     *
+     * Otherwise the signal is remembered, so a timeline that has not reached its {@see CameraTimeline::waitUntil()}
+     * yet resumes as soon as it gets there. Remembered signals are dropped when the timeline stops, is replaced or
+     * ends, and when a timeline starts.
      *
      * @param string $signalName
      *
@@ -767,6 +793,7 @@ final class CameraSession{
      */
     public function emitSignal(string $signalName) : self{
         if($this->waitingSignal !== $signalName || $this->pausedTimeline === null){
+            $this->latchedSignals[$signalName] = true;
             return $this;
         }
 

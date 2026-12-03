@@ -63,7 +63,7 @@ use pocketmine\scheduler\TaskHandler;
  */
 final class CameraSession{
 
-    /** @var list<TaskHandler<Task>> */
+    /** @var list<TaskHandler<covariant Task>> */
     private array $activeTasks = [];
     /** @var \WeakReference<Player> */
     private \WeakReference $playerRef;
@@ -72,7 +72,7 @@ final class CameraSession{
      * Remaining timeline steps as [delay seconds, action]. The action is a closure taking this session, or the
      * internal marker of a signal wait; its exact shape is owned by {@see CameraTimeline}.
      *
-     * @var array<int, array{float, (\Closure(CameraSession) : void)|string}>
+     * @var array<int, array{float, (\Closure(CameraSession) : mixed)|string}>
      */
     private array $pausedTimelineQueue = [];
     private ?CameraTimeline $pausedTimeline = null;
@@ -659,7 +659,7 @@ final class CameraSession{
      *
      * Handles of tasks that were cancelled or already ran are dropped from the list.
      *
-     * @param TaskHandler<Task> $task The scheduled task handle returned by the scheduler.
+     * @param TaskHandler<covariant Task> $task The scheduled task handle returned by the scheduler.
      *
      * @return self
      *
@@ -676,7 +676,7 @@ final class CameraSession{
 
     /**
      * @param string         $signalName
-     * @param array<int, array{float, (\Closure(CameraSession) : void)|string}> $remainingQueue
+     * @param array<int, array{float, (\Closure(CameraSession) : mixed)|string}> $remainingQueue
      * @param CameraTimeline $timeline
      *
      * @internal Called by {@see CameraTimeline} when a signal wait is encountered.

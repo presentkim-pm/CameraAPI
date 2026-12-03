@@ -916,16 +916,17 @@ $timeline = Camera::loadTimeline($json);
 $timeline->play($player);
 ```
 
-#### 3.3 Events: `CameraTimelinePlayEvent` / `CameraTimelineStopEvent`
+#### 3.3 Events: `CameraTimelinePlayEvent` / `CameraTimelineStopEvent` / `CameraTimelineFinishEvent`
 
 All plugins share the player's single `CameraSession`, so playing a timeline stops whatever another plugin was
-playing. Two events let plugins notice and control this. Both extend `PlayerEvent`.
+playing. These events let plugins notice and control this. All extend `PlayerEvent`.
 
 - **`CameraTimelinePlayEvent`** (cancellable) is called by `CameraTimeline::play()` before the timeline starts, after the
   presets were checked.
   - `getSession() : CameraSession`, `getTimeline() : CameraTimeline`
   - `isReplacingTimeline() : bool` – whether a timeline (or a `waitUntil()` pause) is already running on the session
-    and would be stopped.
+    and would be stopped. It is `false` when the timeline that is running plays this one from its very last step
+    (a hand-off to the next timeline).
   - Cancelling it leaves the running timeline untouched and the new timeline is not played.
   - It is not called when a looping timeline restarts itself.
 - **`CameraTimelineStopEvent`** (not cancellable) is called when a timeline is stopped **before it finished** on its
@@ -935,6 +936,12 @@ playing. Two events let plugins notice and control this. Both extend `PlayerEven
   - `getReason() : string`, one of `CameraTimelineStopEvent::REASON_STOPPED` (`CameraSession::stop()`, which `reset()`, a
     player quitting and the plugin being disabled also call), `REASON_REPLACED` (another timeline was played on the session) or
     `REASON_ERROR` (a step threw, see §3.4).
+
+- **`CameraTimelineFinishEvent`** (not cancellable) is called when a timeline that does not loop has run all of its
+  steps. It is not called for a stopped, replaced or failed timeline, nor for a looping one.
+  - `getSession() : CameraSession`, `getTimeline() : CameraTimeline`
+  - A step that plays another timeline as the very last step of a timeline hands the session over: the finished timeline
+    is still reported here, and no `CameraTimelineStopEvent` is called for it.
 
 ```php
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;

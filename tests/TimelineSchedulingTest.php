@@ -6,6 +6,7 @@ namespace kim\present\cameraapi\tests;
 
 use kim\present\cameraapi\Main;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\event\CameraTimelineFinishEvent;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\session\CameraSession;
@@ -403,6 +404,122 @@ final class TimelineSchedulingTest extends TimelineTestCase{
     /**
      * @param class-string<\pocketmine\event\Event> $eventClass
      */
+    public function testFinishedTimelineIsForgottenAndCallsFinishEvent() : void{
+        $finished = [];
+        $this->listen(CameraTimelineFinishEvent::class, function(CameraTimelineFinishEvent $event) use (&$finished
+        ) : void{
+            $finished[] = [$event->getTimeline(), $event->getSession(), $event->getPlayer(), $this->order];
+        });
+        $timeline = (new CameraTimeline())->add($this->mark("a"))->wait(0.5)->add($this->mark("b"));
+        $timeline->play($this->session);
+        $this->tick(9);
+        self::assertSame([], $finished);
+        self::assertTrue($this->session->isTimelinePlaying());
+
+        $this->tick(1);
+        self::assertCount(1, $finished);
+        self::assertSame([$timeline, $this->session, $this->player, ["a", "b"]], $finished[0]);
+        self::assertFalse($this->session->isTimelinePlaying());
+        self::assertFalse(isset(self::playingMap()[$this->session]));
+        self::assertSame([], (new \ReflectionProperty(CameraSession::class, "activeTasks"))->getValue($this->session));
+
+        $this->tick(40);
+        self::assertCount(1, $finished);
+    }
+
+    public function testTimelineWithoutDelayedStepsFinishesImmediately() : void{
+        $finished = 0;
+        $this->listen(CameraTimelineFinishEvent::class, function() use (&$finished) : void{
+            ++$finished;
+        });
+        (new CameraTimeline())->add($this->mark("a"))->play($this->session);
+        self::assertSame(1, $finished);
+        self::assertFalse(isset(self::playingMap()[$this->session]));
+    }
+
+    public function testFinishEventIsNotCalledForStoppedFailedOrLoopingTimelines() : void{
+        $finished = 0;
+        $this->listen(CameraTimelineFinishEvent::class, function() use (&$finished) : void{
+            ++$finished;
+        });
+
+        (new CameraTimeline())->wait(0.5)->add($this->mark("a"))->play($this->session);
+        $this->session->stop();
+        $this->tick(20);
+
+        (new CameraTimeline())
+            ->wait(0.25)
+            ->add(function() : void{
+                throw new \RuntimeException("boom");
+            })
+            ->play($this->session);
+        $this->tick(20);
+
+        (new CameraTimeline())->add($this->mark("loop"))->wait(0.5)->setLoop()->play($this->session);
+        $this->tick(40);
+        self::assertSame(0, $finished);
+        self::assertTrue($this->session->isTimelinePlaying());
+    }
+
+    public function testHandOffFromTheLastStepIsNotAReplacement() : void{
+        $reasons = [];
+        $replacing = [];
+        $finished = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+        $this->listen(CameraTimelinePlayEvent::class, function(CameraTimelinePlayEvent $event) use (&$replacing) : void{
+            $replacing[] = $event->isReplacingTimeline();
+        });
+        $this->listen(CameraTimelineFinishEvent::class, function(CameraTimelineFinishEvent $event) use (&$finished
+        ) : void{
+            $finished[] = $event->getTimeline();
+        });
+
+        $next = (new CameraTimeline())->add($this->mark("next"))->wait(0.5)->add($this->mark("next-end"));
+        $first = (new CameraTimeline())->wait(0.5)->add(fn(CameraSession $session) => $next->play($session));
+        $first->play($this->session);
+        $this->tick(10);
+
+        self::assertSame([false, false], $replacing);
+        self::assertSame([], $reasons);
+        self::assertSame(["next"], $this->order);
+        self::assertSame([$first], $finished);
+        self::assertTrue($this->session->isTimelinePlaying(), "the handed over timeline keeps running");
+        self::assertSame($next, self::playingMap()[$this->session]);
+
+        $this->tick(10);
+        self::assertSame(["next", "next-end"], $this->order);
+        self::assertSame([$first, $next], $finished);
+        self::assertFalse(isset(self::playingMap()[$this->session]));
+    }
+
+    public function testPlayingAnotherTimelineBeforeTheLastStepStillReplaces() : void{
+        $reasons = [];
+        $this->listen(CameraTimelineStopEvent::class, function(CameraTimelineStopEvent $event) use (&$reasons) : void{
+            $reasons[] = $event->getReason();
+        });
+        $next = (new CameraTimeline())->wait(1.0)->add($this->mark("next"));
+        (new CameraTimeline())
+            ->wait(0.5)
+            ->add(fn(CameraSession $session) => $next->play($session))
+            ->add($this->mark("last"))
+            ->play($this->session);
+        $this->tick(10);
+
+        self::assertSame([CameraTimelineStopEvent::REASON_REPLACED], $reasons);
+        self::assertSame([], $this->order);
+    }
+
+    /**
+     * @return \WeakMap<CameraSession, CameraTimeline>
+     */
+    private static function playingMap() : \WeakMap{
+        /** @var \WeakMap<CameraSession, CameraTimeline> $map */
+        $map = (new \ReflectionMethod(CameraTimeline::class, "playing"))->invoke(null);
+        return $map;
+    }
+
     private function listen(string $eventClass, \Closure $handler) : void{
         HandlerListManager::global()->getListFor($eventClass)->register(
             new RegisteredListener($handler, EventPriority::NORMAL, $this->main, false, new TimingsHandler("test listener"))

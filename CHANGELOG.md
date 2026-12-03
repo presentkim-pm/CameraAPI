@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### ✨ Features
+- `CameraTimelineFinishEvent` (`getSession()`, `getTimeline()`, not cancellable) is called when a timeline that does
+  not loop has run all of its steps.
+
 ### 🐛 Fixes
+- A timeline that ends on its own is forgotten: the session no longer keeps its finished tasks and the timeline.
+- A timeline that plays the next timeline from its very last step is no longer reported as replaced:
+  `CameraTimelinePlayEvent::isReplacingTimeline()` is `false` and no `CameraTimelineStopEvent` is called for it.
 - `CameraTimeline::waitUntil()` pauses when the timeline reaches it instead of when playback starts. Before, the
   `wait()`s ahead of it were skipped and the steps after it could run before the steps ahead of it. A signal emitted
   before the timeline gets there is remembered and resumes it on arrival (also when a step at the start of a resumed

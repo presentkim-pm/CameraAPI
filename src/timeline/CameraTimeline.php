@@ -36,6 +36,7 @@ use kim\present\cameraapi\camera\builder\CameraSetBuilder;
 use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
 use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\event\CameraTimelineFinishEvent;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
 use kim\present\cameraapi\hud\HudPresetRegistry;
@@ -45,6 +46,8 @@ use pocketmine\network\mcpe\protocol\CameraShakePacket;
 use pocketmine\network\mcpe\protocol\ClientboundControlSchemeSetPacket;
 use pocketmine\player\Player;
 use pocketmine\scheduler\ClosureTask;
+use pocketmine\scheduler\Task;
+use pocketmine\scheduler\TaskHandler;
 use pocketmine\scheduler\TaskScheduler;
 
 /**
@@ -421,33 +424,42 @@ final class CameraTimeline{
         }
         ksort($groups);
 
-        $immediate = $groups[0] ?? [];
-        unset($groups[0]);
-        // Steps at the start may play another timeline right away, e.g. to chain timelines: as in 2.0, the rest of
-        // this timeline keeps going then. Only stop() or a failing step ends it.
-        $stopCount = $session->getStopCount();
-        $immediateRunning = static fn() : bool => $session->getStopCount() === $stopCount;
-        if(!$this->runActions($session, $immediate, $immediateRunning)){
-            return;
-        }
-        $generation = $session->getTimelineGeneration();
-
         // Only the last chunk (everything after the final waitUntil(), or the whole timeline when there are no
         // signals) is still running at this point, so the restart must wait for that chunk's length only.
         $restartTick = null;
         if($waitingSignal === null && $this->loop && $this->timelineLengthSeconds > 0.0){
             $restartTick = max(1, self::toTicks($this->chunkCursorSeconds));
         }
+        // The last group of the last chunk ends the timeline, unless it restarts
+        $ends = $waitingSignal === null && $restartTick === null;
+        $lastTick = $groups === [] ? null : array_key_last($groups);
+
+        $immediate = $groups[0] ?? [];
+        unset($groups[0]);
+        // Steps at the start may play another timeline right away, e.g. to chain timelines: as in 2.0, the rest of
+        // this timeline keeps going then. Only stop() or a failing step ends it.
+        $stopCount = $session->getStopCount();
+        $immediateRunning = static fn() : bool => $session->getStopCount() === $stopCount;
+        $endsNow = $ends && $groups === [];
+        $completed = $this->runActions($session, $immediate, $immediateRunning, $endsNow);
+        if($endsNow){
+            $this->finish($session, null, $completed);
+            return;
+        }
+        if(!$completed){
+            return;
+        }
+        $generation = $session->getTimelineGeneration();
 
         foreach($groups as $tick => $actions){
             $restart = $tick === $restartTick;
-            $this->schedule($scheduler, $session, $tick, $actions, $restart, $generation);
+            $this->schedule($scheduler, $session, $tick, $actions, $restart, $ends && $tick === $lastTick, $generation);
             if($restart){
                 $restartTick = null;
             }
         }
         if($restartTick !== null){
-            $this->schedule($scheduler, $session, $restartTick, [], true, $generation);
+            $this->schedule($scheduler, $session, $restartTick, [], true, false, $generation);
         }
     }
 
@@ -474,7 +486,8 @@ final class CameraTimeline{
             return;
         }
 
-        $replacing = $session->isTimelinePlaying();
+        // A timeline whose last step plays the next one is ending, not being replaced
+        $replacing = $session->isTimelinePlaying() && !$session->isTimelineFinishing();
         $event = new CameraTimelinePlayEvent($target, $session, $this, $replacing);
         $event->call();
         if($event->isCancelled()){
@@ -497,7 +510,8 @@ final class CameraTimeline{
     }
 
     /**
-     * Schedules one task that runs all the actions of a tick and then, when requested, restarts a looping timeline.
+     * Schedules one task that runs all the actions of a tick and then, when requested, restarts a looping timeline or
+     * ends the timeline.
      *
      * @param list<\Closure(CameraSession): mixed> $actions
      */
@@ -507,20 +521,45 @@ final class CameraTimeline{
         int $tick,
         array $actions,
         bool $restart,
+        bool $ends,
         int $generation
     ) : void{
-        $run = function() use ($session, $actions, $restart, $generation) : void{
+        /** @var TaskHandler<covariant Task>|null $handler */
+        $handler = null;
+        $run = function() use ($session, $actions, $restart, $ends, $generation, &$handler) : void{
             $player = $session->getPlayer();
             if($player === null || !$player->isConnected()){
                 return;
             }
             $running = static fn() : bool => $session->getTimelineGeneration() === $generation;
-            if($this->runActions($session, $actions, $running) && $restart){
+            $completed = $this->runActions($session, $actions, $running, $ends);
+            if($ends){
+                $this->finish($session, $handler, $completed);
+            }elseif($completed && $restart){
                 $this->start($session);
             }
         };
-        $task = $scheduler->scheduleDelayedTask(new ClosureTask($run), $tick);
-        $session->addTimelineTask($task);
+        $handler = $scheduler->scheduleDelayedTask(new ClosureTask($run), $tick);
+        $session->addTimelineTask($handler);
+    }
+
+    /**
+     * Cleans up after a timeline that has run its last step and calls {@see CameraTimelineFinishEvent} when it ran to
+     * the end and does not loop.
+     *
+     * @param TaskHandler<covariant Task>|null $handler The task that ran the last step, if it was scheduled.
+     * @param bool                             $completed Whether every step of the last group ran.
+     */
+    private function finish(CameraSession $session, ?TaskHandler $handler, bool $completed) : void{
+        $session->releaseTimelineTask($handler);
+        // A step that played another timeline has handed the session over to it
+        if((self::playing()[$session] ?? null) === $this){
+            unset(self::playing()[$session]);
+        }
+        $player = $session->getPlayer();
+        if($completed && !$this->loop && $player !== null){
+            (new CameraTimelineFinishEvent($player, $session, $this))->call();
+        }
     }
 
     /**
@@ -532,13 +571,22 @@ final class CameraTimeline{
      *
      * @param list<\Closure(CameraSession): mixed> $actions
      * @param \Closure() : bool                     $running Whether the run is still going
+     * @param bool                                  $ends    Whether these are the last steps of the timeline. Its
+     *                                                       last step may then play another timeline without
+     *                                                       replacing this one, and the result tells whether all
+     *                                                       steps ran, even if that last step handed over.
      *
      * @return bool Whether all actions ran and the run is still going.
      */
-    private function runActions(CameraSession $session, array $actions, \Closure $running) : bool{
-        foreach($actions as $action){
+    private function runActions(CameraSession $session, array $actions, \Closure $running, bool $ends = false) : bool{
+        $stopCount = $session->getStopCount();
+        $last = array_key_last($actions);
+        foreach($actions as $index => $action){
             if(!$running()){
                 return false;
+            }
+            if($ends && $index === $last){
+                $session->setTimelineFinishing(true);
             }
             try{
                 $action($session);
@@ -554,7 +602,7 @@ final class CameraTimeline{
                 return false;
             }
         }
-        return $running();
+        return $ends ? $session->getStopCount() === $stopCount : $running();
     }
 
     /**

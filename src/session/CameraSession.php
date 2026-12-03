@@ -71,6 +71,8 @@ final class CameraSession{
     private ?string $waitingSignal = null;
     /** @var array<string, true> Signals emitted while the timeline was not waiting for them */
     private array $latchedSignals = [];
+    /** Whether the last step of the running timeline is running, see {@see isTimelineFinishing()} */
+    private bool $timelineFinishing = false;
     /**
      * Remaining timeline steps as [delay seconds, action]. The action is a closure taking this session, or the
      * internal marker of a signal wait; its exact shape is owned by {@see CameraTimeline}.
@@ -654,6 +656,7 @@ final class CameraSession{
 
         $this->waitingSignal = null;
         $this->latchedSignals = [];
+        $this->timelineFinishing = false;
         $this->pausedTimelineQueue = [];
         $this->pausedTimeline = null;
 
@@ -758,6 +761,42 @@ final class CameraSession{
         $this->waitingSignal = $signalName;
         $this->pausedTimelineQueue = $remainingQueue;
         $this->pausedTimeline = $timeline;
+    }
+
+    /**
+     * Whether the last step of the running timeline is executing right now. A timeline played by that step takes over
+     * from a timeline that is ending, so it does not replace anything.
+     *
+     * @internal Used by {@see CameraTimeline::play()}.
+     */
+    public function isTimelineFinishing() : bool{
+        return $this->timelineFinishing;
+    }
+
+    /**
+     * @internal Called by {@see CameraTimeline} right before it runs its last step.
+     */
+    public function setTimelineFinishing(bool $finishing) : void{
+        $this->timelineFinishing = $finishing;
+    }
+
+    /**
+     * Forgets the task of a timeline that has run its last step, along with every task that is no longer active.
+     * Signals that were remembered are dropped once nothing is left to run or wait.
+     *
+     * @param TaskHandler<covariant Task>|null $finished The task that ran the last step, if one was scheduled.
+     *
+     * @internal Called by {@see CameraTimeline} when a timeline ends.
+     */
+    public function releaseTimelineTask(?TaskHandler $finished) : void{
+        $this->timelineFinishing = false;
+        $this->activeTasks = array_values(array_filter(
+            $this->activeTasks,
+            static fn(TaskHandler $handler) : bool => $handler !== $finished && !$handler->isCancelled()
+        ));
+        if($this->activeTasks === [] && $this->waitingSignal === null){
+            $this->latchedSignals = [];
+        }
     }
 
     /**

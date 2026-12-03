@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\camera\preset;
 
 use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ControlScheme;
+use kim\present\cameraapi\utils\CameraValueGuard;
 use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
@@ -38,6 +39,9 @@ use pocketmine\math\Vector3;
  *
  * Use {@see CameraPresetBuilder} to create one. Values that are null are not sent, so the preset inherits them from
  * its parent. The name and the parent name are normalized to lowercase.
+ *
+ * The constructor checks the same rules as the builder (finite numbers, non-negative speeds and radii, a pitch from
+ * -90 to 90), so a definition is valid however it was created.
  */
 final readonly class CameraPresetDefinition{
 
@@ -45,7 +49,7 @@ final readonly class CameraPresetDefinition{
     private string $parent;
 
     /**
-     * Prefer {@see CameraPresetBuilder}, which also validates the values.
+     * Use {@see CameraPresetBuilder}, which reports a wrong value at the call that passes it.
      *
      * @param string $name The name of the preset, e.g. "myplugin:topdown" (case-insensitive).
      * @param string $parent The name of the parent preset to inherit from, or an empty string for none.
@@ -73,7 +77,11 @@ final readonly class CameraPresetDefinition{
      *                                             (Bedrock 1.26.60+).
      * @param ?Vector2 $startingRotation Starting rotation as (pitch, yaw) (Bedrock 1.26.60+).
      *
-     * @throws \InvalidArgumentException If the name is empty.
+     * @throws \InvalidArgumentException If the name is empty, a number is NaN or infinite, the pitch is outside of -90
+     *                                   to 90, or the rotation speed, the radius or the block listening radius is
+     *                                   negative.
+     *
+     * @internal Create definitions with {@see CameraPresetBuilder}.
      */
     public function __construct(
         string $name,
@@ -103,6 +111,29 @@ final readonly class CameraPresetDefinition{
     ){
         $this->name = RegistryNames::require($name, "camera preset");
         $this->parent = RegistryNames::normalize($parent);
+
+        foreach(["x" => $x, "y" => $y, "z" => $z, "yaw" => $yaw, "yaw limit minimum" => $yawLimitMin,
+            "yaw limit maximum" => $yawLimitMax] as $label => $value){
+            if($value !== null){
+                CameraValueGuard::finite($value, "Camera preset $label");
+            }
+        }
+        if($pitch !== null){
+            CameraValueGuard::range($pitch, -90.0, 90.0, "Camera preset pitch");
+        }
+        foreach(["rotation speed" => $rotationSpeed, "block listening radius" => $blockListeningRadius,
+            "radius" => $radius] as $label => $value){
+            if($value !== null){
+                CameraValueGuard::nonNegative($value, "Camera preset $label");
+            }
+        }
+        foreach(["horizontal rotation limit" => $horizontalRotationLimit,
+            "vertical rotation limit" => $verticalRotationLimit, "view offset" => $viewOffset,
+            "entity offset" => $entityOffset, "starting rotation" => $startingRotation] as $label => $vector){
+            if($vector !== null){
+                CameraValueGuard::finiteVector($vector, "Camera preset $label");
+            }
+        }
     }
 
     /**

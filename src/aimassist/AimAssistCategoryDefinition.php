@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\utils\CameraValueGuard;
 use kim\present\cameraapi\utils\RegistryNames;
 
 /**
@@ -34,13 +35,15 @@ use kim\present\cameraapi\utils\RegistryNames;
  *
  * An immutable value object that is registered in {@see AimAssistCategoryRegistry::register()}. The name is
  * normalized to lowercase. Use {@see AimAssistCategoryBuilder} to create one.
+ *
+ * The constructor checks the same rules as the builder, so a definition is valid however it was created.
  */
 final readonly class AimAssistCategoryDefinition{
 
     private string $name;
 
     /**
-     * Prefer {@see AimAssistCategoryBuilder}, which also validates the values.
+     * Use {@see AimAssistCategoryBuilder}, which reports a wrong value at the call that passes it.
      *
      * @param string                $name                  Name of the category, e.g. "myplugin:bosses"
      *                                                     (case-insensitive).
@@ -54,7 +57,10 @@ final readonly class AimAssistCategoryDefinition{
      * @param int|null              $defaultEntityPriority Priority of entities that are not listed.
      * @param int|null              $defaultBlockPriority  Priority of blocks that are not listed.
      *
-     * @throws \InvalidArgumentException If the name is empty.
+     * @throws \InvalidArgumentException If the name or an identifier is empty, or a priority does not fit a signed
+     *                                   32-bit integer.
+     *
+     * @internal Create definitions with {@see AimAssistCategoryBuilder}.
      */
     public function __construct(
         string $name,
@@ -66,6 +72,20 @@ final readonly class AimAssistCategoryDefinition{
         private ?int $defaultBlockPriority = null
     ){
         $this->name = RegistryNames::require($name, "aim assist category");
+        foreach(["entity" => $entities, "block" => $blocks, "block tag" => $blockTags,
+            "entity type family" => $entityTypeFamilies] as $label => $priorities){
+            foreach($priorities as $identifier => $priority){
+                // PHP turns numeric string keys into integers
+                CameraValueGuard::identifier((string) $identifier, "The $label identifier of an aim assist category");
+                CameraValueGuard::int32($priority, "The priority of the $label \"$identifier\"");
+            }
+        }
+        if($defaultEntityPriority !== null){
+            CameraValueGuard::int32($defaultEntityPriority, "Default entity priority");
+        }
+        if($defaultBlockPriority !== null){
+            CameraValueGuard::int32($defaultBlockPriority, "Default block priority");
+        }
     }
 
     /**

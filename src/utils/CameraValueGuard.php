@@ -174,6 +174,24 @@ final class CameraValueGuard{
         return $value;
     }
 
+    /**
+     * Requires an identifier (a block, an entity, an item, a tag) that is not empty or only whitespace.
+     *
+     * @param string $value The identifier to check.
+     * @param string $label A short description of the identifier for the error message (e.g. "The entity
+     *                      identifier of an aim assist category").
+     *
+     * @return string The same identifier.
+     *
+     * @throws \InvalidArgumentException If the identifier is empty.
+     */
+    public static function identifier(string $value, string $label) : string{
+        if(trim($value) === ""){
+            throw new \InvalidArgumentException("$label must not be empty");
+        }
+        return $value;
+    }
+
     private static function format(float $value) : string{
         return is_nan($value) ? "NaN" : (string) $value;
     }

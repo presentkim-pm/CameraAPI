@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\utils\CameraValueGuard;
 use kim\present\cameraapi\utils\RegistryNames;
 
 /**
@@ -34,6 +35,8 @@ use kim\present\cameraapi\utils\RegistryNames;
  *
  * An immutable value object that is registered in {@see AimAssistPresetRegistry::register()}. The name and the
  * category names are normalized to lowercase. Use {@see AimAssistPresetBuilder} to create one.
+ *
+ * The constructor checks the same rules as the builder, so a definition is valid however it was created.
  */
 final readonly class AimAssistPresetDefinition{
 
@@ -44,7 +47,7 @@ final readonly class AimAssistPresetDefinition{
     private ?string $defaultHandSettings;
 
     /**
-     * Prefer {@see AimAssistPresetBuilder}, which also validates the values.
+     * Use {@see AimAssistPresetBuilder}, which reports a wrong value at the call that passes it.
      *
      * @param string               $name                        Name of the preset, e.g. "myplugin:bosses"
      *                                                          (case-insensitive).
@@ -57,7 +60,9 @@ final readonly class AimAssistPresetDefinition{
      * @param string|null          $defaultItemSettings         Category of items that are not listed.
      * @param string|null          $defaultHandSettings         Category of the empty hand.
      *
-     * @throws \InvalidArgumentException If the name is empty.
+     * @throws \InvalidArgumentException If the name, an identifier or a category name is empty.
+     *
+     * @internal Create definitions with {@see AimAssistPresetBuilder}.
      */
     public function __construct(
         string $name,
@@ -71,16 +76,25 @@ final readonly class AimAssistPresetDefinition{
         ?string $defaultHandSettings = null
     ){
         $this->name = RegistryNames::require($name, "aim assist preset");
-        $this->itemSettings = array_map(
-            static fn(string $category) : string => RegistryNames::normalize($category),
-            $itemSettings
-        );
+        foreach(["block" => $exclusionBlocks, "entity" => $exclusionEntities, "block tag" => $exclusionBlockTags,
+            "entity type family" => $exclusionEntityTypeFamilies, "item" => $liquidTargetingList] as $label => $list){
+            foreach($list as $identifier){
+                CameraValueGuard::identifier($identifier, "The $label identifier of an aim assist preset");
+            }
+        }
+        $categories = [];
+        foreach($itemSettings as $item => $category){
+            // PHP turns numeric string keys into integers
+            CameraValueGuard::identifier((string) $item, "The item identifier of an aim assist preset");
+            $categories[$item] = RegistryNames::require($category, "aim assist preset category");
+        }
+        $this->itemSettings = $categories;
         $this->defaultItemSettings = $defaultItemSettings === null
             ? null
-            : RegistryNames::normalize($defaultItemSettings);
+            : RegistryNames::require($defaultItemSettings, "aim assist preset category");
         $this->defaultHandSettings = $defaultHandSettings === null
             ? null
-            : RegistryNames::normalize($defaultHandSettings);
+            : RegistryNames::require($defaultHandSettings, "aim assist preset category");
     }
 
     /**

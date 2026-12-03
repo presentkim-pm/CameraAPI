@@ -27,6 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\utils\CameraValueGuard;
+
 /**
  * A fluent builder for {@see AimAssistPresetDefinition}.
  *
@@ -183,10 +185,7 @@ final class AimAssistPresetBuilder{
     }
 
     private static function identifier(string $identifier, string $label) : string{
-        if(trim($identifier) === ""){
-            throw new \InvalidArgumentException("The $label identifier of an aim assist preset must not be empty");
-        }
-        return $identifier;
+        return CameraValueGuard::identifier($identifier, "The $label identifier of an aim assist preset");
     }
 
     /**

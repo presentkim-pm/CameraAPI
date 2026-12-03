@@ -159,10 +159,7 @@ final class AimAssistCategoryBuilder{
     }
 
     private static function identifier(string $identifier, string $label) : string{
-        if(trim($identifier) === ""){
-            throw new \InvalidArgumentException("The $label identifier of an aim assist category must not be empty");
-        }
-        return $identifier;
+        return CameraValueGuard::identifier($identifier, "The $label identifier of an aim assist category");
     }
 
     /**

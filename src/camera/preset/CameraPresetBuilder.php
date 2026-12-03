@@ -159,14 +159,14 @@ final class CameraPresetBuilder{
     /**
      * Pitch (vertical rotation) of the camera.
      *
-     * @param ?float $pitch
+     * @param ?float $pitch Degrees from -90 (up) to 90 (down); null to inherit it.
      *
      * @return self
      *
-     * @throws \InvalidArgumentException If the value is NaN or infinite.
+     * @throws \InvalidArgumentException If the value is outside of -90 to 90, NaN or infinite.
      */
     public function pitch(?float $pitch) : self{
-        $this->pitch = $pitch === null ? null : CameraValueGuard::finite($pitch, "Camera preset pitch");
+        $this->pitch = $pitch === null ? null : CameraValueGuard::range($pitch, -90.0, 90.0, "Camera preset pitch");
         return $this;
     }
 

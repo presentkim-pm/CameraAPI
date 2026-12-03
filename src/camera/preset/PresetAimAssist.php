@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\camera\preset;
 
 use kim\present\cameraapi\type\AimAssistTargetMode;
 use kim\present\cameraapi\utils\CameraValueGuard;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 
 /**
@@ -38,21 +39,25 @@ use pocketmine\math\Vector2;
  */
 final readonly class PresetAimAssist{
 
+    private ?string $presetId;
+
     /**
-     * @param string|null           $presetId   Identifier of an aim assist preset registered in
-     *                                          {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry}.
+     * @param string|null           $presetId   Name of an aim assist preset registered in
+     *                                          {@see \kim\present\cameraapi\aimassist\AimAssistPresetRegistry}
+     *                                          (case-insensitive, stored in lowercase).
      * @param AimAssistTargetMode|null $targetMode How the target is chosen.
      * @param Vector2|null          $viewAngle  Horizontal and vertical view angle in degrees.
      * @param float|null            $distance   Distance in blocks.
      *
-     * @throws \InvalidArgumentException If the view angle or the distance is NaN or infinite.
+     * @throws \InvalidArgumentException If the name is empty, or the view angle or the distance is NaN or infinite.
      */
     public function __construct(
-        private ?string $presetId = null,
+        ?string $presetId = null,
         private ?AimAssistTargetMode $targetMode = null,
         private ?Vector2 $viewAngle = null,
         private ?float $distance = null
     ){
+        $this->presetId = $presetId === null ? null : RegistryNames::require($presetId, "aim assist preset");
         if($viewAngle !== null){
             CameraValueGuard::finite($viewAngle->x, "Camera preset aim assist view angle");
             CameraValueGuard::finite($viewAngle->y, "Camera preset aim assist view angle");

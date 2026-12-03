@@ -317,7 +317,7 @@ final class CameraTimeline{
         $session->getRun()?->end(CameraTimelineStopEvent::REASON_REPLACED);
 
         $run = new TimelineRun($session, $this, $plan);
-        $session->setRun($run);
+        $session->trackRun($run);
         $run->begin();
         return $run;
     }

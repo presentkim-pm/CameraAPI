@@ -150,7 +150,7 @@ final class Main extends PluginBase implements Listener{
             return;
         }
 
-        Camera::of($player)->setClientAimAssistAllowed($packet->getAllowAimAssist());
+        Camera::of($player)->recordClientAimAssistAllowed($packet->getAllowAimAssist());
         (new CameraAimAssistToggleEvent(
             $player,
             $packet->getPresetId(),

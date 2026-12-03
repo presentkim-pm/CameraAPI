@@ -167,7 +167,7 @@ and nothing replaces them for plugins. Use the commands, the registries' `regist
 | `AimAssistPresetRegistry::getPresetIndex()`, `getCategoryIndex()` (now `AimAssistPresetRegistry::getIndex()`, `AimAssistCategoryRegistry::getIndex()`) | `@internal`: positions in the packet; `CameraAimAssistPriority` looks them up |
 | `AimAssistPresetRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` (now in `AimAssistSync`) | `@internal`: presets are sent on registration and on join |
 | `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()`, `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` | `@internal`: use names |
-| `CameraSession::sendPacket()`, `setFogStack()`, `setHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()`, `setRun()`, `clearRun()` | `@internal`: use `apply()` |
+| `CameraSession::sendPacket()`, `setFogStack()`, `setHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()`, `setRun()`, `clearRun()` | `@internal`: use `apply()`. The state recorders are renamed so they are not mistaken for setters: `recordFogStack()`, `recordHud()`, `recordClientAimAssistAllowed()`, `trackRun()`, `untrackRun()` |
 | `TimelineRun::end()`, `begin()`; `CameraTimeline::getNext()`, `toTicks()` | `@internal` |
 | `CameraMarkerRegistry::track()`, `untrack()`, `closeAll()`; `CameraMarkerEntity` | `@internal`: use `CameraMarker` |
 

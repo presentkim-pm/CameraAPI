@@ -40,6 +40,7 @@ use kim\present\cameraapi\command\CameraSet;
 use kim\present\cameraapi\command\CameraShake;
 use kim\present\cameraapi\command\CameraTarget;
 use kim\present\cameraapi\hud\HudPresetRegistry;
+use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\type\ControlScheme;
 use kim\present\cameraapi\type\EaseType;
@@ -77,6 +78,20 @@ final class SessionStateTest extends PacketTestCase{
             return true;
         });
         return $networkSession;
+    }
+
+    public function testTheSessionHasNoSetters() : void{
+        $setters = [];
+        foreach((new \ReflectionClass(CameraSession::class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method){
+            if(str_starts_with($method->getName(), "set")){
+                $setters[] = $method->getName();
+            }
+        }
+        self::assertSame([], $setters, "state is changed by commands; internal recorders are named record*/track*");
+        foreach(["recordHud", "recordFogStack", "recordClientAimAssistAllowed", "trackRun", "untrackRun"] as $name){
+            $method = new \ReflectionMethod(CameraSession::class, $name);
+            self::assertStringContainsString("@internal", (string) $method->getDocComment());
+        }
     }
 
     public function testCreateSessionKeepsTheExistingSession() : void{

@@ -125,6 +125,6 @@ final readonly class CameraHud implements CameraCommand{
                 HudVisibility::RESET
             ));
         }
-        $session->setHud($name, $visible);
+        $session->recordHud($name, $visible);
     }
 }

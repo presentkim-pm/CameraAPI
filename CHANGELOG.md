@@ -54,7 +54,9 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only
   makes public for its own classes (among them `AimAssistPresetRegistry::getIndex()` and `AimAssistCategoryRegistry::getIndex()`, the
   `sendTo()` / `sendToAll()` / packet methods of the registries, `CameraMarkerEntity` and `CameraMarkerRegistry::closeAll()`).
-  `@internal` code is not covered by semantic versioning.
+  `@internal` code is not covered by semantic versioning. The internal state recorders of `CameraSession` are named
+  `record*()` / `track*()` (`recordHud()`, `recordFogStack()`, `recordClientAimAssistAllowed()`, `trackRun()`,
+  `untrackRun()`) so they are not mistaken for setters next to the public getters.
 
 ### ✨ Features
 - Commands can be created once and applied to any number of sessions and timelines. `CameraCommand::getRequirements()`

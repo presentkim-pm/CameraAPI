@@ -62,6 +62,9 @@ use pocketmine\player\Player;
  * undone ({@see self::reset()}).
  *
  * Get a session with {@see \kim\present\cameraapi\Camera::of()}.
+ *
+ * The state of a session is only changed by the commands. The `record*()` and `track*()` methods that the commands call
+ * are `@internal`; the session has no setters.
  */
 final class CameraSession{
 
@@ -141,7 +144,7 @@ final class CameraSession{
      *
      * @internal Called by {@see \kim\present\cameraapi\command\CameraFog}.
      */
-    public function setFogStack(array $fogStack) : void{
+    public function recordFogStack(array $fogStack) : void{
         $this->fogStack = $fogStack;
     }
 
@@ -155,7 +158,7 @@ final class CameraSession{
     /**
      * @internal Called when the client reports a change of its aim assist setting.
      */
-    public function setClientAimAssistAllowed(bool $allowed) : void{
+    public function recordClientAimAssistAllowed(bool $allowed) : void{
         $this->clientAimAssistAllowed = $allowed;
     }
 
@@ -403,7 +406,7 @@ final class CameraSession{
      *
      * @internal Called by {@see CameraHud}.
      */
-    public function setHud(?string $name, array $elements) : void{
+    public function recordHud(?string $name, array $elements) : void{
         $this->hudName = $name;
         $this->hudElements = $elements;
     }
@@ -478,14 +481,14 @@ final class CameraSession{
     /**
      * @internal Called by {@see \kim\present\cameraapi\timeline\CameraTimeline::play()}.
      */
-    public function setRun(TimelineRun $run) : void{
+    public function trackRun(TimelineRun $run) : void{
         $this->run = $run;
     }
 
     /**
      * @internal Called by {@see TimelineRun} when it ends.
      */
-    public function clearRun(TimelineRun $run) : void{
+    public function untrackRun(TimelineRun $run) : void{
         if($this->run === $run){
             $this->run = null;
         }

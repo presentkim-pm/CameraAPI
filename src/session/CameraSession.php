@@ -240,7 +240,9 @@ final class CameraSession{
      * facing position replace each other). A different preset, a default `set` ({@see CameraSet::asDefault()}) and a
      * clear start the pose from scratch. A spline is not sent again, and neither is the `set` that came before it:
      * after a spline the camera is left alone instead of jumping to the default position of the `minecraft:free`
-     * preset. A fade and a shake are not repeated.
+     * preset. A target or an attachment is sent again only if its entity is in the world of the player, otherwise
+     * the session forgets it. A fade and a shake are not
+     * repeated.
      *
      * @return self
      */

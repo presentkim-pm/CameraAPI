@@ -398,6 +398,51 @@ final class SessionStateTest extends PacketTestCase{
         self::assertTrue($this->reappliedSet()->isIgnoringStartingValuesComponent());
     }
 
+    public function testReapplySendsTheTargetAndTheAttachmentOnlyForEntitiesInTheWorldOfThePlayer() : void{
+        $this->entitiesInWorld = [5, 9];
+        $this->session->apply(CameraTarget::entity(5), CameraAttach::entity(9));
+        $this->drain();
+
+        $this->session->reapply();
+        $sent = $this->drain();
+        self::assertCount(2, $sent);
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
+        self::assertSame(5, $sent[0]->getTarget()?->getActorUniqueId());
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[1]);
+        self::assertSame(9, $sent[1]->getAttachToEntity());
+        self::assertSame(5, $this->session->getTargetEntityId());
+        self::assertSame(9, $this->session->getAttachedEntityId());
+    }
+
+    public function testReapplyDropsATargetAndAnAttachmentWhoseEntityIsGone() : void{
+        $this->entitiesInWorld = [5, 9];
+        $this->session->apply(CameraTarget::entity(5), CameraAttach::entity(9), CameraFov::set(70.0));
+        $this->drain();
+
+        // The target died and the attached entity is in another world now
+        $this->entitiesInWorld = [];
+        $this->session->reapply();
+        $sent = $this->drain();
+        self::assertCount(1, $sent, "only the FOV is sent again");
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
+        self::assertNotNull($sent[0]->getFieldOfView());
+        self::assertNull($this->session->getTargetEntityId(), "the tracking is dropped");
+        self::assertNull($this->session->getAttachedEntityId());
+
+        // So they stay gone, even if the entity ID is used again later
+        $this->entitiesInWorld = [5, 9];
+        $this->session->reapply();
+        self::assertCount(1, $this->drain());
+
+        // And reset() has nothing to detach
+        $this->session->reset();
+        self::assertSame([], array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraInstructionPacket &&
+                ($pk->getDetachFromEntity() === true || $pk->getRemoveTarget() === true)
+        ));
+    }
+
     public function testResetRestoresTheDefaultControlScheme() : void{
         $this->session->apply(CameraControlScheme::of(ControlScheme::CAMERA_RELATIVE));
         self::assertSame(ControlScheme::CAMERA_RELATIVE, $this->session->getControlScheme());

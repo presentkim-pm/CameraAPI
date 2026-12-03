@@ -31,11 +31,13 @@ use kim\present\cameraapi\session\CameraSession;
 use pmmp\encoding\ByteBufferReader;
 use pmmp\encoding\ByteBufferWriter;
 use PHPUnit\Framework\TestCase;
+use pocketmine\entity\Entity;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\DataPacket;
 use pocketmine\player\Player;
 use pocketmine\Server;
+use pocketmine\world\World;
 
 /**
  * Base class that provides a camera session backed by a stub player, which records every packet sent to it, and
@@ -48,6 +50,9 @@ abstract class PacketTestCase extends TestCase{
 
     protected Player $player;
     protected CameraSession $session;
+
+    /** @var list<int> IDs of the entities that exist in the world of the player. */
+    protected array $entitiesInWorld = [];
 
     protected function tearDown() : void{
         $this->setOnlinePlayers([]);
@@ -81,7 +86,13 @@ abstract class PacketTestCase extends TestCase{
             return true;
         });
 
-        $this->player = StubPlayer::create($networkSession);
+        $player = StubPlayer::create($networkSession);
+        $world = $this->createStub(World::class);
+        $world->method("getEntity")->willReturnCallback(
+            fn(int $id) : ?Entity => in_array($id, $this->entitiesInWorld, true) ? StubEntity::create() : null
+        );
+        $player->setWorld($world);
+        $this->player = $player;
 
         $this->session = new CameraSession($this->player);
     }

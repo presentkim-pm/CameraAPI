@@ -336,6 +336,14 @@ final class CameraSessionInternals{
     }
 
     /**
+     * Whether an entity exists in the world the player is in.
+     */
+    private function isInWorldOfPlayer(int $entityId) : bool{
+        $player = $this->session->getPlayer();
+        return $player !== null && $player->getWorld()->getEntity($entityId) !== null;
+    }
+
+    /**
      * Sends the remembered state to the client again, see {@see CameraSession::reapply()}.
      */
     public function reapply() : void{
@@ -359,11 +367,22 @@ final class CameraSessionInternals{
                 new CameraFovInstruction($fov->getFieldOfView(), 0.0, $fov->getEaseType(), false)
             ));
         }
+        // An entity that is not in the world of the player any more (it died or was removed, or the player went to
+        // another world) cannot be targeted or ridden: sending it again would leave the camera on nothing, so the
+        // session forgets it instead
         if($this->currentTarget !== null){
-            $this->sendPacket(InstructionPackets::target($this->currentTarget));
+            if($this->isInWorldOfPlayer($this->currentTarget->getActorUniqueId())){
+                $this->sendPacket(InstructionPackets::target($this->currentTarget));
+            }else{
+                $this->currentTarget = null;
+            }
         }
         if($this->attachedEntityId !== null){
-            $this->session->apply(CameraAttach::entity($this->attachedEntityId));
+            if($this->isInWorldOfPlayer($this->attachedEntityId)){
+                $this->session->apply(CameraAttach::entity($this->attachedEntityId));
+            }else{
+                $this->attachedEntityId = null;
+            }
         }
         if($this->currentAimAssist !== null){
             $this->sendPacket($this->currentAimAssist);

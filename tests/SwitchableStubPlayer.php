@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\tests;
 
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\player\Player;
+use pocketmine\world\World;
 
 /**
  * Like {@see StubPlayer}, but its connection state can be chosen, to test sessions of players who left.
@@ -36,6 +37,7 @@ use pocketmine\player\Player;
 final class SwitchableStubPlayer extends Player{
 
     private NetworkSession $stubSession;
+    private ?World $stubWorld = null;
     private bool $connected = true;
 
     public static function create(NetworkSession $networkSession, bool $connected = true) : self{
@@ -51,6 +53,14 @@ final class SwitchableStubPlayer extends Player{
 
     public function isConnected() : bool{
         return $this->connected;
+    }
+
+    public function setWorld(World $world) : void{
+        $this->stubWorld = $world;
+    }
+
+    public function getWorld() : World{
+        return $this->stubWorld ?? throw new \LogicException("This stub player has no world, call setWorld() first");
     }
 
     public function getNetworkSession() : NetworkSession{

@@ -251,6 +251,7 @@ final class PacketEncodingTest extends PacketTestCase{
     }
 
     public function testReapplyEncodesEveryRememberedInstruction() : void{
+        $this->entitiesInWorld = [5, 9];
         $this->session->apply(
             CameraSet::preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(1, 2, 3)),
             CameraFov::set(60.0),

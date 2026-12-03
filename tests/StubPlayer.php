@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\tests;
 
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\player\Player;
+use pocketmine\world\World;
 
 /**
  * A Player that was never constructed (no server, world or network needed), which only knows its network session.
@@ -36,6 +37,7 @@ use pocketmine\player\Player;
 final class StubPlayer extends Player{
 
     private NetworkSession $stubSession;
+    private ?World $stubWorld = null;
 
     public static function create(NetworkSession $networkSession) : self{
         $player = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
@@ -45,6 +47,14 @@ final class StubPlayer extends Player{
 
     public function isConnected() : bool{
         return true;
+    }
+
+    public function setWorld(World $world) : void{
+        $this->stubWorld = $world;
+    }
+
+    public function getWorld() : World{
+        return $this->stubWorld ?? throw new \LogicException("This stub player has no world, call setWorld() first");
     }
 
     public function getNetworkSession() : NetworkSession{

@@ -45,6 +45,10 @@ final class SwitchableStubPlayer extends Player{
         return $player;
     }
 
+    public function setConnected(bool $connected) : void{
+        $this->connected = $connected;
+    }
+
     public function isConnected() : bool{
         return $this->connected;
     }

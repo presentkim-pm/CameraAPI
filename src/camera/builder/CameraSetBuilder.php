@@ -404,6 +404,11 @@ final class CameraSetBuilder{
      * @throws \InvalidArgumentException  If the preset is not registered in {@see CameraPresetRegistry}.
      */
     public function send() : CameraSession{
+        $player = $this->session->getPlayer();
+        if($player === null || !$player->isConnected()){
+            // Nothing can be sent to an offline player, like any other instruction of the session
+            return $this->session;
+        }
         $instruction = $this->build();
         $pk = CameraInstructionPacket::create(
             set: $instruction,

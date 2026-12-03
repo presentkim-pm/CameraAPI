@@ -31,11 +31,13 @@ use kim\present\cameraapi\aimassist\AimAssistBuilder;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\Camera;
+use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\hud\HudPreset;
 use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSessionManager;
 use kim\present\cameraapi\utils\PluginConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
+use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
@@ -109,8 +111,36 @@ final class SessionStateTest extends PacketTestCase{
         $session = Camera::of($player);
 
         // The player quits after the session exists: the stored session is still returned until it is removed
+        $player->setConnected(false);
         self::assertSame($session, Camera::of($player));
         CameraSessionManager::removeSession($player);
+    }
+
+    public function testSetWithRelativePositionToOfflinePlayerSendsNothing() : void{
+        $player = SwitchableStubPlayer::create($this->createStubNetworkSession());
+        $session = Camera::of($player);
+        $player->setConnected(false);
+
+        $result = $session->set()
+                          ->preset(CameraPresetRegistry::PRESET_FREE)
+                          ->positionOffset(new Vector3(0, 1, 0))
+                          ->send();
+
+        self::assertSame($session, $result);
+        self::assertSame([], $this->drain());
+        CameraSessionManager::removeSession($player);
+    }
+
+    public function testRemapCameraPresetFollowsReindexedIds() : void{
+        $this->session->set()->preset(CameraPresetRegistry::PRESET_FREE)->send();
+        $freeId = $this->session->getCurrentSet()?->getPreset();
+        self::assertNotNull($freeId);
+
+        $this->session->remapCameraPreset([$freeId => 42]);
+        self::assertSame(42, $this->session->getCurrentSet()?->getPreset());
+
+        $this->session->remapCameraPreset([42 => null]);
+        self::assertNull($this->session->getCurrentSet());
     }
 
     public function testResetSendsNoUnneededPackets() : void{

@@ -165,7 +165,8 @@ final class CameraSession{
     /**
      * Clears all camera instructions and resets to the default view.
      *
-     * Shorthand for applying {@see CameraClear}.
+     * Shorthand for applying {@see CameraClear}. The FOV and an attachment to an entity stay: take them back with
+     * {@see CameraFov::clear()} and {@see CameraAttach::clear()}.
      *
      * @return self
      */
@@ -189,14 +190,12 @@ final class CameraSession{
      */
     public function reset() : self{
         $this->stop();
-        $hadFov = $this->currentFov !== null;
-        if($this->currentSet !== null || $this->currentTarget !== null || $hadFov){
+        if($this->currentSet !== null || $this->currentTarget !== null){
             $this->clear();
         }
-        if($hadFov){
+        if($this->currentFov !== null){
             // The clear instruction does not reset the FOV on its own
             $this->apply(CameraFov::clear());
-            $this->currentFov = null;
         }
         if($this->attachedEntityId !== null){
             $this->apply(CameraAttach::clear());
@@ -287,8 +286,8 @@ final class CameraSession{
         }
 
         if($pk->getClear() === true){
+            // Like the vanilla /camera clear: the FOV (it has its own fov_clear) and the attachment stay
             $this->currentSet = null;
-            $this->currentFov = null;
             $this->currentTarget = null;
         }
         if($pk->getSet() !== null){
@@ -324,6 +323,9 @@ final class CameraSession{
 
     /**
      * Returns the field of view in degrees that is active on the client, or null if it was not changed.
+     *
+     * {@see CameraClear} does not change it, like the vanilla `/camera clear`: only {@see CameraFov::clear()} (and
+     * {@see reset()}) takes it back.
      */
     public function getFov() : ?float{
         return $this->currentFov?->getFieldOfView();

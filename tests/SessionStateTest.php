@@ -203,6 +203,59 @@ final class SessionStateTest extends PacketTestCase{
         self::assertNull($this->session->getFov());
     }
 
+    public function testClearKeepsTheFovLikeTheVanillaCommand() : void{
+        $this->session->apply(CameraFov::set(90.0), CameraSet::preset(CameraPresetRegistry::PRESET_FREE));
+        $this->drain();
+
+        $this->session->clear();
+        self::assertSame(90.0, $this->session->getFov(), "the client keeps the FOV, so the session must know");
+        self::assertNull($this->session->getCameraPreset());
+
+        // reapply() sends the FOV that the client still has
+        $this->session->reapply();
+        $fovs = array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraInstructionPacket &&
+                $pk->getFieldOfView() !== null && !$pk->getFieldOfView()->getClear()
+        );
+        self::assertCount(1, $fovs);
+    }
+
+    public function testResetAfterClearStillTakesTheFovBack() : void{
+        $this->session->apply(CameraFov::set(90.0), CameraSet::preset(CameraPresetRegistry::PRESET_FREE));
+        $this->session->clear();
+        $this->drain();
+
+        $this->session->reset();
+        $sent = $this->drain();
+        self::assertCount(1, $sent, "the camera is cleared already, only the FOV is left");
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
+        self::assertTrue($sent[0]->getFieldOfView()?->getClear());
+        self::assertNull($this->session->getFov());
+    }
+
+    public function testResetWithOnlyAFovSendsNoClear() : void{
+        $this->session->apply(CameraFov::set(90.0));
+        $this->drain();
+
+        $this->session->reset();
+        $clears = array_filter(
+            $this->drain(),
+            static fn(ClientboundPacket $pk) : bool => $pk instanceof CameraInstructionPacket &&
+                $pk->getClear() === true
+        );
+        self::assertSame([], $clears);
+    }
+
+    public function testClearKeepsTheAttachment() : void{
+        $this->session->apply(CameraAttach::entity(33));
+        $this->session->clear();
+        self::assertSame(33, $this->session->getAttachedEntityId());
+
+        $this->session->apply(CameraAttach::clear());
+        self::assertNull($this->session->getAttachedEntityId());
+    }
+
     public function testResetRestoresTheDefaultControlScheme() : void{
         $this->session->apply(CameraControlScheme::of(ControlScheme::CAMERA_RELATIVE));
         self::assertSame(ControlScheme::CAMERA_RELATIVE, $this->session->getControlScheme());

@@ -80,6 +80,9 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
   gained a duplicate check. `CameraHud::elements()` shows a list of elements without registering a preset.
 
 ### 🐛 Fixes
+- `CameraClear` keeps the FOV in the session state, like the vanilla `/camera clear` keeps it on the client. The session
+  used to forget it, so `reset()` after a clear never sent the FOV reset and `reapply()` did not restore it. An
+  attachment is not removed by `CameraClear` either; only `CameraAttach::clear()` removes it.
 - The session remembers the last `CameraAimAssistPriority`, sends it again with `reapply()` and calculates the positions of
   its preset, category and actor again when an aim assist preset or category is unregistered or replaced; `reset()`
   takes the overrides back.

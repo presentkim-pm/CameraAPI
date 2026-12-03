@@ -32,7 +32,9 @@ use kim\present\cameraapi\session\CameraSession;
 /**
  * Clears all camera instructions and resets the camera to the default view.
  *
- * The field of view is not reset by this; use {@see CameraFov::clear()} for that.
+ * Like the vanilla `/camera clear`, it leaves the field of view (use {@see CameraFov::clear()}) and the attachment to
+ * an entity (use {@see CameraAttach::clear()}) as they are. The session keeps tracking both, so
+ * {@see CameraSession::reapply()} and {@see CameraSession::reset()} still restore or take them back.
  */
 final readonly class CameraClear implements CameraCommand{
 

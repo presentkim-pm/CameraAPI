@@ -49,7 +49,7 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - `CameraTimelinePlayEvent::isReplacingTimeline()` is `getReplacedRun()`. `CameraTimelineStopEvent` and
   `CameraTimelineFinishEvent` expose `getRun()` instead of `getTimeline()` / `getSession()`.
 - `CameraMarker::applyToSession()` is replaced by `CameraMarker::toCommand()`; apply the result with
-  `CameraSession::apply()`. `CameraMarker::getEntity()` is `@internal`. The camera of `toCommand()` is about 1.37 blocks
+  `CameraSession::apply()`. `CameraMarker::getEntity()` is removed. The camera of `toCommand()` is about 1.37 blocks
   higher than in 2.2.0: it sits at the eye height of a player (1.62 blocks), the height `lookAt()` aims from, instead of
   0.25 blocks.
 - A JSON `fov` step with neither `set` nor `clear` throws `\InvalidArgumentException` instead of silently setting 70
@@ -57,8 +57,9 @@ every 2.x name with its replacement. Everything that 2.2.0 fixed or validates st
 - `CameraSessionManager` is `@internal`, like `ProtocolConverter`, `TimelinePlan` and every method that CameraAPI only
   makes public for its own classes (among them the `getIndex()` methods of the aim assist registries, `RegistrySync`, the
   `sendTo()` / `sendToAll()` / packet methods of the registries, `CameraMarkerEntity` and `CameraMarkerRegistry::closeAll()`).
-  `@internal` code is not covered by semantic versioning. The internal state recorders of `CameraSession` are named
-  `record*()` / `track*()` so they are not mistaken for setters next to the public getters.
+  `@internal` code is not covered by semantic versioning. The internal methods of `CameraSession` (`sendPacket()`,
+  `record*()`, `trackRun()`, ...) are in `CameraSessionInternals`, reached with `CameraSession::internals()`, so they
+  do not show next to the public getters.
 
 ### ✨ Features
 - Commands can be created once and applied to any number of sessions and timelines. `CameraCommand::getRequirements()`

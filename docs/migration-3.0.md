@@ -61,7 +61,7 @@ Camera::of($player)->apply(
 | `$s->spline()->time()->ease()->addPoint()->addRotation()->addProgress()->send()` | `CameraSpline::create($first, $second)->time()->ease()->point()->rotation()->progress()` (still deprecated; `create()` takes the 2 points it needs) |
 | `$s->getCurrentSet()`, `getCurrentFov()`, `getCurrentTarget()` | `getCameraPreset()`, `getFov()`, `getTargetEntityId()` |
 | `$s->getCurrentHud()`, `getCurrentControlScheme()`, `getCurrentAimAssist()` | `getHud()` (and `getVisibleHudElements()`), `getControlScheme()`, `getAimAssistPreset()` |
-| `$s->sendPacket($pk)` | removed from the API (`@internal`): use `apply()` |
+| `$s->sendPacket($pk)` | removed from the API (`CameraSessionInternals`, `@internal`): use `apply()` |
 | `CameraSessionManager` | `@internal` |
 | classes in `camera\builder` (`CameraSetBuilder`, ...), `ControlSchemeBuilder`, `AimAssistBuilder`, `AimAssistActorPriorityBuilder`, `HudPresetBuilder` | removed; see the command classes |
 | `CameraValueGuard`, `RelativeOffset` (`camera\builder`) | moved to `utils\CameraValueGuard` and `command\RelativeOffset`, both `@internal` |
@@ -175,7 +175,7 @@ and nothing replaces them for plugins. Use the commands, the registries' `regist
 | `AimAssistPresetRegistry::getPresetIndex()`, `getCategoryIndex()` | `AimAssistPresetRegistry::getIndex()`, `AimAssistCategoryRegistry::getIndex()`, `@internal`: positions in the packet; `CameraAimAssistPriority` looks them up |
 | `AimAssistPresetRegistry::createCameraAimAssistPresetsPacket()`, `sendToAll()`, `sendTo()` | `RegistrySync` (`@internal`): presets are sent on registration and on join |
 | `CameraPresetRegistry::getNetworkId()` (was `getIdByName()`), `getNameByNetworkId()` | `@internal`: use names. `createCameraPresetsPacket()`, `sendToAll()`, `sendTo()` and `init()` moved to `RegistrySync` (`@internal`) |
-| `CameraSession::sendPacket()`, `setFogStack()`, `setCurrentHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()` | `@internal`: use `apply()`. The state recorders are renamed so they are not mistaken for setters: `recordFogStack()`, `recordHud()`, `recordClientAimAssistAllowed()` |
+| `CameraSession::sendPacket()`, `setFogStack()`, `setCurrentHud()`, `clearAimAssist()`, `setClientAimAssistAllowed()`, `remapCameraPreset()` | `CameraSessionInternals` (`@internal`, `CameraSession::internals()`): use `apply()`. The state recorders are renamed so they are not mistaken for setters: `recordFogStack()`, `recordHud()`, `recordClientAimAssistAllowed()` |
 | `TimelineRun::end()`, `begin()`; `CameraTimeline::getNext()`, `toTicks()` | `@internal` |
 | `CameraMarkerRegistry::track()`, `untrack()`, `closeAll()`; `CameraMarkerEntity` | `@internal`: use `CameraMarker` |
 

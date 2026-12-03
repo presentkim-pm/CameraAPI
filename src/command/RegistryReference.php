@@ -31,6 +31,7 @@ use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\hud\HudPresetRegistry;
+use kim\present\cameraapi\utils\RegistryNames;
 
 /**
  * A reference to an entry of one of the registries, returned by {@see CameraCommand::getRequirements()}.
@@ -45,56 +46,49 @@ final readonly class RegistryReference{
     /**
      * Creates a reference to a camera preset of {@see CameraPresetRegistry}.
      *
-     * @param string $name Name of the entry; it is not looked up here.
+     * @param string $name Name of the entry (case-insensitive); it is not looked up here.
      *
      * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function cameraPreset(string $name) : self{
-        return new self(RegistryKind::CAMERA_PRESET, self::requireName($name, "camera preset"));
+        return new self(RegistryKind::CAMERA_PRESET, RegistryNames::require($name, "camera preset"));
     }
 
     /**
      * Creates a reference to an aim assist preset of {@see AimAssistPresetRegistry}.
      *
-     * @param string $name Name of the entry; it is not looked up here.
+     * @param string $name Name of the entry (case-insensitive); it is not looked up here.
      *
      * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function aimAssistPreset(string $name) : self{
-        return new self(RegistryKind::AIM_ASSIST_PRESET, self::requireName($name, "aim assist preset"));
+        return new self(RegistryKind::AIM_ASSIST_PRESET, RegistryNames::require($name, "aim assist preset"));
     }
 
     /**
      * Creates a reference to an aim assist category of {@see AimAssistCategoryRegistry}.
      *
-     * @param string $name Name of the entry; it is not looked up here.
+     * @param string $name Name of the entry (case-insensitive); it is not looked up here.
      *
      * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function aimAssistCategory(string $name) : self{
-        return new self(RegistryKind::AIM_ASSIST_CATEGORY, self::requireName($name, "aim assist category"));
+        return new self(RegistryKind::AIM_ASSIST_CATEGORY, RegistryNames::require($name, "aim assist category"));
     }
 
     /**
      * Creates a reference to a HUD preset of {@see HudPresetRegistry}.
      *
-     * @param string $name Name of the entry; it is not looked up here.
+     * @param string $name Name of the entry (case-insensitive); it is not looked up here.
      *
      * @return self The reference.
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function hudPreset(string $name) : self{
-        return new self(RegistryKind::HUD_PRESET, self::requireName($name, "HUD preset"));
-    }
-
-    private static function requireName(string $name, string $label) : string{
-        if(trim($name) === ""){
-            throw new \InvalidArgumentException("The $label name must not be empty");
-        }
-        return $name;
+        return new self(RegistryKind::HUD_PRESET, RegistryNames::require($name, "HUD preset"));
     }
 
     /**
@@ -107,7 +101,7 @@ final readonly class RegistryReference{
     }
 
     /**
-     * Returns the name as it was given (the registries compare names case-insensitively).
+     * Returns the normalized name (lowercase, without surrounding whitespace), like the registries use it.
      */
     public function getName() : string{
         return $this->name;

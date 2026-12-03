@@ -27,6 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\utils\RegistryNames;
+
 /**
  * An aim assist preset: what the aim assist targets and ignores, and which category applies to which item.
  *
@@ -68,17 +70,17 @@ final readonly class AimAssistPresetDefinition{
         ?string $defaultItemSettings = null,
         ?string $defaultHandSettings = null
     ){
-        $normalized = strtolower(trim($name));
-        if($normalized === ""){
-            throw new \InvalidArgumentException("An aim assist preset needs a name");
-        }
-        $this->name = $normalized;
+        $this->name = RegistryNames::require($name, "aim assist preset");
         $this->itemSettings = array_map(
-            static fn(string $category) : string => strtolower(trim($category)),
+            static fn(string $category) : string => RegistryNames::normalize($category),
             $itemSettings
         );
-        $this->defaultItemSettings = $defaultItemSettings === null ? null : strtolower(trim($defaultItemSettings));
-        $this->defaultHandSettings = $defaultHandSettings === null ? null : strtolower(trim($defaultHandSettings));
+        $this->defaultItemSettings = $defaultItemSettings === null
+            ? null
+            : RegistryNames::normalize($defaultItemSettings);
+        $this->defaultHandSettings = $defaultHandSettings === null
+            ? null
+            : RegistryNames::normalize($defaultHandSettings);
     }
 
     /**

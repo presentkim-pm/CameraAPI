@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\tests;
 
+use kim\present\cameraapi\camera\preset\CameraPresetDefinition;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraAimAssist;
 use kim\present\cameraapi\command\CameraAimAssistPriority;
@@ -245,11 +246,26 @@ final class CameraCommandTest extends PacketTestCase{
         self::assertSame("minecraft:free", $other->getCameraPreset());
     }
 
+    public function testNamesAreNormalizedByEveryFactoryTheSameWay() : void{
+        self::assertSame("a:b", CameraSet::preset(" A:B ")->getRequirements()[0]->getName());
+        self::assertSame("a:b", CameraAimAssist::preset(" A:B ")->getRequirements()[0]->getName());
+        self::assertSame("a:b", CameraHud::preset(" A:B ")->getRequirements()[0]->getName());
+        self::assertSame("a:b", RegistryReference::cameraPreset(" A:B ")->getName());
+        self::assertSame("a:b", RegistryReference::aimAssistCategory("A:B ")->getName());
+
+        $priority = CameraAimAssistPriority::create()->withActor(" P:Q ", " C:D ", "minecraft:zombie", 1);
+        self::assertSame("p:q", $priority->getRequirements()[0]->getName());
+        self::assertSame("c:d", $priority->getRequirements()[1]->getName());
+
+        self::assertSame("a:b", (new CameraPresetDefinition(" A:B ", " P:Q "))->getName());
+        self::assertSame("p:q", (new CameraPresetDefinition(" A:B ", " P:Q "))->getParent());
+    }
+
     public function testRequirements() : void{
         $references = CameraSet::preset("Cameraapi_Test:Shot")->getRequirements();
         self::assertCount(1, $references);
         self::assertSame(RegistryKind::CAMERA_PRESET, $references[0]->getKind());
-        self::assertSame("Cameraapi_Test:Shot", $references[0]->getName());
+        self::assertSame("cameraapi_test:shot", $references[0]->getName());
         self::assertFalse($references[0]->isRegistered());
 
         self::assertSame([], CameraFade::create()->getRequirements());
@@ -397,6 +413,12 @@ final class CameraCommandTest extends PacketTestCase{
             "infinite shake duration" => [static fn() => CameraShake::start(0.5, INF)],
             "negative shake duration" => [static fn() => CameraShake::start(0.5, -1.0)],
             "empty fog id" => [static fn() => CameraFog::push("")],
+            "blank fog id" => [static fn() => CameraFog::push("  ")],
+            "empty id of the fog layer" => [static fn() => CameraFog::push("minecraft:fog_hell", "")],
+            "empty id of the fog layer to remove" => [static fn() => CameraFog::remove("")],
+            "blank id of the fog layer to remove" => [static fn() => CameraFog::remove(" ")],
+            "blank camera preset" => [static fn() => CameraSet::preset("  ")],
+            "blank aim assist preset" => [static fn() => CameraAimAssist::preset("  ")],
             "empty hud preset" => [static fn() => CameraHud::preset("")],
             "aim assist view angle below the minimum" => [
                 static fn() => CameraAimAssist::clear()->viewAngle(5.0, 50.0)

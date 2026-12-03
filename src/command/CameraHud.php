@@ -31,6 +31,7 @@ use kim\present\cameraapi\hud\HudPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\HudElement;
 use kim\present\cameraapi\type\ProtocolConverter;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\network\mcpe\protocol\SetHudPacket;
 use pocketmine\network\mcpe\protocol\types\hud\HudVisibility;
 
@@ -61,10 +62,7 @@ final readonly class CameraHud implements CameraCommand{
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function preset(string $preset) : self{
-        if(trim($preset) === ""){
-            throw new \InvalidArgumentException("The HUD preset name must not be empty");
-        }
-        return new self($preset, []);
+        return new self(RegistryNames::require($preset, "HUD preset"), []);
     }
 
     /**

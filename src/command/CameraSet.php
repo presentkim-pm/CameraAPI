@@ -32,6 +32,7 @@ use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\EaseType;
 use kim\present\cameraapi\type\ProtocolConverter;
 use kim\present\cameraapi\utils\CameraValueGuard;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
@@ -88,10 +89,18 @@ final readonly class CameraSet implements CameraCommand{
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function preset(string $preset) : self{
-        if(trim($preset) === ""){
-            throw new \InvalidArgumentException("The camera preset name must not be empty");
-        }
-        return new self($preset, null, null, null, null, 0.0, null, null, null, false);
+        return new self(
+            RegistryNames::require($preset, "camera preset"),
+            null,
+            null,
+            null,
+            null,
+            0.0,
+            null,
+            null,
+            null,
+            false
+        );
     }
 
     /**

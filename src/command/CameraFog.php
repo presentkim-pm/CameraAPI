@@ -60,13 +60,14 @@ final readonly class CameraFog implements CameraCommand{
      *                                    ID.
      *
      * @return self
-     * @throws \InvalidArgumentException If the fog ID is empty.
+     * @throws \InvalidArgumentException If the fog ID or the ID to remove it with is empty.
      */
     public static function push(string $fogId, ?string $userProvidedId = null) : self{
-        if($fogId === ""){
-            throw new \InvalidArgumentException("The fog ID must not be empty");
-        }
-        return new self(self::PUSH, $fogId, $userProvidedId ?? $fogId);
+        return new self(
+            self::PUSH,
+            self::requireId($fogId, "The fog ID"),
+            self::requireId($userProvidedId ?? $fogId, "The ID of the fog layer")
+        );
     }
 
     /**
@@ -75,9 +76,20 @@ final readonly class CameraFog implements CameraCommand{
      * @param string $userProvidedId The ID the layer was pushed with.
      *
      * @return self
+     * @throws \InvalidArgumentException If the ID is empty.
      */
     public static function remove(string $userProvidedId) : self{
-        return new self(self::REMOVE, "", $userProvidedId);
+        return new self(self::REMOVE, "", self::requireId($userProvidedId, "The ID of the fog layer to remove"));
+    }
+
+    /**
+     * @throws \InvalidArgumentException If the ID is empty or only whitespace.
+     */
+    private static function requireId(string $id, string $label) : string{
+        if(trim($id) === ""){
+            throw new \InvalidArgumentException("$label must not be empty");
+        }
+        return $id;
     }
 
     /**

@@ -28,6 +28,7 @@ declare(strict_types=1);
 namespace kim\present\cameraapi\hud;
 
 use kim\present\cameraapi\type\HudElement;
+use kim\present\cameraapi\utils\RegistryNames;
 
 /**
  * A named set of visible HUD elements, registered in {@see HudPresetRegistry}.
@@ -48,11 +49,7 @@ final readonly class HudPreset{
      * @throws \InvalidArgumentException If the name is empty.
      */
     private function __construct(string $name, HudElement ...$visible){
-        $normalized = strtolower(trim($name));
-        if($normalized === ""){
-            throw new \InvalidArgumentException("A HUD preset needs a name");
-        }
-        $this->name = $normalized;
+        $this->name = RegistryNames::require($name, "HUD preset");
         // Keep the declaration order of the enum and drop duplicates
         $this->visibleElements = array_values(array_filter(
             HudElement::cases(),

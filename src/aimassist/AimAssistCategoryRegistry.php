@@ -27,6 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\utils\RegistryNames;
+
 /**
  * Registry of the aim assist categories, which synchronizes them with the clients.
  *
@@ -213,7 +215,7 @@ final class AimAssistCategoryRegistry{
      */
     public static function unregister(string $name) : bool{
         self::checkInit();
-        $key = strtolower(trim($name));
+        $key = RegistryNames::normalize($name);
         if(in_array($key, self::BUILT_IN, true)){
             throw new \InvalidArgumentException("The built-in aim assist category \"$key\" cannot be unregistered");
         }
@@ -241,7 +243,7 @@ final class AimAssistCategoryRegistry{
      */
     public static function get(string $name) : ?AimAssistCategoryDefinition{
         self::checkInit();
-        return self::$members[strtolower(trim($name))] ?? null;
+        return self::$members[RegistryNames::normalize($name)] ?? null;
     }
 
     /**
@@ -270,7 +272,7 @@ final class AimAssistCategoryRegistry{
      */
     public static function getIndex(string $name) : ?int{
         self::checkInit();
-        $index = array_search(strtolower(trim($name)), array_keys(self::$members), true);
+        $index = array_search(RegistryNames::normalize($name), array_keys(self::$members), true);
         return $index === false ? null : $index;
     }
 }

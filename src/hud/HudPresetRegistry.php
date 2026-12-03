@@ -27,6 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\hud;
 
+use kim\present\cameraapi\utils\RegistryNames;
+
 /**
  * Registry of HUD presets.
  *
@@ -127,7 +129,7 @@ final class HudPresetRegistry{
      */
     public static function unregister(string $name) : bool{
         self::checkInit();
-        $key = strtolower(trim($name));
+        $key = RegistryNames::normalize($name);
         if(self::isBuiltIn($key)){
             throw new \InvalidArgumentException("The built-in HUD preset \"$key\" cannot be unregistered");
         }
@@ -148,7 +150,7 @@ final class HudPresetRegistry{
     public static function get(string $name) : ?HudPreset{
         self::checkInit();
 
-        return self::$members[strtolower(trim($name))] ?? null;
+        return self::$members[RegistryNames::normalize($name)] ?? null;
     }
 
     /**

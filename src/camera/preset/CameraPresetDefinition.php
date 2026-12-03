@@ -29,6 +29,7 @@ namespace kim\present\cameraapi\camera\preset;
 
 use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ControlScheme;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 
@@ -100,12 +101,8 @@ final readonly class CameraPresetDefinition{
         private bool $applyInheritedStartingRotation = false,
         private ?Vector2 $startingRotation = null
     ){
-        $normalized = strtolower(trim($name));
-        if($normalized === ""){
-            throw new \InvalidArgumentException("A camera preset needs a name (e.g. \"myplugin:topdown\")");
-        }
-        $this->name = $normalized;
-        $this->parent = strtolower(trim($parent));
+        $this->name = RegistryNames::require($name, "camera preset");
+        $this->parent = RegistryNames::normalize($parent);
     }
 
     /**

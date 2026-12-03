@@ -30,6 +30,7 @@ namespace kim\present\cameraapi\camera\preset;
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\type\AudioListener;
 use kim\present\cameraapi\type\ProtocolConverter;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\CameraPresetsPacket;
@@ -122,13 +123,6 @@ final class CameraPresetRegistry{
             self::$members = [];
             self::setup();
         }
-    }
-
-    /**
-     * Normalizes a preset name the way the registry keys are: lowercase, without surrounding whitespace.
-     */
-    private static function normalizeName(string $name) : string{
-        return strtolower(trim($name));
     }
 
     /**
@@ -243,7 +237,7 @@ final class CameraPresetRegistry{
     public static function unregister(string $name) : bool{
         self::checkInit();
 
-        $key = self::normalizeName($name);
+        $key = RegistryNames::normalize($name);
         if(!isset(self::$members[$key])){
             return false;
         }
@@ -296,7 +290,7 @@ final class CameraPresetRegistry{
     public static function get(string $name) : ?CameraPresetDefinition{
         self::checkInit();
 
-        return self::$members[self::normalizeName($name)] ?? null;
+        return self::$members[RegistryNames::normalize($name)] ?? null;
     }
 
     /**
@@ -309,7 +303,7 @@ final class CameraPresetRegistry{
     public static function has(string $name) : bool{
         self::checkInit();
 
-        return isset(self::$members[self::normalizeName($name)]);
+        return isset(self::$members[RegistryNames::normalize($name)]);
     }
 
     /**
@@ -337,7 +331,7 @@ final class CameraPresetRegistry{
     public static function getNetworkId(string $name) : ?int{
         self::checkInit();
 
-        $position = array_search(self::normalizeName($name), array_keys(self::$members), true);
+        $position = array_search(RegistryNames::normalize($name), array_keys(self::$members), true);
         return $position === false ? null : $position;
     }
 

@@ -30,6 +30,7 @@ namespace kim\present\cameraapi\command;
 use kim\present\cameraapi\aimassist\AimAssistCategoryRegistry;
 use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\network\mcpe\protocol\CameraAimAssistActorPriorityPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActorPriorityData;
 
@@ -68,10 +69,10 @@ final readonly class CameraAimAssistPriority implements CameraCommand{
      * @throws \InvalidArgumentException If the preset, the category or the actor is empty.
      */
     public function withActor(string $preset, string $category, string $actor, int $priority) : self{
-        foreach(["preset" => $preset, "category" => $category, "actor" => $actor] as $label => $value){
-            if(trim($value) === ""){
-                throw new \InvalidArgumentException("The aim assist priority $label name must not be empty");
-            }
+        $preset = RegistryNames::require($preset, "aim assist priority preset");
+        $category = RegistryNames::require($category, "aim assist priority category");
+        if(trim($actor) === ""){
+            throw new \InvalidArgumentException("The aim assist priority actor name must not be empty");
         }
         return new self([...$this->entries, [$preset, $category, $actor, $priority]]);
     }

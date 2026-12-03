@@ -31,6 +31,7 @@ use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\AimAssistTargetMode;
 use kim\present\cameraapi\type\ProtocolConverter;
+use kim\present\cameraapi\utils\RegistryNames;
 use pocketmine\math\Vector2;
 use pocketmine\network\mcpe\protocol\CameraAimAssistPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraAimAssistActionType;
@@ -73,10 +74,13 @@ final readonly class CameraAimAssist implements CameraCommand{
      * @throws \InvalidArgumentException If the name is empty.
      */
     public static function preset(string $preset) : self{
-        if(trim($preset) === ""){
-            throw new \InvalidArgumentException("The aim assist preset name must not be empty");
-        }
-        return new self($preset, new Vector2(90.0, 90.0), 16.0, AimAssistTargetMode::ANGLE, false);
+        return new self(
+            RegistryNames::require($preset, "aim assist preset"),
+            new Vector2(90.0, 90.0),
+            16.0,
+            AimAssistTargetMode::ANGLE,
+            false
+        );
     }
 
     /**

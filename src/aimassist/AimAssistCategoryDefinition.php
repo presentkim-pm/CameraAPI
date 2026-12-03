@@ -27,6 +27,8 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\aimassist;
 
+use kim\present\cameraapi\utils\RegistryNames;
+
 /**
  * An aim assist category: priorities of entities and blocks, referred to by aim assist presets.
  *
@@ -63,11 +65,7 @@ final readonly class AimAssistCategoryDefinition{
         private ?int $defaultEntityPriority = null,
         private ?int $defaultBlockPriority = null
     ){
-        $normalized = strtolower(trim($name));
-        if($normalized === ""){
-            throw new \InvalidArgumentException("An aim assist category needs a name");
-        }
-        $this->name = $normalized;
+        $this->name = RegistryNames::require($name, "aim assist category");
     }
 
     /**

@@ -49,7 +49,9 @@ final class CameraValueGuard{
      */
     public static function nonNegative(float $value, string $label) : float{
         if(!is_finite($value) || $value < 0.0){
-            throw new \InvalidArgumentException("$label must be a finite number of 0 or more, got " . self::format($value));
+            throw new \InvalidArgumentException(
+                "$label must be a finite number of 0 or more, got " . self::format($value)
+            );
         }
         return $value;
     }
@@ -66,7 +68,9 @@ final class CameraValueGuard{
      */
     public static function positive(float $value, string $label) : float{
         if(!is_finite($value) || $value <= 0.0){
-            throw new \InvalidArgumentException("$label must be a finite number greater than 0, got " . self::format($value));
+            throw new \InvalidArgumentException(
+                "$label must be a finite number greater than 0, got " . self::format($value)
+            );
         }
         return $value;
     }

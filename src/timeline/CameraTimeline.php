@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\timeline;
 
+use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\Camera;
 use kim\present\cameraapi\camera\builder\CameraFadeBuilder;
 use kim\present\cameraapi\camera\builder\CameraFogBuilder;
@@ -34,7 +35,6 @@ use kim\present\cameraapi\camera\builder\CameraFovBuilder;
 use kim\present\cameraapi\camera\builder\CameraSetBuilder;
 use kim\present\cameraapi\camera\builder\CameraSplineBuilder;
 use kim\present\cameraapi\camera\builder\CameraTargetBuilder;
-use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\event\CameraTimelinePlayEvent;
 use kim\present\cameraapi\event\CameraTimelineStopEvent;
@@ -495,7 +495,7 @@ final class CameraTimeline{
         bool $restart,
         int $generation
     ) : void{
-        $task = $scheduler->scheduleDelayedTask(new ClosureTask(function() use ($session, $actions, $restart, $generation) : void{
+        $run = function() use ($session, $actions, $restart, $generation) : void{
             $player = $session->getPlayer();
             if($player === null || !$player->isConnected()){
                 return;
@@ -503,7 +503,8 @@ final class CameraTimeline{
             if($this->runActions($session, $actions, $generation) && $restart){
                 $this->start($session);
             }
-        }), $tick);
+        };
+        $task = $scheduler->scheduleDelayedTask(new ClosureTask($run), $tick);
         $session->addTimelineTask($task);
     }
 
@@ -515,7 +516,7 @@ final class CameraTimeline{
      * Stops early, without an error, when an action stopped or replaced the timeline of the session.
      *
      * @param list<\Closure(CameraSession): mixed> $actions
-     * @param int                                   $generation {@see CameraSession::getTimelineGeneration()} of this run
+     * @param int                                   $generation {@see CameraSession::getTimelineGeneration()} of the run
      *
      * @return bool Whether all actions ran and the timeline of this run is still the running one.
      */

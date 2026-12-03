@@ -74,7 +74,9 @@ final class CameraFovBuilder{
      */
     public function set(float $fov) : self{
         if(!is_finite($fov) || $fov <= 0.0 || $fov >= 180.0){
-            throw new \InvalidArgumentException("Field of view must be greater than 0 and less than 180 degrees, got $fov");
+            throw new \InvalidArgumentException(
+                "Field of view must be greater than 0 and less than 180 degrees, got $fov"
+            );
         }
         $this->fov = $fov;
         return $this;

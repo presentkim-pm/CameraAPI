@@ -176,7 +176,8 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
     }
 
     /**
-     * Returns the position the client expects for this fake player: its eye-level, like {@see Human::getOffsetPosition()}.
+     * Returns the position the client expects for this fake player: its eye-level, like
+     * {@see Human::getOffsetPosition()}.
      *
      * The network type is a player, whose position the client reads as the eyes. Without this offset the marker sinks
      * about 1.62 blocks into the ground as soon as it is moved or rotated.

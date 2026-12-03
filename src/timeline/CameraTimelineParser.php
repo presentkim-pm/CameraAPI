@@ -150,7 +150,9 @@ final class CameraTimelineParser{
             "fade" => self::addFadeStep($timeline, $step),
             "fov" => self::addFovStep($timeline, $step),
             "fog" => self::addFogStep($timeline, $step),
-            "controlScheme" => $timeline->controlScheme(ControlSchemePackets::get(self::requireString($step, "scheme"))),
+            "controlScheme" => $timeline->controlScheme(
+                ControlSchemePackets::get(self::requireString($step, "scheme"))
+            ),
             "target" => self::addTargetStep($timeline, $step),
             "attachToEntity" => self::addAttachToEntityStep($timeline, $step),
             "detachFromEntity" => $timeline->detachFromEntity(),

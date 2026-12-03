@@ -39,7 +39,10 @@ use pocketmine\player\Player;
  */
 final class CameraTimelineStopEvent extends PlayerEvent{
 
-    /** The timeline was stopped explicitly, e.g. by {@see CameraSession::stop()}. */
+    /**
+     * The timeline was stopped through {@see CameraSession::stop()}, which also happens on
+     * {@see CameraSession::reset()}, when the player quits and when CameraAPI is disabled.
+     */
     public const REASON_STOPPED = "stopped";
     /** Another timeline was played on the same session. */
     public const REASON_REPLACED = "replaced";

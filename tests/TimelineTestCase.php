@@ -25,21 +25,21 @@ abstract class TimelineTestCase extends PacketTestCase{
     protected function setUp() : void{
         parent::setUp();
 
-        (new \ReflectionProperty(Player::class, 'username'))->setValue($this->player, "Tester");
+        (new \ReflectionProperty(Player::class, "username"))->setValue($this->player, "Tester");
         $this->logged = [];
         $this->currentTick = 0;
         $this->scheduler = new TaskScheduler("test");
 
         $delegate = $this->createStub(\Logger::class);
-        $delegate->method('log')->willReturnCallback(function(mixed $level, mixed $message) : void{
+        $delegate->method("log")->willReturnCallback(function(mixed $level, mixed $message) : void{
             $this->logged[] = (string) $message;
         });
 
         $this->main = (new \ReflectionClass(Main::class))->newInstanceWithoutConstructor();
-        (new \ReflectionProperty(PluginBase::class, 'scheduler'))->setValue($this->main, $this->scheduler);
-        (new \ReflectionProperty(PluginBase::class, 'logger'))
+        (new \ReflectionProperty(PluginBase::class, "scheduler"))->setValue($this->main, $this->scheduler);
+        (new \ReflectionProperty(PluginBase::class, "logger"))
             ->setValue($this->main, new PluginLogger($delegate, "CameraAPI"));
-        (new \ReflectionProperty(PluginBase::class, 'isEnabled'))->setValue($this->main, true);
+        (new \ReflectionProperty(PluginBase::class, "isEnabled"))->setValue($this->main, true);
         Main::setInstance($this->main);
     }
 

@@ -190,7 +190,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     public function testFailingStepIsLoggedAndStopsOnlyThatSession() : void{
         $otherPlayer = StubPlayer::create($this->createStub(NetworkSession::class));
-        (new \ReflectionProperty(Player::class, 'username'))->setValue($otherPlayer, "Other");
+        (new \ReflectionProperty(Player::class, "username"))->setValue($otherPlayer, "Other");
         $other = new CameraSession($otherPlayer);
         $otherTimeline = (new CameraTimeline())->wait(0.5)->wait(0.5)->add($this->mark("other"));
         $otherTimeline->play($other);
@@ -296,10 +296,10 @@ final class TimelineSchedulingTest extends TimelineTestCase{
     }
 
     public function testPlayRejectsUnregisteredPresetsButParsingDoesNot() : void{
-        $timeline = CameraTimelineParser::fromArray(['steps' => [
-            ['type' => 'set', 'preset' => 'cameraapi_test:missing'],
-            ['type' => 'aimAssist', 'preset' => 'cameraapi_test:missing_aim'],
-            ['type' => 'hud', 'preset' => 'cameraapi_test_missing_hud'],
+        $timeline = CameraTimelineParser::fromArray(["steps" => [
+            ["type" => "set", "preset" => "cameraapi_test:missing"],
+            ["type" => "aimAssist", "preset" => "cameraapi_test:missing_aim"],
+            ["type" => "hud", "preset" => "cameraapi_test_missing_hud"],
         ]]);
 
         try{
@@ -315,8 +315,8 @@ final class TimelineSchedulingTest extends TimelineTestCase{
     }
 
     public function testPlayAcceptsRegisteredPresets() : void{
-        $timeline = CameraTimelineParser::fromArray(['steps' => [
-            ['type' => 'set', 'preset' => CameraPresetRegistry::PRESET_FREE],
+        $timeline = CameraTimelineParser::fromArray(["steps" => [
+            ["type" => "set", "preset" => CameraPresetRegistry::PRESET_FREE],
         ]]);
         $timeline->play($this->session);
         self::assertCount(1, $this->sent);
@@ -330,7 +330,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
     }
 
     public function testPlayWithDisabledPluginThrowsLogicException() : void{
-        (new \ReflectionProperty(PluginBase::class, 'isEnabled'))->setValue($this->main, false);
+        (new \ReflectionProperty(PluginBase::class, "isEnabled"))->setValue($this->main, false);
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage("CameraAPI plugin is not enabled");
         (new CameraTimeline())->add($this->mark("x"))->play($this->session);
@@ -338,10 +338,10 @@ final class TimelineSchedulingTest extends TimelineTestCase{
 
     public function testParserErrorsNameTheStep() : void{
         try{
-            CameraTimelineParser::fromArray(['steps' => [
-                ['type' => 'clear'],
-                ['type' => 'wait', 'seconds' => 1],
-                ['type' => 'fade', 'color' => [0, 0, 300]],
+            CameraTimelineParser::fromArray(["steps" => [
+                ["type" => "clear"],
+                ["type" => "wait", "seconds" => 1],
+                ["type" => "fade", "color" => [0, 0, 300]],
             ]]);
             self::fail("expected an exception");
         }catch(\InvalidArgumentException $e){
@@ -355,7 +355,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
     public static function invalidJsonProvider() : array{
         return [
             "malformed" => ['{"steps": ['],
-            "scalar" => ['5'],
+            "scalar" => ["5"],
             "list" => ['[{"type": "clear"}]'],
             "negative wait" => ['{"steps": [{"type": "wait", "seconds": -1}]}'],
             "non numeric wait" => ['{"steps": [{"type": "wait", "seconds": "soon"}]}'],
@@ -366,7 +366,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
         ];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('invalidJsonProvider')]
+    #[\PHPUnit\Framework\Attributes\DataProvider("invalidJsonProvider")]
     public function testParserRejectsInvalidInput(string $json) : void{
         $this->expectException(\InvalidArgumentException::class);
         CameraTimelineParser::fromJson($json);
@@ -375,7 +375,7 @@ final class TimelineSchedulingTest extends TimelineTestCase{
     public function testParserRejectsNonFiniteWaits() : void{
         foreach([NAN, INF, -INF] as $seconds){
             try{
-                CameraTimelineParser::fromArray(['steps' => [['type' => 'wait', 'seconds' => $seconds]]]);
+                CameraTimelineParser::fromArray(["steps" => [["type" => "wait", "seconds" => $seconds]]]);
                 self::fail("expected an exception for " . $seconds);
             }catch(\InvalidArgumentException){
                 $this->addToAssertionCount(1);

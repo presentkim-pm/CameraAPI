@@ -114,7 +114,7 @@ final class Main extends PluginBase implements Listener{
      */
     public function onPlayerJoin(PlayerJoinEvent $event) : void{
         $player = $event->getPlayer();
-        CameraSessionManager::getSession($player) ?? CameraSessionManager::createSession($player);
+        CameraSessionManager::createSession($player); // keeps a session that already exists
         AimAssistPresetRegistry::sendTo($player);
         CameraPresetRegistry::sendTo($player);
     }

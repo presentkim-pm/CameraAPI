@@ -31,6 +31,7 @@ use kim\present\cameraapi\marker\CameraMarker;
 use kim\present\cameraapi\marker\CameraMarkerEntity;
 use kim\present\cameraapi\marker\CameraMarkerRegistry;
 use kim\present\cameraapi\session\CameraSession;
+use kim\present\cameraapi\type\EaseType;
 use PHPUnit\Framework\TestCase;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Location;
@@ -41,6 +42,7 @@ use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
+use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
 use pocketmine\player\Player;
 use pocketmine\Server;
 use pocketmine\world\World;
@@ -133,7 +135,7 @@ final class CameraMarkerTest extends TestCase{
         self::assertSame(2.0, $offset->z);
     }
 
-    public function testApplyToSessionUsesTheEyeLevelThatLookAtAimsFrom() : void{
+    public function testToCommandUsesTheEyeLevelThatLookAtAimsFrom() : void{
         /** @var list<ClientboundPacket> $sent */
         $sent = [];
         $networkSession = $this->createStub(NetworkSession::class);
@@ -150,7 +152,7 @@ final class CameraMarkerTest extends TestCase{
         $marker = new CameraMarker($entity);
         $eyeY = 64.0 + $entity->getEyeHeight();
         $marker->lookAt(new Vector3(1.5, $eyeY, 6.5));
-        $marker->applyToSession($session);
+        $session->apply($marker->toCommand());
 
         self::assertCount(1, $sent);
         self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
@@ -159,6 +161,40 @@ final class CameraMarkerTest extends TestCase{
         self::assertEqualsWithDelta($eyeY, $position->y, 0.0001);
         self::assertGreaterThan(64.0, $position->y);
         self::assertEqualsWithDelta(0.0, $entity->getLocation()->pitch, 0.0001, "the target is at camera height");
+    }
+
+    public function testToCommandIsASnapshotWithOptionalEase() : void{
+        $marker = new CameraMarker($this->createEntity());
+        $command = $marker->toCommand(EaseType::IN_OUT_SINE, 2.0);
+        $marker->setPosition(new Vector3(10.0, 70.0, 10.0));
+
+        /** @var list<ClientboundPacket> $sent */
+        $sent = [];
+        $networkSession = $this->createStub(NetworkSession::class);
+        $networkSession->method("sendDataPacket")->willReturnCallback(
+            function(ClientboundPacket $pk) use (&$sent) : bool{
+                $sent[] = $pk;
+                return true;
+            }
+        );
+        $player = StubPlayer::create($networkSession);
+        (new CameraSession($player))->apply($command);
+
+        self::assertInstanceOf(CameraInstructionPacket::class, $sent[0]);
+        $set = $sent[0]->getSet();
+        self::assertNotNull($set);
+        $ease = $set->getEase();
+        self::assertNotNull($ease);
+        self::assertSame(CameraSetInstructionEaseType::IN_OUT_SINE, $ease->getType());
+        self::assertEqualsWithDelta(2.0, $ease->getDuration(), 0.0001);
+        self::assertEqualsWithDelta(1.5, $set->getCameraPosition()?->x, 0.0001, "the pose is read when it is made");
+    }
+
+    public function testToCommandThrowsForARemovedMarker() : void{
+        $marker = new CameraMarker($this->createEntity());
+        $marker->remove();
+        $this->expectException(\LogicException::class);
+        $marker->toCommand();
     }
 
     public function testRemoveAndAliveChecks() : void{

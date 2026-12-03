@@ -29,7 +29,6 @@ namespace kim\present\cameraapi\marker;
 
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
 use kim\present\cameraapi\command\CameraSet;
-use kim\present\cameraapi\session\CameraSession;
 use kim\present\cameraapi\type\EaseType;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
@@ -41,7 +40,7 @@ use pocketmine\player\Player;
  * This class exposes a small, convenient API for map creators to control
  * camera markers without dealing with low-level entity logic. Use {@see Camera::spawnMarker()}
  * to create a marker, then chain {@see self::setOnAttack()}, {@see self::setOnClick()},
- * and {@see self::applyToSession()} as needed.
+ * and {@see self::toCommand()} as needed.
  */
 final readonly class CameraMarker{
 
@@ -192,26 +191,24 @@ final readonly class CameraMarker{
     }
 
     /**
-     * Applies this marker's pose to a CameraSession.
+     * Returns a command that puts the camera at this marker's pose.
      *
-     * The camera will be positioned at the marker's eye level (its location plus the eye height of the entity, which
-     * is also the height {@see CameraMarkerEntity::lookAt()} aims from), using its current yaw / pitch and the vanilla
-     * FREE preset. Optionally applies
-     * an ease (transition) so the camera moves smoothly to this pose.
+     * The camera is positioned at the marker's eye level (its location plus the eye height of the entity, which is
+     * also the height {@see CameraMarkerEntity::lookAt()} aims from), using its current yaw / pitch and the vanilla
+     * FREE preset. Optionally adds an ease (transition) so the camera moves smoothly to this pose.
      *
-     * @param CameraSession $session      The session to apply this marker's position and rotation to.
+     * The pose is read when this method is called, the returned command does not follow the marker. Apply it with
+     * {@see \kim\present\cameraapi\session\CameraSession::apply()} or add it to a timeline with
+     * {@see \kim\present\cameraapi\timeline\CameraTimeline::step()}.
+     *
      * @param EaseType|null $easeType     Easing type (e.g. {@see EaseType::LINEAR}); null to skip ease.
      * @param float|null    $easeDuration Duration of the transition in seconds; used only when $easeType is not null.
      *
-     * @return CameraSession The same session for chaining.
+     * @return CameraSet The command.
      *
      * @throws \LogicException If the marker is not alive (see {@see self::isAlive()}).
      */
-    public function applyToSession(
-        CameraSession $session,
-        ?EaseType $easeType = null,
-        ?float $easeDuration = null
-    ) : CameraSession{
+    public function toCommand(?EaseType $easeType = null, ?float $easeDuration = null) : CameraSet{
         $this->assertAlive();
 
         $location = $this->entity->getLocation();
@@ -224,7 +221,7 @@ final readonly class CameraMarker{
             $command = $command->ease($easeType, $easeDuration);
         }
 
-        return $session->apply($command);
+        return $command;
     }
 
     /**

@@ -127,7 +127,7 @@ final class Camera{
      * @param string|null $label    Optional name tag shown above the marker.
      * @param Player[]|null $viewers Players that may see the marker; null (default) shows it to everyone.
      *
-     * @return CameraMarker Wrapper to move, rotate, apply to a session, or remove the marker.
+     * @return CameraMarker Wrapper to move, rotate, read the camera pose of, or remove the marker.
      */
     public static function spawnMarker(
         Location $location,

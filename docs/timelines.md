@@ -15,15 +15,26 @@ Camera::timeline() : CameraTimeline
 | `step(CameraCommand ...$commands)` | Apply commands (in order, in the same tick). |
 | `wait(float $seconds)` | Delay before the next step. 0 or more, rounded to the nearest tick (0.05 s). |
 | `waitUntil(string $signal)` | Pause until the run gets that signal, see [Signals](#signals). |
-| `call(\Closure(CameraSession) : void $action)` | Run your own code at this point. Replaces 2.x `add()`. |
+| `call(\Closure(CameraSession) : mixed $action)` | Run your own code at this point. The return value is ignored. Replaces 2.x `add()`. |
 | `include(CameraTimeline $other)` | Write the steps of another timeline in place, waits included. |
 | `then(CameraTimeline $next)` | Last call: finish this run normally, then play `$next` as a new run. |
 | `loop(bool $loop = true)` | Restart after the last step, in the same run. Replaces 2.x `setLoop()`. |
 | `setName(string)` / `getName()` | A name for log messages. |
 | `play(Player\|CameraSession $player) : ?TimelineRun` | Start a run. `null` when the player is offline or `CameraTimelinePlayEvent` was cancelled. |
 
+`call()` ignores what the closure returns, so a short arrow function works even though it returns a value:
+
+```php
+$timeline->call(fn(CameraSession $session) => $session->apply(CameraFade::create()->in(1.0)));
+```
+
+A closure that returns `void` is fine too. Use `step()` when all you do is apply commands; use
+[`DeferredCommand`](commands.md#deferredcommand) when a command must be created again on every run or every lap.
+
 Steps at the very beginning of a timeline run before `play()` returns, so the returned run may have ended already.
-A wait at the end of a timeline is not waited for, except in a loop (the restart delay) and before `then()`.
+A wait at the end of a timeline is not waited for, except in a loop (the restart delay) and before `then()`. A loop whose
+laps take no time (no `wait()` at all, or no steps) cannot restart in the same tick for ever: it runs one lap and finishes
+(`CameraTimelineFinishEvent`).
 
 ### A complete example
 
@@ -233,7 +244,7 @@ Load them in `onEnable()` so mistakes show at startup. The format:
 | `set` | `preset` (required), `position` `[x, y, z]`, `facing` `[x, y, z]`, `rotation` `[pitch, yaw]`, `viewOffset` `[x, y]`, `entityOffset` `[x, y, z]`, `default` (bool), `ease` |
 | `clear` | none |
 | `fade` | `in`, `stay`, `out` (seconds, 0-10), `color` `[r, g, b]` (0-255) |
-| `fov` | `set` (degrees, default 70), or `"clear": true`; `ease` |
+| `fov` | `set` (degrees) or `"clear": true`, one of them is required; `ease` |
 | `shake` / `stopShake` | `intensity`, `duration`, `shakeType` (`"positional"` / `"rotational"`) |
 | `fog` | `push`: list of `{ "fogId": "...", "userProvidedId": "..." }`; `remove`: list of IDs. Removals run first. |
 | `controlScheme` | `scheme`: a `ControlScheme` name in any case |

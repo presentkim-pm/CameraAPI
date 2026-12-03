@@ -36,6 +36,7 @@ A complete class follows the table.
 | [`SetHud`](#sethud) | Show or hide HUD elements |
 | [`SetControlScheme`](#setcontrolscheme) | Change how movement keys relate to the camera |
 | [`AimAssist`](#aimassist), [`AimAssistPriority`](#aimassistpriority) | Aim assist |
+| [`DeferredCommand`](#deferredcommand) | A command that is created each time it is applied |
 | [`CameraSpline`](#cameraspline) | Path animation (deprecated) |
 
 ## A complete example
@@ -119,8 +120,11 @@ It does not reset the FOV, the HUD or the others: `CameraSession::reset()` does 
 CameraFade::create()->in(1.0)->stay(2.0)->out(1.0)->color(DyeColor::WHITE())
 ```
 
-`in()`, `stay()` and `out()` take seconds from 0 to 10 (`CameraFade::MAX_SECONDS`); anything else, including NaN, throws
-`\InvalidArgumentException`. All default to 0.5 seconds, and the color to black. Set the color with `color(Color|DyeColor)`
+> **Limit: 10 seconds.** `in()`, `stay()` and `out()` each accept 0 to `CameraFade::MAX_SECONDS` (`10.0`). Anything
+> else, including NaN, throws `\InvalidArgumentException`; 2.x clamped it to 10 instead. For a value you do not control,
+> cut it yourself: `->stay(min(CameraFade::MAX_SECONDS, $seconds))`.
+
+All times default to 0.5 seconds, and the color to black. Set the color with `color(Color|DyeColor)`
 or `rgb(int $r, int $g, int $b)` (each 0-255).
 
 ## CameraFov
@@ -221,6 +225,32 @@ Overrides the priority of single actors of a registered category:
 the protocol needs are calculated when the command is applied (so later registry changes do not break the command).
 Applying throws `\InvalidArgumentException` for an unknown preset or category, or an actor the category does not
 list.
+
+## DeferredCommand
+
+Every other command is fixed when you build it, so a timeline step like `CameraSet::...->position($random)` uses the same
+position on every lap of a loop. `DeferredCommand` calls a factory **each time it is applied** and applies the command the
+factory returns to that session:
+
+```php
+$shake = Camera::timeline()
+    ->step(DeferredCommand::of(
+        static fn(CameraSession $session) => CameraSet::preset(CameraPresetRegistry::PRESET_FREE)
+            ->position($center->add(mt_rand(-3, 3), 0, mt_rand(-3, 3)))
+            ->ease(EaseType::IN_OUT_SINE, 1.0),
+        RegistryReference::cameraPreset(CameraPresetRegistry::PRESET_FREE)
+    ))
+    ->wait(2.0)
+    ->loop();
+```
+
+- `DeferredCommand::of(\Closure(CameraSession) : CameraCommand $factory, RegistryReference ...$requirements)`.
+- The factory gets the session, so it can use `$session->getPlayer()`. For an offline player it is not called.
+- `getRequirements()` returns the references you passed. The registry cannot know what the factory will return, so name
+  the presets here if you want `play()` to check them up front. Unnamed ones are still checked when the created command
+  is applied (`\InvalidArgumentException`).
+- An exception from the factory ends a timeline run with `REASON_ERROR`, like any failing step.
+- For anything that is not a single command (several commands, other code), use `CameraTimeline::call()`.
 
 ## CameraSpline
 

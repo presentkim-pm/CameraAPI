@@ -77,6 +77,19 @@ final class CameraFovBuilder{
     }
 
     /**
+     * Alias of {@see self::set()}.
+     *
+     * @param float $fov FOV in degrees, greater than 0 and less than 180.
+     *
+     * @return self
+     *
+     * @throws \InvalidArgumentException If the value is NaN, infinite or outside of the range.
+     */
+    public function value(float $fov) : self{
+        return $this->set($fov);
+    }
+
+    /**
      * Sets the easing animation for the FOV change.
      *
      * @param EaseType $type     The easing type.

@@ -271,6 +271,17 @@ final class CameraSetBuilder{
     }
 
     /**
+     * Alias of {@see self::setDefault()}.
+     *
+     * @param bool $value
+     *
+     * @return self
+     */
+    public function asDefault(bool $value = true) : self{
+        return $this->setDefault($value);
+    }
+
+    /**
      * Sets whether the client should discard the starting values (position, rotation, ...) of the preset.
      *
      * @param bool $remove True to remove the starting values; false (the default state) to keep them.

@@ -11,7 +11,7 @@ player. CameraAPI creates it when the player joins and forgets it when they quit
 | `Camera::get(Player $player) : ?CameraSession` | The existing session, or `null` (the player has not joined yet or has quit). Use it for clean-up code. |
 | `Camera::timeline() : CameraTimeline` | A new empty timeline, see [timelines.md](timelines.md). |
 | `Camera::loadTimeline(string $json) : CameraTimeline` | A timeline from JSON, see [timelines.md](timelines.md#json-timelines). |
-| `Camera::spawnMarker(Location, ?string, ?array) : CameraMarker` | A camera marker, see [markers.md](markers.md). |
+| `Camera::spawnMarker(Location, ?string, ?list<Player>) : CameraMarker` | A camera marker, see [markers.md](markers.md). |
 
 `Camera::of()` is cheap, so call it where you need it instead of storing sessions. The constructor of `CameraSession`
 and `CameraSessionManager` are `@internal`.
@@ -22,9 +22,8 @@ and `CameraSessionManager` are `@internal`.
 CameraSession::apply(CameraCommand ...$commands) : self
 ```
 
-This is the only send path. The 2.x builder methods (`set()`, `fade()`, `fov()`, ...) do not exist anymore. Commands are
-applied in order; an unknown registry entry throws `\InvalidArgumentException`, and the commands before it have been
-applied already. See [commands.md](commands.md).
+This is the only way to change what the client shows. Commands are applied in order; an unknown registry entry throws
+`\InvalidArgumentException`, and the commands before it have been applied already. See [commands.md](commands.md).
 
 ## Clearing and resetting
 
@@ -32,12 +31,13 @@ applied already. See [commands.md](commands.md).
 |---|---|
 | `clear()` | Applies `CameraClear`: removes the camera set and target. FOV, attach, HUD, fog, aim assist and the control scheme stay. |
 | `stop()` | Stops the current timeline run (`getRun()?->stop()`). The camera stays as the run left it. Does nothing without a run. |
-| `reset()` | `stop()`, then puts back everything that this session changed: camera, FOV, attach, aim assist, control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`), fog and HUD. Only changed state is touched, so a fresh session sends nothing. |
-| `reapply()` | Sends the remembered state to the client again, for example after a respawn or dimension change when the client may have lost it. Eases are dropped, so the state applies at once. Only the last `CameraSet` is remembered, and a spline (and the set before it) is not sent again. |
+| `reset()` | `stop()`, then puts back everything that this session changed: camera, FOV, attach, aim assist and its priority overrides, control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`), fog and HUD (`CameraHud::reset()`). Only changed state is touched, so a fresh session sends nothing. |
+| `reapply()` | Sends the remembered state to the client again, for example after a respawn or a change of world when the client may have lost it: camera, FOV, target, attach, aim assist (with its priority overrides), HUD, control scheme and fog. Eases are dropped, so the state applies at once. Only the last `CameraSet` is remembered, and a spline (and the set before it) is not sent again, so a camera built from several partial sets comes back from the last one only. A fade, a shake and a running timeline are not repeated. |
 | `emitSignal(string $name)` | Gives a signal to the current run (see [timelines.md](timelines.md#signals)). Dropped without a run. |
 
-CameraAPI calls `reset()` for all sessions when it is disabled, so players are not left with a frozen camera. An
-example that ends cleanly:
+CameraAPI calls `reset()` for all sessions when it is disabled, so players are not left with a frozen camera. With
+`reapply-on-respawn: true` in the config it also calls `reapply()` one tick after a respawn and after a teleport into
+another world (see the [README](../README.md#configuration)). An example that ends cleanly:
 
 ```php
 <?php
@@ -95,6 +95,7 @@ The state is what CameraAPI sent. If another mod or the client changes something
 
 ## Unregistered presets
 
-When a camera preset is unregistered, sessions that used it get `clear()` and the other sessions keep pointing at the
-preset they used. When an aim assist preset is unregistered, the sessions that used it are cleared. See
-[presets.md](presets.md).
+When a camera preset is unregistered, every session whose current camera uses that preset gets `clear()`. Sessions that
+use another preset are not touched. When an aim assist preset is unregistered, every session whose active aim assist
+uses it gets `CameraAimAssist::clear()`, and the remembered priority overrides of all sessions lose the entries that refer
+to the removed preset. See [presets.md](presets.md).

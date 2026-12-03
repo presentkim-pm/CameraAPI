@@ -213,8 +213,13 @@ final class CameraMarkerEntity extends Entity implements NeverSavedWithChunkEnti
     public function attack(EntityDamageEvent $source) : void{
         // Prevent taking damage / being destroyed by hits.
         $source->cancel();
-        if($this->onAttack !== null && $source instanceof EntityDamageByEntityEvent){
-            $damager = $source->getDamager();
+        if($this->onAttack === null || !$source instanceof EntityDamageByEntityEvent){
+            return;
+        }
+
+        // Mobs, projectiles and environmental damage have no player to report
+        $damager = $source->getDamager();
+        if($damager instanceof Player){
             ($this->onAttack)($this, $damager);
         }
     }

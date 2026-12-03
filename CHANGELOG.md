@@ -7,6 +7,8 @@
   not loop has run all of its steps.
 
 ### 🐛 Fixes
+- `CameraSplineBuilder::send()` also sets the `minecraft:free` camera preset in the same packet, because splines only
+  play on that preset. It is skipped when the session's current camera already uses `minecraft:free`.
 - `CameraSession::reset()` also restores the control scheme (to `LOCKED_PLAYER_RELATIVE_STRAFE`, if it was changed) and
   clears a FOV that was changed. It no longer sends a clear packet when no camera `set`, FOV or target is active.
 - Unregistering a preset cleans up the clients that use it: `CameraPresetRegistry::unregister()` sends `clear()` to

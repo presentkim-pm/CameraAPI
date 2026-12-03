@@ -8,6 +8,7 @@ use kim\present\cameraapi\aimassist\AimAssistPresetRegistry;
 use kim\present\cameraapi\aimassist\DefaultAimAssistPresetIds;
 use kim\present\cameraapi\camera\preset\CameraPresetBuilder;
 use kim\present\cameraapi\camera\preset\CameraPresetRegistry;
+use kim\present\cameraapi\camera\preset\VanillaCameraPresetIds;
 use kim\present\cameraapi\hud\HudPresetBuilder;
 use kim\present\cameraapi\utils\ControlSchemePackets;
 use pocketmine\block\utils\DyeColor;
@@ -120,7 +121,9 @@ final class PacketEncodingTest extends PacketTestCase{
                       ->addProgress(0.5, 2.5, CameraSetInstructionEaseType::LINEAR)
                       ->send();
 
-        $spline = $this->assertRoundTrip($this->sentOne(CameraInstructionPacket::class))->getSpline();
+        $packet = $this->assertRoundTrip($this->sentOne(CameraInstructionPacket::class));
+        self::assertSame(VanillaCameraPresetIds::FREE, $packet->getSet()?->getPreset(), "splines need the free preset");
+        $spline = $packet->getSpline();
         self::assertSame(5.0, $spline?->getTotalTime());
         self::assertSame(CameraSetInstructionEaseType::IN_OUT_SINE, $spline->getEaseType());
         self::assertCount(3, $spline->getCurve());
@@ -129,6 +132,31 @@ final class PacketEncodingTest extends PacketTestCase{
         self::assertCount(1, $spline->getProgressKeyFrames());
         self::assertSame("", $spline->getSplineIdentifier());
         self::assertFalse($spline->isLoadFromJson());
+    }
+
+    public function testCameraSplineKeepsAFreeCameraThatIsAlreadySet() : void{
+        $this->session->set()->preset(CameraPresetRegistry::PRESET_FREE)->position(new Vector3(1, 2, 3))->send();
+        $this->sent = [];
+
+        $this->session->spline()->addPoint(new Vector3(0, 0, 0))->addPoint(new Vector3(5, 5, 5))->send();
+
+        $packet = $this->sentOne(CameraInstructionPacket::class);
+        self::assertInstanceOf(CameraInstructionPacket::class, $packet);
+        self::assertNull($packet->getSet());
+        self::assertNotNull($packet->getSpline());
+        self::assertEquals(new Vector3(1, 2, 3), $this->session->getCurrentSet()?->getCameraPosition());
+    }
+
+    public function testSplineReplacesAnotherPreset() : void{
+        $this->session->set()->preset(CameraPresetRegistry::PRESET_FOLLOW_ORBIT)->send();
+        $this->sent = [];
+
+        $this->session->spline()->addPoint(new Vector3(0, 0, 0))->addPoint(new Vector3(5, 5, 5))->send();
+
+        $packet = $this->sentOne(CameraInstructionPacket::class);
+        self::assertInstanceOf(CameraInstructionPacket::class, $packet);
+        self::assertSame(VanillaCameraPresetIds::FREE, $packet->getSet()?->getPreset());
+        self::assertSame(VanillaCameraPresetIds::FREE, $this->session->getCurrentSet()?->getPreset());
     }
 
     public function testClearAttachAndDetach() : void{

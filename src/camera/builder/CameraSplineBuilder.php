@@ -27,11 +27,13 @@ declare(strict_types=1);
 
 namespace kim\present\cameraapi\camera\builder;
 
+use kim\present\cameraapi\camera\preset\VanillaCameraPresetIds;
 use kim\present\cameraapi\session\CameraSession;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\CameraInstructionPacket;
 use pocketmine\network\mcpe\protocol\types\camera\CameraProgressOption;
 use pocketmine\network\mcpe\protocol\types\camera\CameraRotationOption;
+use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstruction;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSetInstructionEaseType;
 use pocketmine\network\mcpe\protocol\types\camera\CameraSplineInstruction;
 
@@ -52,6 +54,8 @@ use pocketmine\network\mcpe\protocol\types\camera\CameraSplineInstruction;
  *     ->ease(CameraSetInstructionEaseType::LINEAR)
  *     ->send();
  * ```
+ *
+ * Splines only play on the `minecraft:free` camera preset, which {@see self::send()} takes care of.
  *
  * Requires PocketMine-MP 5.42+ (BedrockProtocol 56+, Bedrock 1.26.10+).
  *
@@ -195,14 +199,34 @@ final class CameraSplineBuilder{
     /**
      * Builds the instruction and sends it to the player of the session.
      *
+     * A spline only plays while the camera uses the `minecraft:free` preset, so the same packet also sets that
+     * preset (without a position or rotation) unless the session's current camera already uses it, which keeps the
+     * position of a free camera that was set up before.
+     *
      * @return CameraSession Returns the session for method chaining.
      *
      * @throws \InvalidArgumentException If the spline has fewer than 2 points or duration is <= 0.
+     *
+     * @link https://www.minecraft.net/en-us/article/minecraft-26-0-bedrock-changelog
      */
     public function send() : CameraSession{
         $instruction = $this->build();
+        $set = null;
+        if($this->session->getCurrentSet()?->getPreset() !== VanillaCameraPresetIds::FREE){
+            $set = new CameraSetInstruction(
+                VanillaCameraPresetIds::FREE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false
+            );
+        }
         $pk = CameraInstructionPacket::create(
-            set: null,
+            set: $set,
             clear: null,
             fade: null,
             target: null,

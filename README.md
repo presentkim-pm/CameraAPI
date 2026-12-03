@@ -686,7 +686,9 @@ $timeline
     ->play($player);
 ```
 
-**Note**: `spline()` uses `CameraSplineBuilder` under the hood, which is currently marked **deprecated**: client
+**Note**: Splines only play on the `minecraft:free` camera preset, so `spline()` also sends that preset in the same
+packet (skipped when the session's current camera already uses it, which keeps its position). `spline()` uses
+`CameraSplineBuilder` under the hood, which is currently marked **deprecated**: client
 disconnects were reported on Bedrock 1.26.0, and it has not been verified with a real client on 1.26.60.
 
 #### 3.1 Signal-based waiting (no per-tick polling)

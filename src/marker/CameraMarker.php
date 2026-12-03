@@ -38,7 +38,7 @@ use pocketmine\player\Player;
  * Lightweight wrapper around the internal marker entity.
  *
  * This class exposes a small, convenient API for map creators to control
- * camera markers without dealing with low-level entity logic. Use {@see \kim\present\cameraapi\Camera::spawnMarker()}
+ * camera markers without dealing with low-level entity logic. Use {@see Camera::spawnMarker()}
  * to create a marker, then chain {@see self::setOnAttack()}, {@see self::setOnClick()},
  * and {@see self::toCommand()} as needed.
  */

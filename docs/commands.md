@@ -25,8 +25,8 @@ $session->apply(CameraFade::create()->in(1.0)->stay(1.0)->out(1.0));
   commands before it have already been applied.
 
 Fragments on this page assume `$session` is a `CameraSession`, `$player` a `Player`, and the imports of the
-classes they use (`kim\present\cameraapi\command\...`, `kim\present\cameraapi\type\...`, `pocketmine\math\Vector3`).
-A complete class follows the table.
+classes they use (`kim\present\cameraapi\command\...`, `kim\present\cameraapi\type\...`, `pocketmine\block\utils\DyeColor`,
+`pocketmine\math\Vector3`). A complete class follows the table.
 
 | Command | Purpose |
 |---|---|
@@ -117,7 +117,9 @@ is sent and nothing is thrown. Every vector component must be finite.
 ## CameraClear
 
 `CameraClear::create()` removes the camera instructions (set, target) so the player sees through their own eyes again.
-It does not reset the FOV, the HUD or the others: `CameraSession::reset()` does (see [sessions.md](sessions.md)).
+Like the vanilla `/camera clear` it keeps the FOV, and it does not detach an attached camera (`CameraAttach::clear()`
+does). The HUD, fog, aim assist and control scheme stay as well: `CameraSession::reset()` puts them all back (see
+[sessions.md](sessions.md)).
 
 ## CameraFade
 
@@ -126,7 +128,7 @@ CameraFade::create()->in(1.0)->stay(2.0)->out(1.0)->color(DyeColor::WHITE())
 ```
 
 > **Limit: 10 seconds.** `in()`, `stay()` and `out()` each accept 0 to `CameraFade::MAX_SECONDS` (`10.0`). Anything
-> else, including NaN, throws `\InvalidArgumentException`; 2.x clamped it to 10 instead. For a value you do not control,
+> else, including NaN, throws `\InvalidArgumentException`. For a value you do not control,
 > cut it yourself: `->stay(min(CameraFade::MAX_SECONDS, $seconds))`.
 
 All times default to 0.5 seconds, and the color to black. Set the color with `color(Color|DyeColor)`
@@ -211,7 +213,7 @@ $session->apply(CameraHud::elements(HudElement::HOTBAR, HudElement::HEALTH));
 | `targetMode(AimAssistTargetMode)` | `ANGLE` or `DISTANCE` |
 | `debug(bool = true)` | Show the debug overlay |
 
-Values outside a range throw `\InvalidArgumentException` (2.x clamped view angles). Presets are described in
+Values outside a range throw `\InvalidArgumentException`. Presets are described in
 [presets.md](presets.md); the client's own aim assist switch raises `CameraAimAssistToggleEvent`
 ([events.md](events.md)).
 
@@ -227,10 +229,12 @@ $session->apply(
 ## CameraAimAssistPriority
 
 Overrides the priority of single actors of a registered category:
-`CameraAimAssistPriority::create()->withActor(string $preset, string $category, string $actor, int $priority)`. The positions
-the protocol needs are calculated when the command is applied (so later registry changes do not break the command).
-Applying throws `\InvalidArgumentException` for an unknown preset or category, or an actor the category does not
-list.
+`CameraAimAssistPriority::create()->withActor(string $preset, string $category, string $actor, int $priority)`. Empty
+names throw `\InvalidArgumentException` at once. The positions the protocol needs are calculated when the command is
+applied, and the session calculates them again when an aim assist preset or category changes. Applying throws
+`\InvalidArgumentException` for an unknown preset or category, or an actor the category does not list. A command
+without `withActor()` calls takes the overrides back. The session remembers the last priority command only, sends it
+again with `reapply()` and `reset()` takes it back.
 
 ## DeferredCommand
 
@@ -261,5 +265,6 @@ $shake = Camera::timeline()
 ## CameraSpline
 
 `CameraSpline::create(Vector3 $first, Vector3 $second)->time(float)->ease(EaseType)->point(Vector3)->rotation(Vector3, float $time, EaseType)->progress(float, float, EaseType)`.
-The two points of `create()` are the minimum (the client crashes with fewer) and sends the `minecraft:free` preset along. **Deprecated**: client
-disconnects were reported on Bedrock 1.26.0 and it is not verified on 1.26.60. Do not use it.
+The two points of `create()` are the minimum (the client crashes with fewer); more come from `point()`. Applying it
+sends the `minecraft:free` preset along. **Deprecated**: client disconnects were reported on Bedrock 1.26.0 and it is
+not verified on 1.26.60. Do not use it. `reapply()` does not restore a spline.

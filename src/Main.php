@@ -75,7 +75,17 @@ final class Main extends PluginBase implements Listener{
         CameraSessionManager::close();
     }
 
-    /** @priority MONITOR */
+    /**
+     * Creates the session and syncs the aim assist and camera presets before other plugins handle the join.
+     *
+     * PlayerJoinEvent is called from Player::doFirstSpawn(), after the client answered the spawn notification
+     * (StartGamePacket and the other pre-spawn packets were sent long before). PlayerLoginEvent is called from
+     * Server::addOnlinePlayer(), before StartGamePacket is sent, so it is too early for these packets.
+     * LOWEST makes this the first join handler: camera commands that other plugins send from a NORMAL (or
+     * higher) join handler arrive after the presets they refer to, and use the session created here.
+     *
+     * @priority LOWEST
+     */
     public function onPlayerJoin(PlayerJoinEvent $event) : void{
         $player = $event->getPlayer();
         CameraSessionManager::getSession($player) ?? CameraSessionManager::createSession($player);
